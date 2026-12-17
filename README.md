@@ -1,49 +1,86 @@
 # Making Life Multiplanetary (MLM)
 
-A Starship mod pack for Kitten Space Agency.
+A Starship mod pack for Kitten Space Agency. Launch Starship from a full-scale Starbase, catch both stages with the tower,
+deploy Starlink, refuel in orbit and fly the HLS to the Moon and back. Every flight can run on its own autopilot.
+
+## Highlights
+
+- **Both stages come home.** Super Heavy and Starship are caught by the tower arms. A typical catch puts the booster within
+  about 0.4 m of the arms' centre and the ship within about 0.8 m.
+- **Two real towers at Starbase.** The site is placed at its real location with both launch pads. You can launch from either
+  pad, or from both at once and catch two boosters and two ships in the same session.
+- **Missions menu.** Put a ready-made build on each pad and spawn a full depot in orbit, all without restarting the game.
+- **Orbital refuelling.** A ship launched to a depot reaches orbit about 700 to 900 m from it, then approaches, docks and
+  transfers propellant on its own.
+- **A Moon lander you can walk in.** The HLS has a full interior: crew seats, decks, an airlock, a crew elevator that hangs on
+  four cables, and cabin screens for every system.
+- **A full Moon mission.** Refuel at a depot, fly to the Moon, land near the south pole, explore with the science kit, lift off
+  and brake back into Earth orbit.
+
+## Typical numbers
+
+| | |
+|---|---|
+| Starlink load | 58 Starlink V3 satellites, about 116 t, delivered to orbit with the ship recovered |
+| Tanker delivery | about 110 t of propellant into a depot, keeping its own reserve to come home |
+| Depot | holds about 1,800 t of propellant, waits in a 300 km orbit in the plane of the Moon |
+| HLS tanks | about 1,570 t of propellant when full |
+| HLS Moon trip | about 4 days out; lands within a metre of the chosen site |
+| HLS back home | Earth orbit of 250 to 350 km with about 115 t of propellant left |
+
+Numbers are from test flights in the current version and change a little from flight to flight.
 
 ## What's included
 
 ### KittenJeb
 The flight computer and the core of the pack.
 - Autopilot for launch, orbit, maneuvers, rendezvous, docking and landing
-- Starbase with two launch towers that catch Super Heavy and Starship
-- Missions menu: put any ready build on either pad and spawn a full depot in orbit, without restarting the game
-- Rendezvous launches that reach orbit next to a depot, then dock and refuel
-- HLS Moon trip: depot refuelling, Moon landing, surface operations and return to Earth orbit
-- HLS cabin you can walk in, airlock, crew elevator and surface science kit
-- Colony: base building, robots and mining (experimental, in development)
+- Booster boostback, entry and catch; ship deorbit, belly-flop entry, flip and catch
+- Hot staging, staggered engine start-up and the full pad sequence (deluge, quick disconnect, hold-down release)
+- Starbase with its two towers, launch mounts, flame trenches and pad water
+- Missions menu for setting up launches and spawning a full depot
+- Rendezvous launches timed so the climb ends next to the target
+- Docking with a GO / NO-GO hold at 100 m, then propellant transfer
+- HLS Moon trip, with a GO / NO-GO poll before every major burn
+- HLS interior, airlock, crew elevator, solar arrays, life support and the surface science kit
+- Time warp that stays safe around burns, landings and catches
+- English and Spanish flight computer window
+- Colony: base building, Optimus robots, StarAnt movers, mining, industry and research (**experimental, still in development**)
 
 ### KittenJebParts
 All the vehicles and ground hardware.
-- Starship V3 (crew, tanker and Starlink versions)
-- Super Heavy booster
-- Starship HLS (lunar lander with landing legs, crew cabin and elevator)
+- Starship V3: crew ship, tanker, and Starlink carrier with the PEZ dispenser
+- Super Heavy with 33 engines and grid fins
+- Starship HLS: landing legs, landing thrusters, crew interior, airlock, elevator, solar arrays and docking port
 - Propellant depot
 - Cargo ship and cargo crates
-- PEZ dispenser and Starlink V3 satellites
-- Launch towers with catch arms, quick disconnect and launch mount
+- Starlink V3 satellites with ion thrusters and deployable panels
+- Launch towers with catch arms, ship quick disconnect, launch mount and lights
 - Optimus robots, StarAnt movers and colony buildings
 
 ### KittenCam
-Cameras built into the ships, docking cameras, and live camera views on the HLS cabin screens.
+Cameras built into the ships (hull, flaps, engine bay), docking cameras on the HLS and the depot, and live camera feeds on the
+HLS cabin screens.
 
 ### KittenToolCam
-Cinematic cameras for videos: stationary, chase, path and random shots.
+Cinematic cameras for videos: stationary, chase, path and random shots, with Doppler sound.
 
 ### KittenIce
-Frost on the tanks while they hold cryogenic propellant.
+Frost that forms on the tanks while they hold cryogenic propellant and fades as they empty.
 
 ### KittenPlasma
-Re-entry plasma and vapour cones.
+Re-entry plasma around the ships and vapour cones in transonic flight.
 
 ### Ready-made builds
-Starship with 58 or 50 Starlink, Starship tanker, Starship HLS, depot launcher, depot, cargo ship and the second launch tower.
+Starship with 58 Starlink, Starship with a smaller Starlink load, Starship tanker, Starship HLS, depot launcher, depot, cargo
+ship and the second launch tower. They appear in the Missions menu.
 
 ## Requirements
 
 - Kitten Space Agency v2026.12.7.6067
 - StarMap mod loader
+- A graphics card with plenty of video memory. Two launches at once with full effects are heavy; close other programs that use
+  video memory (video players, browsers) for the best frame rate.
 
 ## Installation
 
@@ -60,9 +97,20 @@ Starship with 58 or 50 Starlink, Starship tanker, Starship HLS, depot launcher, 
    - KittenToolCam
 6. Start the game. The Missions menu opens on its own.
 
+## Your first flight
+
+1. In the Missions menu, choose **Starship HLS** on Pad A and press **Spawn full depot**, then **Set up**.
+2. Open the KittenJeb window from the top menu bar, go to the STARSHIP tab and start the launch to the depot.
+3. The booster flies back and is caught. The HLS reaches orbit beside the depot and stops 100 m from its port.
+4. Answer **GO**: it docks and fills its tanks.
+5. On the cabin screens, MISSION page: **Fly to the Moon and land**.
+
+The manual explains every other ship and option.
+
 ## Updating
 
-Delete the six mod folders listed above from `Documents/My Games/Kitten Space Agency/mods/`, then install the new version the same way.
+Delete the six mod folders listed above from `Documents/My Games/Kitten Space Agency/mods/`, then install the new version the
+same way. Saved games with a colony may not load the same after an update.
 
 ## Uninstalling
 
@@ -70,7 +118,11 @@ Delete the six mod folders from `Documents/My Games/Kitten Space Agency/mods/`.
 
 ## Manual
 
-`MANUAL.md` inside the zip explains every ship and option.
+`MANUAL.md` inside the zip explains every ship, option and key.
+
+## Bug reports
+
+Include your log file: `Documents/My Games/Kitten Space Agency/mods/KittenJeb/logs/KittenJeb.log`.
 
 ## License
 
