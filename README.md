@@ -75,6 +75,39 @@ Re-entry plasma around the ships and vapour cones in transonic flight.
 Starship with 58 Starlink, Starship with a smaller Starlink load, Starship tanker, Starship HLS, depot launcher, depot, cargo
 ship and the second launch tower. They appear in the Missions menu.
 
+## Controls
+
+The game's own keys still work as usual. These are the ones MLM adds or changes.
+
+### Crew and the HLS
+| Key | What it does |
+|---|---|
+| **Y** | Sit down in the nearest free seat, or stand up from your seat |
+| **V** | In a seat: seat view. Walking: first-person view |
+| **B** | Board (the game's key). On the HLS it waits until the airlock hatch is open; press it twice to go straight to a seat |
+| **Mouse click** | Press the buttons on the HLS panels: airlock, elevator, lights, cabin screens |
+
+### Missions and time warp
+| Key | What it does |
+|---|---|
+| **M** | Map view. The Missions menu opens with it |
+| Warp keys | Your warp is kept during automatic phases. Speeding up at the limit hands the warp back to the autopilot |
+
+### Colony (experimental)
+| Key | What it does |
+|---|---|
+| **W A S D** | Move the top-down (RTS) camera |
+| **Q / E** | Turn the RTS camera; while placing a building, turn the building |
+| **Left click** | Select units, place buildings |
+| **Right click** | Send the selected units; cancel placing |
+| **R** | StarAnt mover: change its ride height |
+| **J** | Join the selected StarAnt movers into one group |
+| **G** | Set down the crate a StarAnt is carrying |
+| **Backspace** | Remove the last point of a pipe you are drawing |
+| **Esc** | Close a panel or menu; stand up from a base computer |
+
+When you drive a StarAnt yourself, it uses the normal flight keys: forward and back, sideways, and turn.
+
 ## Requirements
 
 - Kitten Space Agency v2026.12.7.6067
