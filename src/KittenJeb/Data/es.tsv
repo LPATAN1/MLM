@@ -1,0 +1,2060 @@
+Suit: take the helmet off	Traje: quitarse el casco
+Suit: helmet on (cabin without pressure)	Traje: casco puesto (cabina sin presión)
+Suit: put the helmet on	Traje: ponerse el casco
+hatch shut	escotilla cerrada
+hatch open	escotilla abierta
+hatch opening	escotilla abriéndose
+hatch closing	escotilla cerrándose
+outer door shut	puerta exterior cerrada
+outer door open	puerta exterior abierta
+ - closing the hatch	 - cerrando la escotilla
+ - closing the outer door	 - cerrando la puerta exterior
+no: the airlock is depressurising	no: la esclusa se está despresurizando
+no: the outer door is open (cycle in first)	no: la puerta exterior está abierta (ciclo de entrada primero)
+pressurising the airlock before opening the hatch	presurizando la esclusa antes de abrir la escotilla
+the outer door is already open	la puerta exterior ya está abierta
+no: {0} is in the airlock without a helmet	no: {0} está en la esclusa sin casco
+airlock in vacuum: opening the outer door	esclusa en vacío: abriendo la puerta exterior
+cycle out: closing the hatch	ciclo de salida: cerrando la escotilla
+cycle in: closing the outer door	ciclo de entrada: cerrando la puerta exterior
+cycle in: pressurising	ciclo de entrada: presurizando
+depressurising the airlock	despresurizando la esclusa
+cycle stopped: the hatch was opened	ciclo parado: la escotilla se abrió
+vacuum: opening the outer door	vacío: abriendo la puerta exterior
+vacuum; the outer door does not open: {0}	vacío; la puerta exterior no abre: {0}
+airlock in vacuum	esclusa en vacío
+outer door shut: pressurising	puerta exterior cerrada: presurizando
+pressure equalised: hatch opening	presión igualada: escotilla abriéndose
+hatch shut: the airlock is not pressurised	escotilla cerrada: la esclusa no está presurizada
+hits the wall	choca con la pared
+hits the furniture	choca con los muebles
+hits the ceiling	choca con el techo
+it would block the ladder	ahí tapa la escalera
+it would block the steps	ahí tapa los escalones
+it would fall off the gallery	se caería de la galería
+Elevator: deploy (cycle out and outside)	Ascensor: desplegar (ciclo de salida y fuera)
+Elevator: down to the ground	Ascensor: bajar al suelo
+Elevator: up to the airlock	Ascensor: subir a la esclusa
+Elevator: stow in the airlock	Ascensor: guardar en la esclusa
+Close the hatch	Cerrar la escotilla
+Open the hatch	Abrir la escotilla
+Cycle out: depressurise and open the outer door	Ciclo de salida: despresurizar y abrir la puerta exterior
+Cycle in: close the outer door and pressurise	Ciclo de entrada: cerrar la puerta exterior y presurizar
+Hold ALT to use the cursor and touch the screens	Mantén ALT para usar el cursor y tocar las pantallas
+SCIENCE	CIENCIA
+SCIENCE POINTS	PUNTOS DE CIENCIA
+{0} KG ON EARTH	{0} KG EN LA TIERRA
+SURFACE KIT	KIT DE SUPERFICIE
+IN THE CABINETS: {0}	EN EL ARMARIO: {0}
+IN THE ELEVATOR CAGE: {0}	EN LA JAULA DEL ASCENSOR: {0}
+ON THE GROUND: {0} ({1} SET UP)	EN EL SUELO: {0} ({1} INSTALADOS)
+SAMPLES ABOARD: {0} KG IN {1} BOXES	MUESTRAS A BORDO: {0} KG EN {1} CAJAS
+BOXES IN THE CABINETS GO HOME WITH THE SHIP	LAS CAJAS EN EL ARMARIO VUELVEN CON LA NAVE
+STATIONS	ESTACIONES
+STATION {0}	ESTACIÓN {0}
+NO POWER	SIN ENERGÍA
+{0} CONNECTED	{0} CONECTADOS
+EARTH {0}°	TIERRA {0}°
+NO CENTRAL STATION DEPLOYED	NINGUNA ESTACIÓN CENTRAL DESPLEGADA
+ALL OFF: RUNNING ON THE RESERVES	TODO APAGADO: TIRAN DE LAS RESERVAS
+THIS SHIP DOES NOT HAVE THAT SYSTEM	NO HAY ESE SISTEMA EN ESTA NAVE
+Life support: all off (switch to the reserves)	Soporte vital: apagar todo (pasa a las reservas)
+CO2 scrubber	Depurador de CO2
+Water recovery	Recuperación de agua
+Oxygen generator	Generador de oxígeno
+I cannot reach the cart well.	No llego bien al carro.
+Pushing the cart: it pivots on its back wheels, like a real one. Let go of it with LET GO OF THE CART.	Empujando el carro: pivota sobre sus ruedas de atrás, como uno de verdad. Suéltalo con SOLTAR EL CARRO.
+Cart parked in the elevator cage: it goes down with it.	Carro aparcado en la jaula del ascensor: baja con ella.
+Cart parked on the deck.	Carro aparcado en la cubierta.
+Cart parked.	Carro aparcado.
+Tool cart	Carro de herramientas
+Like Apollo 14's MET: two mesh wheels, a tray with tie-downs and a tool rack. Carried folded, unfolded on the ground.	Como el MET del Apolo 14: dos ruedas de malla, bandeja con amarres y soporte de herramientas. Se lleva plegado y se despliega en el suelo.
+Central station	Estación central
+The heart of the ALSEP: it shares out the power, collects each experiment's data over its cable and sends it to Earth with its S-band antenna.	El corazón del ALSEP: reparte la energía, recoge los datos de cada experimento por su cable y los envía a la Tierra con su antena en banda S.
+Radioisotope generator (RTG)	Generador de radioisótopos (RTG)
+Like the SNAP-27: a beryllium cylinder with 8 fins; the plutonium-238 is loaded into it from the cask. 73 W day and night for years.	Como el SNAP-27: un cilindro de berilio con 8 aletas; el plutonio-238 se le carga desde el cofre. 73 W día y noche durante años.
+RTG fuel cask	Cofre de combustible del RTG
+Graphite cask with the plutonium-238 capsule (about 700 °C). It comes out with the transfer tool: take it easy, on Apollo 12 it got stuck.	Cofre de grafito con la cápsula de plutonio-238 (unos 700 °C). Se saca con la herramienta de transferencia: con calma, que en el Apolo 12 se atascó.
+Battery (2 kWh)	Batería (2 kWh)
+Sodium-ion. Keeps what the RTG and the panels have to spare for the lunar night and the peaks.	Iones de sodio. Guarda lo que sobra del RTG y de los paneles para la noche lunar y los picos.
+Deployable solar panel (240 W)	Panel solar desplegable (240 W)
+Unfolded and turned to the Sun by hand. At the south pole the Sun nearly skims the horizon.	Se despliega y se orienta al Sol a mano. En el polo sur el Sol va casi rozando el horizonte.
+Seismometer (LEMS)	Sismómetro (LEMS)
+Listens to moonquakes and meteorite impacts. It has to be levelled and turned north with its gnomon; the silver skirt keeps the ground at a constant temperature.	Escucha los terremotos lunares y los impactos de meteoritos. Hay que nivelarlo y orientarlo al norte con su gnomon; el faldón plateado mantiene el suelo a temperatura constante.
+Laser retroreflector	Retrorreflector láser
+100 silica cubes: lasers from Earth bounce off it and measure the Earth-Moon distance to the centimetre. No power, no cable: just point it well at the Earth.	100 cubos de sílice: los láseres de la Tierra rebotan en él y miden la distancia Tierra-Luna al centímetro. Sin energía ni cable: solo hay que apuntarlo bien a la Tierra.
+Heat flow	Flujo de calor
+Two probes in 2.5 m holes made with the drill: they measure how much heat comes out of the Moon's interior.	Dos sondas metidas en agujeros de 2,5 m hechos con el taladro: miden cuánto calor sale del interior de la Luna.
+Lunar drill	Taladro lunar
+Battery rotary-percussive drill with fibreglass rods. It makes the heat flow holes and takes deep cores.	Taladro rotopercutor a batería con varillas de fibra de vidrio. Hace los agujeros del flujo de calor y saca testigos profundos.
+Magnetometer	Magnetómetro
+Three arms with fluxgate sensors: it measures the Moon's fossil magnetic field. While it calibrates, move more than 15 m away (the suit is metal).	Tres brazos con sensores fluxgate: mide el campo magnético fósil de la Luna. Al calibrar, aléjate más de 15 m (el traje es metal).
+Solar wind spectrometer	Espectrómetro de viento solar
+Seven Faraday cups looking at the sky: they count the Sun's particles. Take the cover off and turn it to the Sun.	Siete copas de Faraday mirando al cielo: cuentan las partículas del Sol. Se quita la tapa y se orienta al Sol.
+Dust detector	Detector de polvo
+Three solar cells that get dirty with the dust everything kicks up: it measures how much dust falls.	Tres células solares que se ensucian con el polvo que levanta todo: mide cuánto polvo cae.
+Plant chamber (LEAF)	Cámara de plantas (LEAF)
+Artemis III: plants in a sealed dome with LED light and water. Fill the tank and watch the plants grow for days and days.	Artemis III: plantas en una cúpula sellada con luz LED y agua. Hay que llenar el depósito y ver crecer las plantas días y días.
+Dielectric probe (LDA)	Sonda dieléctrica (LDA)
+Artemis III: two prongs pushed into the regolith measure how it conducts electricity (water, ice, metals). One measurement at each different spot.	Artemis III: dos púas que se clavan en el regolito y miden cómo conduce la electricidad (agua, hielo, metales). Una medida en cada sitio distinto.
+Dielectric probe unit	Unidad de la sonda dieléctrica
+Logs the probe's measurements and passes them to the central station.	Registra las medidas de la sonda y las pasa a la estación central.
+Cable reel (40 m)	Bobina de cable (40 m)
+Flat orange cable. Plug one end into a device, walk paying it out and plug the other end into the station.	Cable plano naranja. Conecta un extremo en un aparato, camina desenrollando y conecta el otro en la estación.
+Sample tongs	Pinzas de muestras
+For picking up stones without bending down (the suit will not let you).	Para coger piedras sin agacharse (el traje no deja).
+Sample scoop	Pala de muestras
+A scoop with a sieve for the regolith.	Pala con criba para el regolito.
+Rake	Rastrillo
+Takes walnut-sized pebbles out of the regolith.	Saca piedrecitas del tamaño de una nuez del regolito.
+Geology hammer	Martillo de geólogo
+Breaks rocks and drives the core tubes.	Rompe piedras y clava los tubos de testigo.
+Core tube	Tubo de testigo
+Driven with the hammer, it brings up a column of regolith with its layers unmixed.	Se clava con el martillo y saca una columna de regolito sin mezclar sus capas.
+Sample box (ALSRC)	Caja de muestras (ALSRC)
+Aluminium box with a knife-edge seal: the samples reach Earth in lunar vacuum.	Caja de aluminio con cierre de cuchilla: las muestras llegan a la Tierra en vacío lunar.
+Cold container	Contenedor frío
+Double-walled flask for the ice of the shadowed craters: below -100 °C all the way to Earth.	Termo de doble pared para el hielo de los cráteres en sombra: por debajo de -100 °C hasta la Tierra.
+Set beside each sample before the photo: its shadow gives the Sun's direction, and it carries the colour scale.	Se pone junto a cada muestra antes de la foto: su sombra da la dirección del Sol, y lleva la escala de colores.
+Small transport case	Caja de transporte pequeña
+Aluminium case with fitted foam, latches and a handle: this is how each device travels.	Caja de aluminio con espuma a medida, cierres y asa: así viaja cada aparato.
+Medium transport case	Caja de transporte mediana
+Large transport case	Caja de transporte grande
+Tall transport case	Caja de transporte alta
+Tall aluminium case, with fitted foam, latches and a handle.	Caja de aluminio alta, con espuma a medida, cierres y asa.
+Long transport case	Caja de transporte larga
+Long aluminium case (the drill and its rods).	Caja de aluminio larga (el taladro y sus varillas).
+Marker flag	Banderín
+Marks a work site with its number.	Marca un sitio de trabajo con su número.
+basalt	basalto
+anorthosite	anortosita
+breccia	brecha
+orange glass	vidrio naranja
+icy regolith	regolito helado
+regolith	regolito
+core	testigo
+pebbles	piedrecitas
+{0}: you have gone too far away - cancelled.	{0}: te has alejado demasiado - cancelado.
+OK	Aceptar
+closes in {0} s	se cierra en {0} s
+Cancel	Cancelar
+Quality {0} %	Calidad {0} %
+{0}: cancelled.	{0}: cancelado.
+{0}: practice over ({1} %).	{0}: práctica terminada ({1} %).
+RTG: load the fuel	RTG: cargar el combustible
+Unscrew the cask's dome: drag the mouse in a circle around it.	Desenrosca la cúpula del cofre: arrastra el ratón en círculo alrededor de ella.
+Unscrew	Desenroscar
+Take the capsule out	Sacar la cápsula
+Put it in the RTG	Meterla en el RTG
+Drag in a circle	Arrastra en círculo
+around the dome	alrededor de la cúpula
+Take the capsule out: drag up with the mouse held down. It is red hot!	Saca la cápsula: arrastra hacia arriba con el ratón pulsado. ¡Está al rojo!
+Dome off.	Cúpula fuera.
+Stuck! As on Apollo 12: the heat made the capsule swell. Hit it with the hammer.	¡Atascada! Como en el Apolo 12: el calor dilató la cápsula. Dale con el martillo.
+STUCK! The heat has made it swell	¡ATASCADA! El calor la ha dilatado
+HIT IT  {0}/3	GOLPEAR  {0}/3
+Freed! Keep pulling.	¡Liberada! Sigue tirando.
+Drag up	Arrastra hacia arriba
+Put it in the RTG: drag down. Then TURN AND LOCK.	Métela en el RTG: arrastra hacia abajo. Luego GIRAR Y BLOQUEAR.
+Locked: the RTG is warming up	Bloqueada: el RTG se calienta
+Fuel loaded! The RTG is warming up: in half an hour it will give 73 W.	¡Combustible cargado! El RTG se calienta: en media hora dará 73 W.
+TURN AND LOCK	GIRAR Y BLOQUEAR
+Drag down	Arrastra hacia abajo
+RTG loaded: plug it into the station (red power socket). It takes half an hour to give its 73 W.	RTG cargado: conéctalo a la estación (enchufe rojo de potencia). Tarda media hora en dar sus 73 W.
+{0}: level it{1}	{0}: nivelar{1}
+ and turn it	 y orientar
+Raise or lower legs A, B and C (drag each wheel) until the bubble is in the middle. Then LOCK.	Sube o baja las patas A, B y C (arrastra cada rueda) hasta meter la burbuja en el centro. Luego FIJAR.
+Level	Nivelar
+Turn north	Orientar al norte
+Level!	¡Nivelado!
+Tilt {0}°	Inclinación {0}°
+LOCK AND TURN	FIJAR Y ORIENTAR
+LOCK	FIJAR
+Level: ready to measure.	Nivelado: listo para medir.
+Half level: its data will be a bit worse.	Nivelado a medias: dará datos algo peores.
+Turn the compass rose (drag sideways) until the gnomon's shadow falls on the orange mark. Then LOCK.	Gira la rosa (arrastra a los lados) hasta que la sombra del gnomon caiga sobre la marca naranja. Luego FIJAR.
+Drag sideways	Arrastra a los lados
+to turn the rose	para girar la rosa
+Sun at {0}°	Sol a {0}°
+North!	¡Al norte!
+Error {0}°	Error {0}°
+Level and facing north.	Nivelado y orientado al norte.
+Turned with some error.	Orientado con algo de error.
+{0} set up ({1} %). Connect it to the central station with a cable.	{0} instalado ({1} %). Conéctalo a la estación central con un cable.
+Retroreflector: point at the Earth	Retrorreflector: apuntar a la Tierra
+Station antenna: point at the Earth	Antena de la estación: apuntar a la Tierra
+Solar panel: unfold and turn to the Sun	Panel solar: desplegar y orientar al Sol
+{0}: take the cover off and turn to the Sun	{0}: quitar la tapa y orientar al Sol
+Undo the three latches (click each one) and unfold by dragging up.	Suelta los tres cierres (clic en cada uno) y despliega arrastrando hacia arriba.
+Drag to move the sight onto the target; right button: fine adjustment. LOCK.	Arrastra para mover la mira hasta el objetivo; botón derecho: ajuste fino. FIJAR.
+Unfold	Desplegar
+Point at the Earth	Apuntar a la Tierra
+Turn to the Sun	Orientar al Sol
+Undo the red latches (click)	Suelta los cierres rojos (clic)
+Drag up to unfold	Arrastra hacia arriba para desplegar
+Power {0} %	Potencia {0} %
+In the middle!	¡En el centro!
+The Earth is below the horizon	La Tierra está bajo el horizonte
+The Sun is below the horizon	El Sol está bajo el horizonte
+Aimed.	Apuntado.
+Aimed with some error.	Apuntado con algo de error.
+Badly aimed: it will hardly work.	Mal apuntado: casi no funcionará.
+Central station ready: antenna on the Earth ({0} %). Connect the experiments and the RTG to its sockets.	Estación central lista: antena a la Tierra ({0} %). Conecta los experimentos y el RTG a sus enchufes.
+Retroreflector aimed ({0} %): the observatories on Earth can measure now.	Retrorreflector apuntado ({0} %): los observatorios de la Tierra ya pueden medir.
+Panel unfolded and facing the Sun: connect it to the station. On the Moon the Sun moves round: turn it again every few days.	Panel desplegado y orientado al Sol: conéctalo a la estación. En la Luna el Sol gira: reoriéntalo cada pocos días.
+Spectrometer open and turned: connect it to the station.	Espectrómetro abierto y orientado: conéctalo a la estación.
+Magnetometer: unfold the arms	Magnetómetro: desplegar los brazos
+Drag the tip of each arm to its stop (the green mark). Gently at the end. Then LOCK.	Arrastra la punta de cada brazo hasta su tope (la marca verde). Al final, sin dar un tirón. Luego FIJAR.
+Unfold the three arms	Desplegar los tres brazos
+Arm {0}: locked	Brazo {0}: bloqueado
+Arm {0}: {1} %	Brazo {0}: {1} %
+It bounced off the stop! Gentler at the end.	¡Rebotó en el tope! Más suave al final.
+Bounces: {0}	Rebotes: {0}
+Arms out. Now calibrate it (stay 15 m away for a minute).	Brazos desplegados. Ahora: calibrar (aléjate 15 m un minuto).
+Magnetometer deployed: connect it and stay more than 15 m away for a minute so it calibrates (the suit has metal in it).	Magnetómetro desplegado: conéctalo y aléjate más de 15 m durante un minuto para que se calibre (el traje lleva metal).
+Plant chamber: water, light and seeds	Cámara de plantas: agua, luz y semillas
+Hold the valve wheel down until the green band; turn the light on and sow the three pots (click).	Mantén pulsada la rueda de la válvula hasta la franja verde; enciende la luz y siembra las tres macetas (clic).
+Water	Agua
+Light	Luz
+Seeds	Semillas
+valve	válvula
+LIGHT: ON	LUZ: SÍ
+LIGHT: OFF	LUZ: NO
+CLOSE	CERRAR
+Too much water: something is waterlogged.	Demasiada agua: algo se ha encharcado.
+Sown: now wait for them to grow (about 7 days).	Sembrado: ahora a esperar a que crezcan (unos 7 días).
+Plant chamber running: connect it to the station (25 W of light and heat). Top up the water every few days.	Cámara de plantas en marcha: conéctala a la estación (25 W de luz y calor). Rellena el agua cada pocos días.
+Central station: deploy	Estación central: desplegar
+Undo the 4 latches, raise the sunshade, put the mast up and switch on BAT, PWR, TX and EXP in order.	Suelta los 4 cierres, sube el parasol, levanta el mástil y enciende BAT, PWR, TX y EXP por orden.
+Latches	Cierres
+Sunshade	Parasol
+Mast	Mástil
+Switch on	Encender
+Click the red latches	Clic en los cierres rojos
+Drag up:	Arrastra hacia arriba:
+the sunshade rises	el parasol sube
+the mast goes up	el mástil se levanta
+In order: BAT, PWR, TX, EXP	Por orden: BAT, PWR, TX, EXP
+Not that one yet! The order matters (overload).	¡Ese aún no! El orden importa (sobrecarga).
+Station on. Now point the antenna at the Earth.	Estación encendida. Ahora: apuntar la antena a la Tierra.
+Station deployed: point its antenna.	Estación desplegada: apunta su antena.
+Drill: hole for the heat probe	Taladro: agujero para la sonda de calor
+Hold to drill. If the needle gets to the red, let go for a moment. Add a rod every 50 cm. Goal: 2.5 m.	Mantén pulsado para taladrar. Si la aguja llega al rojo, suelta un momento. Cada 50 cm añade una varilla. Meta: 2,5 m.
+Drill ({0} of 2.5 m)	Taladrar ({0} de 2,5 m)
+Rod all the way in: add another	Varilla llena: añade otra
+ADD A ROD	AÑADIR VARILLA
+Stuck! Let go for a moment...	¡Atascado! Suelta un momento...
+TORQUE	PAR
+Depth {0} m	Profundidad {0} m
+A 2.5 m hole. The heat probe is in.	Agujero de 2,5 m. La sonda de calor ya está dentro.
+STOP HERE (shallower)	PARAR AQUÍ (más corto)
+A {0} m hole: the probe will measure worse.	Agujero de {0} m: la sonda medirá peor.
+The heat flow experiment already has its two holes.	El flujo de calor ya tiene sus dos agujeros.
+Probe {0}/2 in its hole. {1}	Sonda {0}/2 en su agujero. {1}
+Make the second one a few metres away.	Haz el segundo a unos metros.
+Both in: connect the heat flow experiment to the station.	Las dos dentro: conecta el flujo de calor a la estación.
+Core tube: drive it with the hammer	Tubo de testigo: clavar con el martillo
+Hit (click) when the needle goes through the green zone. Goal: 34 cm. Then pull it out upwards.	Golpea (clic) cuando la aguja pase por la zona verde. Meta: 34 cm. Luego sácalo tirando hacia arriba.
+Drive	Clavar
+Pull out	Sacar
+Good hit!	¡Buen golpe!
+Off the beat	Fuera de ritmo
+Tube a bit bent: a short core comes out.	Tubo algo doblado: sale un testigo corto.
+Driven {0} of 34 cm	Clavado {0} de 34 cm
+PULL IT OUT NOW	SACAR YA
+Pull up (drag) to take the tube out with its core.	Tira hacia arriba (arrastra) para sacar el tubo con su testigo.
+A {0} cm core with its layers.	Testigo de {0} cm con sus capas.
+Core no. {0}: {1} kg in the bag. Put it in a sample box.	Testigo nº {0}: {1} kg en la bolsa. Guárdalo en una caja de muestras.
+Scoop: regolith sample{0}	Pala: muestra de regolito{0}
+ (icy)	 helado
+Drag the scoop from side to side along the strip of ground to fill it; then lift it to the bag.	Arrastra la pala de lado a lado por la franja del suelo para llenarla; luego súbela hasta la bolsa.
+Fill the scoop	Llenar la pala
+Into the bag	A la bolsa
+Scoop {0} %	Pala {0} %
+LIFT TO THE BAG	SUBIR A LA BOLSA
+Drag up gently: hard pulls spill some regolith.	Arrastra hacia arriba con suavidad: los tirones fuertes tiran algo de regolito.
+Not spilled {0} %	Sin derramar {0} %
+Regolith in the bag.	Regolito en la bolsa.
+Bag no. {0}: {1} kg of {2}.{3}	Bolsa nº {0}: {1} kg de {2}.{3}
+ Into the cold container as soon as you can!	 ¡Al contenedor frío cuanto antes!
+Rake: pebbles	Rastrillo: piedrecitas
+Drag the rake toward you (top to bottom) 4 times; then shake it sideways to sieve and pick up the stones (click).	Arrastra el rastrillo hacia ti (de arriba abajo) 4 veces; luego agítalo a los lados para cribar y recoge las piedras (clic).
+Rake {0}/4	Rastrillar {0}/4
+Sieve	Cribar
+Pick up	Recoger
+Pass	Pasada
+Sieved	Cribado
+Shake sideways	Agita a los lados
+Click each pebble to put it in the bag; then FINISH.	Clic en cada piedrecita para meterla en la bolsa; luego TERMINAR.
+FINISH	TERMINAR
+{0} pebbles in bags.	{0} piedrecitas en bolsas.
+Pebbles bagged: put them in a sample box.	Piedrecitas embolsadas: guárdalas en una caja de muestras.
+Tongs: document and pick up the stone	Pinzas: documentar y recoger la piedra
+Photo: shoot (click) when the light meter's needle is in the green{0}	Foto: dispara (clic) cuando la aguja del fotómetro esté en verde{0}
+ (better with the gnomon beside it).	 (con el gnomon al lado: mejor).
+Photo	Foto
+LIGHT	LUZ
+Shoot!	¡Dispara!
+Wait...	Espera...
+Take the tongs over the stone and hold to close them; lift it to the top.	Lleva las pinzas sobre la piedra y mantén pulsado para cerrarlas; súbela hasta arriba.
+It fell! Grab it again.	¡Se cayó! Agárrala otra vez.
+Stone documented and in its bag.	Piedra documentada y en su bolsa.
+Got it: lift it	Agarrada: súbela
+Closing the tongs	Cerrando las pinzas
+Sample no. {0}: {1}, {2} kg, documented at {3} %.{4}	Muestra nº {0}: {1}, {2} kg, documentada al {3} %.{4}
+ Ice: into the cold container now!	 ¡Hielo: al contenedor frío ya!
+Dielectric probe: measure	Sonda dieléctrica: medir
+Hold down: the mouse's height is the force. In the green band it goes in. Push it 12 cm in and hold for 2 s.	Mantén pulsado: la altura del ratón es la fuerza. En la franja verde se clava. Clava 12 cm y aguanta 2 s.
+Push 12 cm in	Clavar 12 cm
+Measure	Medir
+FORCE	FUERZA
+waiting for contact	esperando contacto
+measuring	midiendo
+pressure off	presión fuera
+{0} cm in	Clavada {0} cm
+Measuring...	Midiendo...
+Measurement taken.	Medida tomada.
+You already measured next to here: find another spot more than 5 m away.	Ya mediste aquí al lado: busca otro sitio a más de 5 m.
+dielectric measurements	medidas dieléctricas
+Dielectric measurement {0} ({1} %){2}.	Medida dieléctrica {0} ({1} %){2}.
+ stored in the probe: connect its unit to the station to send it	 guardada en la sonda: conecta su unidad a la estación para enviarla
+ (empty)	 (vacía)
+Open the case (undo the latches)	Abrir la caja (soltar los cierres)
+stand it upright first	ponla de pie antes
+something is on top of it	tiene algo encima
+Take {0} out of the case	Sacar {0} de la caja
+your hands are full	tienes las manos ocupadas
+Put {0} in the case	Guardar {0} en la caja
+Close the case	Cerrar la caja
+Take {0}	Coger {0}
+Move or turn	Mover o girar
+Open the compartment	Abrir el compartimento
+Take out {0}{1}	Sacar {0}{1}
+Put {0} here	Guardar {0} aquí
+it does not fit	no cabe
+Close the compartment	Cerrar el compartimento
+empty	vacío
+ and {0} more	 y {0} más
+Science cabinet · compartment {0}	Armario de ciencia · compartimento {0}
+open: 	abierto: 
+shut: 	cerrado: 
+Push the cart	Empujar el carro
+Load {0} on the cart	Cargar {0} en el carro
+It does not fit on the cart: make another trip.	No cabe en el carro: haz otro viaje.
+Take off the cart: {0}	Sacar del carro: {0}
+{0} things loaded{1}	{0} cosas cargadas{1}
+ (in the cage)	 (en la jaula)
+open	abierta
+shut	cerrada
+in the cage	en la jaula
+Document and pick up with the tongs	Documentar y recoger con las pinzas
+Stone	Piedra
+ready to pick up	lista para recoger
+take the tongs to pick it up	coge las pinzas para recogerla
+set up	instalado
+not set up	sin instalar
+Set up: {0}	Instalar: {0}
+Point the antenna at the Earth again	Reapuntar la antena a la Tierra
+Turn to the Sun again	Reorientar al Sol
+Top up the water	Rellenar el agua
+Load the fuel (from the cask)	Cargar el combustible (desde el cofre)
+the fuel cask has to be on the ground less than 3 m away	el cofre de combustible tiene que estar en el suelo a menos de 3 m
+no fuel	sin combustible
+Plug the cable in here (start laying it)	Enchufar el cable aquí (empezar a tender)
+no free sockets	sin enchufes libres
+Plug the cable in here (finish)	Enchufar el cable aquí (terminar)
+Put {0} bag(s) in the box	Guardar {0} bolsa(s) en la caja
+{0} bag(s) in box {1} ({2} samples, {3} kg). To bring them home: the box into the HLS's cabinets.	{0} bolsa(s) en la caja {1} ({2} muestras, {3} kg). Para traerlas: la caja al armario del HLS.
+{0} samples	{0} muestras
+driven {0} cm	clavado {0} cm
+Drive it with the hammer and take the core	Clavar con el martillo y sacar el testigo
+Drive it with the hammer	Clavar con el martillo
+take the hammer	coge el martillo
+no network	sin red
+{0} W / {1} W, {2} connected	{0} W / {1} W, {2} conectados
+calibrating: stay 15 m away ({0} s)	calibrando: aléjate 15 m ({0} s)
+{0}/2 probes in their holes	{0}/2 sondas en sus agujeros
+plants {0} %, water {1} %	plantas {0} %, agua {1} %
+{0} measurements	{0} medidas
+{0} µg/cm² of dust	{0} µg/cm² de polvo
+aimed {0} %	apuntado {0} %
+ · connected	 · conectado
+ · powered, NO STATION (sends no data)	 · con energía, SIN ESTACIÓN (no envía datos)
+ · NOT CONNECTED	 · SIN CONEXIÓN
+Take down and pick up {0}	Desmontar y coger {0}
+   [click]	   [clic]
+Pushing the cart ({0} things)	Empujando el carro ({0} cosas)
+LET GO OF THE CART	SOLTAR EL CARRO
+ - {0} m left	 - quedan {0} m
+Holding: {0}{1}	Llevas: {0}{1}
+Laying cable without the reel in your hands	Tendiendo cable sin la bobina en las manos
+Sample bags on the suit: {0} ({1} kg) - put them in a box	Bolsas de muestras en el traje: {0} ({1} kg) - guárdalas en una caja
+CANCEL THE CABLE	CANCELAR EL CABLE
+PLACE...	COLOCAR...
+DROP IN THE CAGE	DEJAR EN LA JAULA
+DROP ON THE DECK	DEJAR EN LA CUBIERTA
+There is no floor here to leave it on.	Aquí no hay suelo donde dejarlo.
+DRIVE THE TUBE HERE	CLAVAR EL TUBO AQUÍ
+The tube is standing in the ground: take the hammer and drive it.	Tubo de pie en el suelo: coge el martillo y clávalo.
+PLANT THE FLAG HERE	CLAVAR EL BANDERÍN AQUÍ
+SCOOP REGOLITH HERE	TOMAR REGOLITO AQUÍ
+RAKE HERE	RASTRILLAR AQUÍ
+MEASURE HERE	MEDIR AQUÍ
+The probe needs its unit on the ground less than 40 m away.	La sonda necesita su unidad en el suelo a menos de 40 m.
+DRILL HERE	PERFORAR AQUÍ
+Drill less than 10 m from the heat flow box (its probes have 10 m of cable).	Perfora a menos de 10 m de la caja del flujo de calor (sus sondas llevan 10 m de cable).
+Too close: stay 1.5 m from the box and 3 m from the other hole.	Demasiado cerca: aléjate 1,5 m de la caja y 3 m del otro agujero.
+DROP ON THE GROUND	DEJAR EN EL SUELO
+Complete science station	Estación científica completa
+Central station deployed and aimed, RTG fuelled, and seismometer, magnetometer, spectrometer and heat flow wired and working.	Estación central desplegada y apuntada, RTG cargado, y sismómetro, magnetómetro, espectrómetro y flujo de calor cableados y funcionando.
+Measure the distance to the Moon	Medir la distancia a la Luna
+Retroreflector aimed at the Earth with a quality of 80 % or more.	Retrorreflector apuntado a la Tierra con calidad del 80 % o más.
+5 kg of samples	5 kg de muestras
+Bring 5 kg of documented samples to Earth.	Traer a la Tierra 5 kg de muestras documentadas.
+Polar ice	Hielo polar
+Bring icy regolith to Earth in the cold container without it sublimating.	Traer a la Tierra regolito helado en el contenedor frío, sin que se sublime.
+Deep core	Testigo profundo
+Take a core of 30 cm or more with the hammer and bring it home.	Sacar un testigo de 30 cm o más con el martillo y traerlo.
+Plants on the Moon	Plantas en la Luna
+The plants of the LEAF chamber complete their growth.	Que las plantas de la cámara LEAF completen su crecimiento.
+Dielectric map	Mapa dieléctrico
+Ten dielectric probe measurements at different spots (more than 5 m apart).	Diez medidas de la sonda dieléctrica en sitios distintos (a más de 5 m entre sí).
+Upgrade bought: labs +{0} % faster.	Mejora comprada: laboratorios +{0} % más rápidos.
+Upgrade bought: research asks for {0} % less material.	Mejora comprada: las investigaciones piden un {0} % menos de materiales.
+mission: {0}	misión: {0}
+Mission accomplished: {0}! +{1} points for the colony's research.	¡Misión cumplida: {0}! +{1} puntos para la investigación de la colonia.
+click: place it here	clic: colocar aquí
+point at the floor, a table, a cabinet or another box	apunta al suelo, a una mesa, a un armario o a otra caja
+too far: come closer	demasiado lejos: acércate
+hits: {0}	choca con: {0}
+it does not fit: it sticks out of the cage	no cabe: se sale de la jaula
+hits the cabinet	choca con el armario
+it would be in the elevator's way	ahí estorba al ascensor
+it would block the hatch	ahí tapa la escotilla
+you are in the way: step back a little	estás en medio: apártate un poco
+point at the ground	apunta al suelo
+{0}: lying down it does not measure. To use it, move it and stand it upright.	{0}: tumbado no mide. Para usarlo, muévelo y ponlo de pie.
+Placing: {0}	Colocando: {0}
+Wheel: turn (with Shift, fine). Click: place. Esc or right click: cancel.	Rueda: girar (con Mayús, fino). Clic: colocar. Esc o clic derecho: cancelar.
+LAY DOWN	TUMBAR
+ON ITS SIDE	DE LADO
+UPRIGHT	DE PIE
+TURN 90°	GIRAR 90°
+CANCEL	CANCELAR
+STATUS	ESTADO
+POWER	ENERGÍA
+EXPER.	EXPER.
+ANTENNA	ANTENA
+ALSEP-K  CENTRAL STATION  ·  {0}	ALSEP-K  ESTACIÓN CENTRAL  ·  {0}
+NO NETWORK	SIN RED
+NETWORK: POWERED	RED: CON ENERGÍA
+NETWORK: NO POWER	RED: SIN ENERGÍA
+Connected: {0}  ·  cables: {1}/7	Conectados: {0}  ·  cables: {1}/7
+Data sent: {0} pts	Datos enviados: {0} pts
+Earth: ?	Tierra: ?
+Earth: {0}° of elevation	Tierra: {0}° de elevación
+Total science: {0} pts	Ciencia total: {0} pts
+Generation: {0} W	Generación: {0} W
+Consumption: {0} W	Consumo:    {0} W
+Batteries:  {0} / {1} kWh	Baterías:   {0} / {1} kWh
+Batteries:  none	Baterías:   ninguna
+Panel: {0} W	Panel: {0} W
+No network	Sin red
+No experiment connected	Ningún experimento conectado
+Antenna: {0} % on the Earth	Antena: {0} % sobre la Tierra
+Azimuth {0}°  elevation {1}°	Acimut {0}°  elevación {1}°
+S band · 1 kbit/s	Banda S · 1 kbit/s
+Aim again: click the station	Reapuntar: clic en la estación
+LEAF · PLANT CHAMBER	LEAF · CÁMARA DE PLANTAS
+Growth: {0} %	Crecimiento: {0} %
+Not sown	Sin sembrar
+Water: {0} %	Agua: {0} %
+LED and heating: ON	LED y calefacción: ON
+HEAT FLOW	FLUJO DE CALOR
+Probes: {0}/2	Sondas: {0}/2
+≈ 21 mW/m² (Apollo 15: 21)	≈ 21 mW/m² (Apolo 15: 21)
+DIELECTRIC PROBE	SONDA DIELÉCTRICA
+Measurements: {0}  {1}	Medidas: {0}  {1}
+LINK OK	ENLACE OK
+NO LINK	SIN ENLACE
+you picked it up	lo has cogido
+{0}: {1} cable(s) disconnected ({2})	{0}: {1} cable(s) desconectado(s) ({2})
+The reel is empty: take another from the science cabinets.	La bobina está vacía: coge otra del armario de ciencia.
+The central station has no free sockets left.	La estación central no tiene más enchufes libres.
+Cable plugged into {0}: walk to the other device paying it out ({1} m on the reel).	Cable enchufado en {0}: camina hasta el otro aparato desenrollando ({1} m en la bobina).
+Cable connected: {0} - {1} ({2} m).	Cable conectado: {0} - {1} ({2} m).
+Cable wound back on the reel.	Cable recogido en la bobina.
+The reel has run out of cable: go back or cancel the cable.	Se acabó el cable de la bobina: vuelve hacia atrás o cancela el cable.
+data from the station	datos de la estación
+laser measurements of the retroreflector	medidas láser del retrorreflector
+Magnetometer calibrated: it is measuring the Moon's magnetic field.	Magnetómetro calibrado: ya mide el campo magnético de la Luna.
+samples on Earth ({0} kg)	muestras en la Tierra ({0} kg)
+Samples on Earth! {0} kg from box {1}: {2} science points.	¡Muestras en la Tierra! {0} kg de la caja {1}: {2} puntos de ciencia.
+Science	Ciencia
+{0} points	{0} puntos
+Samples on Earth	Muestras en la Tierra
+Stations	Estaciones
+No network: deploy the central station and connect things with cables.	Ninguna red: despliega la estación central y conecta cosas con cables.
+Network without a station ({0} devices)	Red sin estación ({0} aparatos)
+  Batteries	  Baterías
+{0} of {1} kWh	{0} de {1} kWh
+  Powered, but without a central station the data does not reach Earth.	  Con energía, pero sin estación central los datos no llegan a la Tierra.
+Station {0}	Estación {0}
+  Earth	  Tierra
+{0}° above the horizon	{0}° sobre el horizonte
+Set out on the ground	Desplegado en el suelo
+Nothing yet: the kit is in the science cabinets of the HLS's airlock deck.	Nada todavía: el kit está en el armario de ciencia de la esclusa del HLS.
+NOT CONNECTED	SIN CONEXIÓN
+powered, no station	con energía, sin estación
+ready	listo
+Samples	Muestras
+In bags on the suit	En bolsas del traje
+In boxes	En cajas
+On Earth	En la Tierra
+Science for the colony (RTS mode research)	Ciencia para la colonia (investigación del modo RTS)
+Points to spend	Puntos para gastar
+{0} points = 1 lab day. The robots still carry the materials.	{0} puntos = 1 día de laboratorio. Los materiales los siguen llevando los robots.
+Spend them by themselves on the first research in the queue	Gastar solos en la primera investigación de la cola
+Now: {0}	Ahora: {0}
+{0} lab days to go	{0} días de laboratorio por hacer
+Spend 1000 points (1 day)	Gastar 1000 puntos (1 día)
+Spend all it needs	Gastar todo lo que haga falta
+  It also needs {0} loads of material at the lab.	  Necesita además {0} cargas de material en el laboratorio.
+  It needs no materials: science alone can finish it.	  No necesita materiales: la ciencia puede terminarla sola.
+Put research in the RTS mode's queue to spend the points on it.	Pon investigaciones en la cola del modo RTS para gastar los puntos en ellas.
+Faster labs	Laboratorios más rápidos
++{0} %  (level {1}/{2})	+{0} %  (nivel {1}/{2})
+Upgrade: {0} pts	Mejorar: {0} pts
+Not enough science points.	Faltan puntos de ciencia.
+Cheaper research	Investigaciones más baratas
+-{0} % of materials  (level {1}/{2})	-{0} % de materiales  (nivel {1}/{2})
+Missions (they pay points for the research)	Misiones (pagan puntos para la investigación)
+done	cumplida
+{0}\nReward: {1} points for the colony's research	{0}\nRecompensa: {1} puntos para la investigación de la colonia
+Try the mini games (practice: it does not change the kit)	Probar minijuegos (práctica: no cambia el kit)
+Take a kitten outside to the surface to try them.	Sal con un gatito a la superficie para probarlos.
+RTG: fuel	RTG: combustible
+Seismometer: level and turn	Sismómetro: nivelar y orientar
+Retroreflector	Retrorreflector
+Solar panel	Panel solar
+Plants	Plantas
+Drill	Taladro
+Scoop	Pala
+Tongs	Pinzas
+Dielectric probe	Sonda dieléctrica
+Log	Registro
+{0} ago: {1} +{2}	{0} atrás: {1} +{2}
+ - depressurising	 - despresurizando
+ - pressurising	 - presurizando
+Airlock {0} kPa, {1}, {2}{3}	Esclusa {0} kPa, {1}, {2}{3}
+airlock pressurised	esclusa presurizada
+ALL ON	TODO ENCENDIDO
+: OFF	: APAGADO
+: ON	: ENCENDIDO
+Life support: all on	Soporte vital: encender todo
+{0} (not installed)	{0} (no instalado)
+: switch off	: apagar
+: switch on	: encender
+MECO: apoapsis {0} km reached, coasting to apoapsis	MECO: apoapsis de {0} km alcanzada, en vuelo libre hacia la apoapsis
+gravity turn start at {0} km, {1} m/s	inicio del giro gravitatorio a {0} km, {1} m/s
+Vertical ascent: {0}/{1} km, {2}/{3} m/s	Ascenso vertical: {0}/{1} km, {2}/{3} m/s
+classic path handed to closed-loop insertion at {0} km (Ap {1} km)	la trayectoria clásica cede el mando a la inserción en lazo cerrado a {0} km (Ap {1} km)
+Gravity turn: pitch {0} deg (cmd {1}), heading {2}, Ap {3}/{4} km, q {5} kPa	Giro gravitatorio: cabeceo {0} grados (orden {1}), rumbo {2}, Ap {3}/{4} km, q {5} kPa
+profile Auto -> {0} (drag/mass {1}e-4 m2/kg)	perfil Auto -> {0} (resistencia/masa {1}e-4 m2/kg)
+ASCENT engaged: target {0} km, inclination {1} deg, azimuth {2} deg from latitude {3}	ASCENSO activado: objetivo {0} km, inclinación {1} grados, acimut {2} grados desde la latitud {3}
+ASCENT aborted	ASCENSO abortado
+continuing {0} from the previous stage	se continúa {0} de la etapa anterior
+liftoff: vertical climb	despegue: subida vertical
+pitch program start at {0} m/s, {1} m	inicio del programa de cabeceo a {0} m/s, {1} m
+Vertical climb: {0}/{1} m/s	Subida vertical: {0}/{1} m/s
+MECO: apoapsis {0} km reached, coasting	MECO: apoapsis de {0} km alcanzada, en vuelo libre
+gravity turn done at {0} km (q {1} kPa): closed-loop insertion	giro gravitatorio terminado a {0} km (q {1} kPa): inserción en lazo cerrado
+Gravity turn: path {0} -> {1} deg, AoA {2} (max {3}), Ap {4} km, q {5} kPa	Giro gravitatorio: trayectoria {0} -> {1} grados, AoA {2} (máx. {3}), Ap {4} km, q {5} kPa
+Coast: topping up apoapsis ({0} km)	Vuelo libre: retocando la apoapsis ({0} km)
+out of the atmosphere: circularisation armed	fuera de la atmósfera: circularización preparada
+ASCENT complete (circularisation disabled)	ASCENSO completo (circularización desactivada)
+Coast to apoapsis: {0} s	En vuelo libre hacia la apoapsis: {0} s
+ORBIT: Ap {0} km, Pe {1} km, e {2}	ÓRBITA: Ap {0} km, Pe {1} km, e {2}
+MECO: apoapsis {0} km, circularisation {1} m/s ({2} s) at apoapsis in {3} s	MECO: apoapsis {0} km, circularización de {1} m/s ({2} s) en la apoapsis dentro de {3} s
+Insertion: waiting for thrust (staging)	Inserción: esperando empuje (separación de etapas)
+Insertion: pitch {0} deg, vz {1}/{2} m/s, {3} m/s to orbit in {4} s, Ap {5} km	Inserción: cabeceo {0} grados, vz {1}/{2} m/s, {3} m/s para la órbita en {4} s, Ap {5} km
+Circularise in {0} s ({1} m/s)	Circularizar en {0} s ({1} m/s)
+Circularise: turning ({0} deg)	Circularizar: girando ({0} grados)
+ORBIT: Ap {0} km, Pe {1} km, e {2} (cut at the engines' floor, {3} m/s left)	ÓRBITA: Ap {0} km, Pe {1} km, e {2} (corte en el mínimo de los motores, faltaban {3} m/s)
+Circularising: Pe {0} km, {1} m/s to go	Circularizando: Pe {0} km, faltan {1} m/s
+NO ORBIT: {0} (Ap {1} km, Pe {2} km, ~{3} m/s short)	SIN ÓRBITA: {0} (Ap {1} km, Pe {2} km, faltan ~{3} m/s)
+ORBIT {0}x{1} km, {2} t ({3} m/s, {4}%) left{5}	ÓRBITA {0}x{1} km, quedan {2} t ({3} m/s, {4}%){5}
+ - BELOW MARGIN	 - POR DEBAJO DEL MARGEN
+no stage with engines	no hay etapa con motores
+out of propellant	sin propelente
+guidance aborted	guiado abortado
+timeout	tiempo agotado
+belly flop: nose out along the chopsticks from {0} m ({1} m across them, {2} deg to turn, {3} s to the burn)	caída de panza: morro hacia fuera a lo largo de los palillos desde {0} m ({1} m a través, {2} grados por girar, {3} s para el encendido)
+LAND engaged. Mass {0} t, max accel {1} m/s2, dv left {2} m/s	ATERRIZAJE activado. Masa {0} t, aceleración máx. {1} m/s2, quedan {2} m/s de dv
+already on the ground	ya está en el suelo
+no surface impact predicted: planning deorbit	no se prevé impacto con la superficie: planificando la salida de órbita
+predicted miss {0} km: boostback	desvío previsto {0} km: boostback
+ (no dv for boostback: {0} left, reserve {1})	 (sin dv para el boostback: quedan {0}, reserva {1})
+predicted miss {0} m: coasting to landing burn{1}	desvío previsto {0} m: en vuelo libre hasta el encendido de aterrizaje{1}
+ABORT: guidance released, engines off	ABORTAR: guiado liberado, motores apagados
+HOVER requested	VUELO ESTACIONARIO pedido
+TOUCHDOWN requested	TOMA DE TIERRA pedida
+landing burn forced by pilot	encendido de aterrizaje forzado por el piloto
+boostback skipped by pilot	boostback omitido por el piloto
+ignoring surface contact reported {0} m above the ground	se ignora un contacto con la superficie notificado a {0} m sobre el suelo
+contact: {0} m from target	contacto: a {0} m del objetivo
+attitude released (drift)	orientación liberada (a la deriva)
+engine on	motor encendido
+attitude {0} deg off (limit {1})	orientación desviada {0} grados (límite {1})
+Landed	Aterrizado
+deorbit burn complete ({0} m/s, {1} m/s of it across the track): entry, range by drag modulation	salida de órbita completa ({0} m/s, {1} m/s de ellos a través de la trayectoria): entrada, alcance ajustado con la resistencia
+Deorbit burn: {0} m/s to go	Salida de órbita: faltan {0} m/s
+deorbit burn complete (horizontal {0} m/s): entry, range by drag modulation	salida de órbita completa (horizontal {0} m/s): entrada, alcance ajustado con la resistencia
+deorbit burn complete (horizontal {0} m/s), refining impact point	salida de órbita completa (horizontal {0} m/s), afinando el punto de impacto
+deorbit burn complete (horizontal {0} m/s), coasting to powered descent	salida de órbita completa (horizontal {0} m/s), en vuelo libre hasta el descenso propulsado
+deorbit window missed (still turning): waiting for the next one	ventana de salida de órbita perdida (aún girando): se espera a la siguiente
+deorbit window let go: a cheaper pass in {0}h {1}m ({2} km off the track)	se deja pasar la ventana de salida de órbita: hay un paso más barato en {0}h {1}m (a {2} km de la trayectoria)
+deorbit window skipped: {0} km across the track would cost {1} m/s	ventana de salida de órbita omitida: {0} km a través de la trayectoria costarían {1} m/s
+deorbit window: burning {0} m/s ({1} retrograde, {2} across the track for {3} km)	ventana de salida de órbita: encendido de {0} m/s ({1} retrógrado, {2} a través de la trayectoria para {3} km)
+deorbit window skipped: {0} km across the track, not reachable within {1} m/s	ventana de salida de órbita omitida: {0} km a través de la trayectoria, fuera de alcance con {1} m/s
+deorbit window: burning {0} m/s retrograde (cross-track {1} km)	ventana de salida de órbita: encendido de {0} m/s retrógrado (desvío lateral {1} km)
+Waiting for deorbit window, along-track {0} km	Esperando la ventana de salida de órbita, {0} km a lo largo de la trayectoria
+next deorbit pass in {0}h {1}m, {2} km from the site's track (reach {3} km)	próximo paso para salir de órbita en {0}h {1}m, a {2} km de la trayectoria del sitio (alcance {3} km)
+no pass within {0} km of the site in the next {1} h: raise the cross-track budget or change the orbit	ningún paso a menos de {0} km del sitio en las próximas {1} h: sube el presupuesto lateral o cambia la órbita
+Waiting for the deorbit pass in {0}h {1}m ({2} km off the track)	Esperando el paso de salida de órbita en {0}h {1}m (a {2} km de la trayectoria)
+Waiting for deorbit window	Esperando la ventana de salida de órbita
+Waiting for deorbit window (drifting, ~{0} min)	Esperando la ventana de salida de órbita (a la deriva, ~{0} min)
+Waiting for deorbit window (drifting)	Esperando la ventana de salida de órbita (a la deriva)
+already low: coasting to powered descent	ya va bajo: en vuelo libre hasta el descenso propulsado
+deorbit window: burning {0} m/s retrograde, periapsis {1} km, cross-track {2} km	ventana de salida de órbita: encendido de {0} m/s retrógrado, periapsis {1} km, desvío lateral {2} km
+Deorbit in {0} s (cross-track {1} km)	Salida de órbita en {0} s (desvío lateral {1} km)
+Correction	Corrección
+LANDING BURN ignition during {0}	encendido de ATERRIZAJE durante {0}
+{0}: prediction {1}, holding last solution	{0}: predicción {1}, se mantiene la última solución
+incomplete	incompleta
+without impact	sin impacto
+no impact predicted, ending burn	no se prevé impacto, se termina el encendido
+{0} complete: miss {1} m, the RCS trims the last {2} m/s	{0} completo: desvío {1} m, los RCS ajustan los últimos {2} m/s
+{0} complete: miss {1} m (residual {2} m/s below the engine's minimum impulse)	{0} completo: desvío {1} m (residuo de {2} m/s por debajo del impulso mínimo del motor)
+{0} complete (slight overshoot): miss {1} m	{0} completo (ligeramente pasado): desvío {1} m
+{0} complete: miss {1} m	{0} completo: desvío {1} m
+{0} converged: miss {1} m	{0} convergido: desvío {1} m
+propellant reserve reached (dv {0}, reserve {1}): miss {2} m	reserva de propelente alcanzada (dv {0}, reserva {1}): desvío {2} m
+correction ended: too low	corrección terminada: demasiado bajo
+correction abandoned: cannot turn the last {0} deg to the burn (q {1} kPa, {2} s)	corrección abandonada: no puede girar los últimos {0} grados hacia el encendido (q {1} kPa, {2} s)
+{0}: solving	{0}: calculando
+{0}: {1} m/s to go, miss {2} km	{0}: faltan {1} m/s, desvío {2} km
+{0}: turning ({1} deg to go)	{0}: girando (faltan {1} grados)
+LANDING BURN ignition	encendido de ATERRIZAJE
+ENTRY BURN: airspeed {0} m/s at {1} km	ENCENDIDO DE ENTRADA: velocidad aerodinámica {0} m/s a {1} km
+coast correction: predicted miss {0} m, glide can only remove ~{1} m (efficiency {2})	corrección en vuelo libre: desvío previsto {0} m, el planeo solo puede quitar ~{1} m (eficiencia {2})
+Coasting to the entry, drifting (atmosphere in ~{0} min)	En vuelo libre hacia la entrada, a la deriva (atmósfera en ~{0} min)
+Belly flop (AoA {0} deg): impact in {1} s, miss {2} m, flip + burn would stop at {3} m	Caída de panza (AoA {0} grados): impacto en {1} s, desvío {2} m, volteo + encendido pararían a {3} m
+Belly-first (AoA {0} deg): no impact predicted	De panza (AoA {0} grados): no se prevé impacto
+ + RCS trim ({0} m/s)	 + ajuste con RCS ({0} m/s)
+{0}{1}: impact in {2} s, miss {3} m, braking burn would stop at {4} m	{0}{1}: impacto en {2} s, desvío {3} m, el encendido de frenado pararía a {4} m
+Gliding on fins	Planeando con las aletas
+Coasting	Vuelo libre
+Coasting: no impact predicted	Vuelo libre: no se prevé impacto
+final glide: {0} m across the chopsticks, pushing it out on the RCS	planeo final: {0} m a través de los palillos, se corrige con los RCS
+final glide: RCS across trim done ({0} m across)	planeo final: ajuste lateral con RCS terminado ({0} m a través)
+final glide: the across miss grew ({0} m): RCS push flipped	planeo final: el desvío lateral creció ({0} m): empuje de RCS invertido
+final glide: RCS across trim stopped	planeo final: ajuste lateral con RCS detenido
+RCS translation makes the miss grow ({0} -> {1} m/s): direction flipped	la traslación con RCS aumenta el desvío ({0} -> {1} m/s): dirección invertida
+RCS translation does not move the impact point: RCS trims off, fins only	la traslación con RCS no mueve el punto de impacto: sin ajustes con RCS, solo aletas
+RCS trim: miss {0} m, {1} m/s on the jets (~{2} s)	Ajuste con RCS: desvío {0} m, {1} m/s con los propulsores (~{2} s)
+RCS trim complete: miss {0} m	Ajuste con RCS completo: desvío {0} m
+Coasting to the entry in entry attitude (drifting)	En vuelo libre hacia la entrada, ya orientado para ella (a la deriva)
+turning to the entry attitude now, once (nose {0} deg away), then drifting to the air	girando ahora a la orientación de entrada, una sola vez (morro a {0} grados), y luego a la deriva hasta el aire
+Turning to the entry attitude ({0} deg to go)	Girando a la orientación de entrada (faltan {0} grados)
+in entry attitude: trimming the turn's kick on the RCS, then drifting	en orientación de entrada: se corrige con RCS el empujón del giro y luego a la deriva
+entry trimmed (along-track {0} km): drifting to the air in attitude	entrada ajustada ({0} km a lo largo de la trayectoria): a la deriva hasta el aire, orientado
+In entry attitude, trimming: along-track {0} km	En orientación de entrada, ajustando: {0} km a lo largo de la trayectoria
+entry trim complete: along-track {0} km, across {1} km	ajuste de entrada completo: {0} km a lo largo, {1} km a través
+entry trim on the RCS: along-track {0} km, across {1} km, {2} m/s	ajuste de entrada con RCS: {0} km a lo largo, {1} km a través, {2} m/s
+entry trim makes the error grow ({0} -> {1} km): direction flipped	el ajuste de entrada aumenta el error ({0} -> {1} km): dirección invertida
+entry trim commanded but the jets are NOT firing: {0}	ajuste de entrada ordenado, pero los propulsores NO encienden: {0}
+translation blocked	traslación bloqueada
+entry trim given up: the jets never fired ({0})	se abandona el ajuste de entrada: los propulsores no llegaron a encender ({0})
+Entry trim on the RCS: along-track {0} km, across {1} km	Ajuste de entrada con RCS: {0} km a lo largo, {1} km a través
+aerodynamic response has the opposite sign ({0}): steering flipped	la respuesta aerodinámica tiene el signo contrario ({0}): dirección invertida
+aerodynamic glide weak (achieves {0} of {1} m/s2): correction burns take over	planeo aerodinámico débil (logra {0} de {1} m/s2): siguen los encendidos de corrección
+LANDING BURN ignition from entry burn	encendido de ATERRIZAJE desde el encendido de entrada
+entry burn cut short to keep {0} m/s for landing (airspeed {1} m/s)	encendido de entrada recortado para guardar {0} m/s para aterrizar (velocidad aerodinámica {1} m/s)
+entry burn complete: airspeed {0} m/s	encendido de entrada completo: velocidad aerodinámica {0} m/s
+Entry burn: {0} -> {1} m/s	Encendido de entrada: {0} -> {1} m/s
+landing burn early: {0} m to walk to the target ({1} s, ~{2} t)	encendido de aterrizaje adelantado: {0} m que recorrer hasta el objetivo ({1} s, ~{2} t)
+terminal descent (propellant low): h {0} m, {1} m from target	descenso final (poco propelente): h {0} m, a {1} m del objetivo
+walk abandoned {0} m from the target: propellant kept for the touchdown	desplazamiento abandonado a {0} m del objetivo: se guarda el propelente para la toma
+terminal descent: h {0} m, v_up {1} m/s, {2} m from target	descenso final: h {0} m, v_up {1} m/s, a {2} m del objetivo
+Landing burn, walking: {0} m to go at {1} m/s, h {2} m, descending {3} m/s	Encendido de aterrizaje, desplazándose: faltan {0} m a {1} m/s, h {2} m, bajando a {3} m/s
+{0}: h {1} m, v {2} m/s, walking {3} m to the target	{0}: h {1} m, v {2} m/s, {3} m de desplazamiento hasta el objetivo
+{0} (best effort): h {1} m, v {2} m/s	{0} (lo mejor posible): h {1} m, v {2} m/s
+{0}: h {1} m, v {2} m/s, walking {3} m to the tower	{0}: h {1} m, v {2} m/s, {3} m de desplazamiento hasta la torre
+{0}: h {1} m, v {2} m/s, {3} m to walk	{0}: h {1} m, v {2} m/s, {3} m por recorrer
+target unreachable by the landing burn: diverting to the reachable point {0} m from it	objetivo fuera del alcance del encendido de aterrizaje: desvío al punto alcanzable, a {0} m de él
+{0}: h {1} m, v {2} m/s, stop at {3} m	{0}: h {1} m, v {2} m/s, parada a {3} m
+Landing burn: NO THRUST AVAILABLE	Encendido de aterrizaje: SIN EMPUJE DISPONIBLE
+hoverslam descent: h {0} m, v {1} m/s, {2} m from target	descenso hoverslam: h {0} m, v {1} m/s, a {2} m del objetivo
+landing burn: braking now - the stop needs {0} of {1} m/s2 (h {2} m, {3} m/s down)	encendido de aterrizaje: frenando ya - la parada pide {0} de {1} m/s2 (h {2} m, bajando a {3} m/s)
+Landing burn: t_go {0} s, h {1} m, v {2} m/s, {3} m off	Encendido de aterrizaje: t_go {0} s, h {1} m, v {2} m/s, a {3} m
+Landing burn: stopped high at {0} m, falling again	Encendido de aterrizaje: se paró alto, a {0} m, vuelve a caer
+Landing burn (max thrust): h {0} m, v {1} m/s, {2} m off	Encendido de aterrizaje (empuje máximo): h {0} m, v {1} m/s, a {2} m
+ (stop)	 (parada)
+Terminal: NO THRUST AVAILABLE	Fase final: SIN EMPUJE DISPONIBLE
+propellant for only {0} s of hover: setting down now	propelente para solo {0} s de vuelo estacionario: se posa ya
+{0} m from target: translating at {1} m	a {0} m del objetivo: trasladándose a {1} m de altura
+lateral control too lively for this vehicle (sliding {0} m/s near the target): gains x{1}	control lateral demasiado nervioso para este vehículo (se desliza a {0} m/s cerca del objetivo): ganancias x{1}
+hover complete: {0} m from target, descending	vuelo estacionario terminado: a {0} m del objetivo, bajando
+hovering at {0} m	en vuelo estacionario a {0} m
+Hover: h {0} m, {1} m from target	Estacionario: h {0} m, a {1} m del objetivo
+final descent	descenso final
+holding above the arms ({0} m) until centred: {1} m off	esperando sobre los brazos ({0} m) hasta estar centrado: desvío {1} m
+Translating: {0} m to target at h {1} m, {2} m/s	Trasladándose: {0} m hasta el objetivo a h {1} m, {2} m/s
+Terminal descent: h {0} m, v_up {1} m/s, {2} m from target	Descenso final: h {0} m, v_up {1} m/s, a {2} m del objetivo
+Hoverslam: waiting, h {0} m, v_down {1} m/s	Hoverslam: esperando, h {0} m, v_down {1} m/s
+Hoverslam: cut-off at {0} m	Hoverslam: corte a {0} m
+Hoverslam: h {0} m, v_down {1} m/s, decel {2} m/s2, {3} m off	Hoverslam: h {0} m, v_down {1} m/s, frenada {2} m/s2, a {3} m
+lost contact, resuming terminal descent	contacto perdido, se reanuda el descenso final
+falling after contact: resuming terminal descent	cae tras el contacto: se reanuda el descenso final
+LANDED {0} m from target	ATERRIZADO a {0} m del objetivo
+Touchdown: cushioning, TWR {0}	Toma de tierra: amortiguando, TWR {0}
+Touchdown: engines off, settling	Toma de tierra: motores apagados, asentándose
+drag box changed out of the air ({0} -> {1}): kept the planned drag	la caja de resistencia cambió fuera del aire ({0} -> {1}): se mantiene la prevista
+engine cut-off tail measured: {0} m/s after cut, tau {1} s	cola de apagado del motor medida: {0} m/s tras el corte, tau {1} s
+Boostback flip on the engines: {0} deg to go	Volteo del boostback con los motores: faltan {0} grados
+Burn complete ({0} m/s residual)	Encendido completo (residuo {0} m/s)
+{0}: ignition in {1} s, burn {2} s, {3} m/s	{0}: encendido en {1} s, dura {2} s, {3} m/s
+RCS resting, turns later	RCS en reposo, gira más tarde
+Orienting	Orientándose
+Waiting	Esperando
+No thrust available	Sin empuje disponible
+Burn complete ({0} m/s residual{1})	Encendido completo (residuo {0} m/s{1})
+, RCS trim timed out	, ajuste con RCS agotado
+RCS trim: {0} cm/s to go	Ajuste con RCS: faltan {0} cm/s
+Re-aligning ({0} deg), {1} m/s to go	Realineando ({0} grados), faltan {1} m/s
+Burning: {0} m/s to go, {1} s	Encendido: faltan {0} m/s, {1} s
+{0}: distance {1} m, rel. speed {2} m/s, correction {3} m/s	{0}: distancia {1} m, velocidad rel. {2} m/s, corrección {3} m/s
+Backing off to the standoff point	Retrocediendo al punto de espera
+Aligning with the port axis	Alineándose con el eje del puerto
+Final approach	Aproximación final
+{0}: axial {1} m, lateral {2} m, closing {3} m/s	{0}: axial {1} m, lateral {2} m, acercándose a {3} m/s
+only once landed	solo una vez aterrizado
+nothing left aboard	no queda nada a bordo
+platform going in for the next crate	la plataforma entra a por la siguiente caja
+getting the crate	cogiendo la caja
+taking them up	subiéndolos
+select the free units to take back	selecciona las unidades libres que quieras devolver
+there is a crate on the platform: take it off first	hay una caja en la plataforma: quítala primero
+lift going down for the units	el montacargas baja a por las unidades
+doors, arms, lift, ramps	puertas, brazos, montacargas, rampas
+none	ninguno
+units boarding	unidades subiendo a bordo
+all on the platform: RAISE when you want	todas en la plataforma: SUBIR cuando quieras
+wait: taking the next crate	espera: cogiendo la siguiente caja
+wait, or STOP	espera, o PARAR
+LOAD NEXT CRATE	CARGAR SIGUIENTE CAJA
+OPEN DOORS	ABRIR PUERTAS
+ARMS OUT	SACAR BRAZOS
+CLOSE DOORS	CERRAR PUERTAS
+LOWER (only once landed)	BAJAR (solo una vez aterrizado)
+ARMS IN	METER BRAZOS
+RELEASE CRATE	SOLTAR CAJA
+RAISE	SUBIR
+the platform must be back inside, arms in	la plataforma tiene que estar dentro, con los brazos metidos
+no hoist on this ship	esta nave no tiene grúa
+the platform is not on the ground	la plataforma no está en el suelo
+no crate left	no quedan cajas
+no crate on the platform: fetch the next one	no hay caja en la plataforma: trae la siguiente
+no body here	aquí no hay ningún cuerpo
+crate part not found	no se encuentra la pieza de la caja
+ crate	 caja
+ crate 2	 caja 2
+failed, see the log	falló, mira el registro
+taking the next crate ...	cogiendo la siguiente caja...
+stowed, doors closed	guardado, puertas cerradas
+doors moving	puertas en movimiento
+doors open	puertas abiertas
+arms moving	brazos en movimiento
+arms out, platform up	brazos fuera, plataforma arriba
+platform {0} m down	plataforma {0} m abajo
+platform on the ground	plataforma en el suelo
+ramps moving	rampas en movimiento
+ramps down	rampas bajadas
+CLOSING INNER HATCH	CERRANDO ESCOTILLA INTERIOR
+DEPRESSURIZING	DESPRESURIZANDO
+CLOSING OUTER DOOR	CERRANDO PUERTA EXTERIOR
+PRESSURIZING	PRESURIZANDO
+OUTER DOOR MOVING	PUERTA EXTERIOR EN MOVIMIENTO
+INNER HATCH OPENING	ABRIENDO ESCOTILLA INTERIOR
+INNER HATCH CLOSING	CERRANDO ESCOTILLA INTERIOR
+no hatch	sin escotilla
+no elevator	sin ascensor
+stowed in the airlock	guardado en la esclusa
+deploying, {0} %	desplegando, {0} %
+stowing, {0} %	guardando, {0} %
+part deployed ({0} %)	desplegado a medias ({0} %)
+, {0} m above the ground	, a {0} m del suelo
+at the airlock{0}	en la esclusa{0}
+on the ground	en el suelo
+stopped{0}	parado{0}
+going up	subiendo
+going down	bajando
+no gate	sin compuerta
+not while the cage moves	no mientras la jaula se mueve
+engines are lit	los motores están encendidos
+deploy it first	despliégalo primero
+no cage	sin jaula
+no ground under the cage	no hay suelo bajo la jaula
+unknown button	botón desconocido
+hull ramp	rampa del casco
+outer ramp	rampa exterior
+cage floor	suelo de la jaula
+airlock floor	suelo de la esclusa
+the cage is not at the airlock	la jaula no está en la esclusa
+no cage part (HLSV3 pack)	falta la pieza de la jaula (paquete HLSV3)
+the HLS has no physics bubble	el HLS no tiene burbuja de física
+could not let the cage go	no se pudo soltar la jaula
+hanging	colgando
+, tilt {0} deg	, inclinada {0} grados
+retracting, {0} %	recogiendo, {0} %
+swinging to horizontal	girando a horizontal
+swinging to vertical	girando a vertical
+stowed	guardado
+horizontal	horizontal
+vertical	vertical
+the landing thrusters are lit	los propulsores de aterrizaje están encendidos
+the refuelling hardware is out	el equipo de repostaje está fuera
+a landing or a liftoff is coming	se acerca un aterrizaje o un despegue
+only landed or in a stable orbit	solo aterrizado o en una órbita estable
+no solar arrays	sin paneles solares
+the deorbit is coming	se acerca la salida de órbita
+landing thrusters commanded with the arrays out	propulsores de aterrizaje ordenados con los paneles fuera
+already flying	ya está volando
+only the HLS	solo el HLS
+only in orbit	solo en órbita
+only from an orbit round the Earth	solo desde una órbita alrededor de la Tierra
+no Moon in this system	no hay Luna en este sistema
+planning the burn to the Moon	planificando el encendido hacia la Luna
+only from a lunar orbit	solo desde una órbita lunar
+the orbit is too low (periapsis under 12 km): raise it first	la órbita es demasiado baja (periapsis por debajo de 12 km): súbela primero
+the trip lands at the site	el viaje aterriza en el sitio
+in lunar orbit, {0} x {1} km; going for the site again	en órbita lunar, {0} x {1} km; otra vez a por el sitio
+the trip was stopped before the deorbit	el viaje se paró antes de la salida de órbita
+the vehicle is gone	el vehículo ya no existe
+{0}: {1} m/s in {2} s. {3}	{0}: {1} m/s en {2} s. {3}
+no plan: {0}	sin plan: {0}
+perilune {0} km, site {1} deg off the plane, trip {2} days	perilunio {0} km, sitio a {1} grados del plano, viaje de {2} días
+no correction: {0}	sin corrección: {0}
+{0}: only {1} m/s, not needed	{0}: solo {1} m/s, no hace falta
+perilune {0} km, site {1} deg	perilunio {0} km, sitio a {1} grados
+coasting to the Moon's sphere of influence, {0} s	en vuelo libre hacia la esfera de influencia de la Luna, {0} s
+not round the Moon	no está alrededor de la Luna
+not on a hyperbola round the Moon	no está en una hipérbola alrededor de la Luna
+too late for the capture	demasiado tarde para la captura
+capture at {0} km, low point {1} km	captura a {0} km, punto bajo {1} km
+not in orbit after the liftoff	no está en órbita tras el despegue
+in lunar orbit, no trim needed	en órbita lunar, sin necesidad de ajuste
+circular at the high point	circular en el punto alto
+no way home: {0}	sin camino a casa: {0}
+perigee {0} km, {1} deg off the plane of the Moon, trip {2} days	perigeo {0} km, a {1} grados del plano de la Luna, viaje de {2} días
+perigee {0} km	perigeo {0} km
+into the orbit at {0} km	a la órbita de {0} km
+not captured	no capturado
+the low orbit	la órbita baja
+the orbit passes {0} km from the site	la órbita pasa a {0} km del sitio
+the orbit over the site: {0} deg off, {1} km to one side	la órbita sobre el sitio: desviada {0} grados, {1} km a un lado
+{0}: {1} to {2}, warp x{3}	{0}: {1} para {2}, warp x{3}
+coast	vuelo libre
+the poll	la consulta
+the {0} burn	el encendido de {0}
+BURN TO THE MOON	ENCENDIDO HACIA LA LUNA
+MID-COURSE CORRECTION	CORRECCIÓN A MITAD DE CAMINO
+LUNAR ORBIT CAPTURE	CAPTURA EN ÓRBITA LUNAR
+LOW LUNAR ORBIT	ÓRBITA LUNAR BAJA
+ORBIT OVER THE SITE	ÓRBITA SOBRE EL SITIO
+BURN TO THE EARTH	ENCENDIDO HACIA LA TIERRA
+aborted by the pilot	abortado por el piloto
+no answer in time	sin respuesta a tiempo
+Propellant	Propelente
+{0} t = {1} m/s, burn {2} m/s	{0} t = {1} m/s, encendido de {2} m/s
+Vacuum Raptors	Raptor de vacío
+{0} of 3	{0} de 3
+Solar arrays	Paneles solares
+OUT	FUERA
+Elevator	Ascensor
+Maneuver node	Nodo de maniobra
+ignition in {0} s ({1} s long)	encendido en {0} s (dura {1} s)
+Autopilot	Piloto automático
+free	libre
+the maneuver autopilot refused: {0}	el piloto automático de maniobras se negó: {0}
+{0}: GO, burning at the node	{0}: GO, encendido en el nodo
+capture aborted: flying past the Moon	captura abortada: pasa de largo la Luna
+only from the ground	solo desde el suelo
+only on the Moon	solo en la Luna
+liftoff requested	despegue pedido
+liftoff: solar arrays in, then GO / NO-GO	despegue: paneles solares dentro y luego GO / NO-GO
+liftoff over: {0}	despegue terminado: {0}
+{0} t = {1} m/s, ascent about 1900 m/s	{0} t = {1} m/s, el ascenso cuesta unos 1900 m/s
+coming in	entrando
+On the ground	En el suelo
+liftoff aborted by the pilot	despegue abortado por el piloto
+the ascent refused: {0}	el ascenso se negó: {0}
+liftoff: GO	despegue: GO
+LIFTOFF	DESPEGUE
+Ring to 50 m, then 3 SL and 3 VAC to the low orbit	Anillo hasta 50 m, luego 3 SL y 3 VAC hasta la órbita baja
+the landing	el aterrizaje
+Deorbit: solar arrays coming in, then the poll	Salida de órbita: se recogen los paneles solares y luego la consulta
+LAND refused: {0}	ATERRIZAR rechazado: {0}
+LAND engaged, site {0} {1}	ATERRIZAR activado, sitio {0} {1}
+landing over: {0}	aterrizaje terminado: {0}
+the site went by without the braking burn	se pasó el sitio sin el encendido de frenado
+NO LANDING this pass: the site went by {0} km to one side. Orbit checked, then asked again	SIN ATERRIZAJE en este paso: el sitio quedó {0} km a un lado. Se revisa la órbita y se pregunta otra vez
+LAND was disengaged - LAND AT THE SITE on the screens to go again	ATERRIZAR se desactivó - LAND AT THE SITE en las pantallas para volver a intentarlo
+Deorbit: no answer in time, next pass	Salida de órbita: sin respuesta a tiempo, en el siguiente paso
+Deorbit: GO	Salida de órbita: GO
+Deorbit: aborted by the pilot - no burn; asked again next pass (STOP THE TRIP to stay in orbit)	Salida de órbita: abortada por el piloto, sin encendido; se pregunta otra vez en el siguiente paso (PARAR EL VIAJE para quedarse en órbita)
+the deorbit poll	la consulta de salida de órbita
+DEORBIT	SACAR DE ÓRBITA
+3 VAC + 2 SL at 10 %, then 2 SL to 50 m and the ring	3 VAC + 2 SL al 10 %, luego 2 SL hasta 50 m y el anillo
+{0} t = {1} m/s, descent about {2} m/s	{0} t = {1} m/s, el descenso cuesta unos {2} m/s
+{0} VAC, {1} SL	{0} VAC, {1} SL
+Landing site	Sitio de aterrizaje
+Ignition	Encendido
+in {0} s	en {0} s
+in Earth orbit, {0} x {1} km, propellant {2} t	en órbita terrestre, {0} x {1} km, propelente {2} t
+in lunar orbit, {0} x {1} km; going for the site	en órbita lunar, {0} x {1} km; a por el sitio
+fueling	repostando
+tanks full	depósitos llenos
+fueling: {0} t loaded, {1} t to go	repostando: {0} t cargadas, faltan {1} t
+countdown aborted	cuenta atrás abortada
+pad connected	plataforma conectada
+deluge: trench	diluvio: foso
+deluge: trench + deck	diluvio: foso + cubierta
+ignition	encendido
+ascent refused: {0}	ascenso rechazado: {0}
+engines at 100 %	motores al 100 %
+no ignition - hold	sin encendido - en espera
+ship QD disconnecting	QD de la nave desconectándose
+ship QD arm retracting	brazo del QD de la nave retrayéndose
+booster QDs retracting	QD del booster retrayéndose
+hold-down clamps retracting	abrazaderas de sujeción retrayéndose
+release	suelta
+liftoff	despegue
+{0}target plane {1} deg, pad latitude {2} deg: {3} window(s) in {4} days	{0}plano del objetivo {1} grados, latitud de la plataforma {2} grados: {3} ventana(s) en {4} días
+target orbit not round ({0} x {1} km): no direct launch; 	la órbita del objetivo no es circular ({0} x {1} km): sin lanzamiento directo; 
+{0}launch in {1} ({2}bound{3}), insert {4} km ({5} km), {6}, ~{7} m/s, docked in ~{8}	{0}lanzamiento en {1} ({2}{3}), inserción a {4} km ({5} km), {6}, ~{7} m/s, acoplado en ~{8}
+, {0} s off the plane	, a {0} s del plano
+DIRECT (liftoff {0} s off the window: it reaches orbit {1} m behind and {2} m below it)	DIRECTO (despegue a {0} s de la ventana: llega a la órbita {1} m por detrás y {2} m por debajo)
+short phasing	fase corta
+phasing {0}	fase de {0}
+not on the launch mount	no está en la plataforma de lanzamiento
+the target orbits another body	el objetivo orbita otro cuerpo
+no launch window: {0}	sin ventana de lanzamiento: {0}
+the active ship launches on another window	la nave activa se lanza en otra ventana
+the target is gone	el objetivo ya no existe
+the launch vehicle is gone	el vehículo de lanzamiento ya no existe
+countdown in {0} ({1})	cuenta atrás en {0} ({1})
+missed the launch second by {0} s - ALIGN AND LAUNCH again	se pasó el segundo del lanzamiento por {0} s - ALINEAR Y LANZAR otra vez
+ascent	ascenso
+no ship in orbit 4 h after the launch	ninguna nave en órbita 4 h después del lanzamiento
+rendezvous: {0}: {1}	encuentro: {0}: {1}
+rendezvous over	encuentro terminado
+its launch site	su sitio de lanzamiento
+the last launch's pad	la plataforma del último lanzamiento
+'{0}' on the pad	'{0}' en la plataforma
+the saved pad	la plataforma guardada
+already prepared (CANCEL first): {0}	ya preparado (CANCELAR primero): {0}
+no launch site known for it (launch it from a pad with KittenJeb first)	no se conoce su sitio de lanzamiento (lánzala antes desde una plataforma con KittenJeb)
+rounding the tanker first ({0} x {1} km): {2} m/s at its periapsis in {3}, then the meeting is prepared by itself - plan the launch after that	primero se circulariza el tanker ({0} x {1} km): {2} m/s en su periapsis en {3}; luego el encuentro se prepara solo - planifica el lanzamiento después
+no tanker burn needed: the active ship reaches it alone - DIRECT launch in {0} (liftoff {1} s off the window, ~{2} m/s of plane)	el tanker no necesita encendidos: la nave activa llega sola - lanzamiento DIRECTO en {0} (despegue a {1} s de la ventana, ~{2} m/s de plano)
+no phasing found in {0} days ({1} window(s); its plane {2} deg)	no se encontró fase en {0} días ({1} ventana(s); su plano {2} grados)
+launch window in {0}; the tanker is {1} km off the meeting point -> {2} turns at {3} km mean altitude, burns {4} m/s now and {5} m/s in {6} (back on its orbit)	ventana de lanzamiento en {0}; el tanker está a {1} km del punto de encuentro -> {2} vueltas a {3} km de altitud media, encendidos de {4} m/s ahora y {5} m/s en {6} (vuelve a su órbita)
+the tanker is docked	el tanker está acoplado
+phasing: back on its orbit in {0}	fase: vuelve a su órbita en {0}
+{0} {1} m/s in {2} (stay on the tanker)	{0} {1} m/s en {2} (quédate en el tanker)
+phasing burn	encendido de fase
+return burn	encendido de vuelta
+back on its orbit: waiting for the launch	de vuelta en su órbita: esperando el lanzamiento
+{0} burn: {1} m/s to go	encendido de {0}: faltan {1} m/s
+phasing	fase
+return	vuelta
+rendezvous started	encuentro iniciado
+docked	acoplado
+a vehicle is gone	un vehículo ya no existe
+stopped after an error	parado tras un error
+the passive ship turns its port to the approach	la nave pasiva gira su puerto hacia la aproximación
+plane match	ajuste de plano
+plane match in {0} ({1} deg, {2} m/s)	ajuste de plano en {0} ({1} grados, {2} m/s)
+plane match: {0} deg left	ajuste de plano: faltan {0} grados
+no transfer within 5 days	no hay transferencia en 5 días
+waiting for burn 1: {0} ({1} m/s, engines)	esperando el encendido 1: {0} ({1} m/s, motores)
+burn 1 (Hohmann)	encendido 1 (Hohmann)
+burn 1: apoapsis {0} km of {1}	encendido 1: apoapsis {0} km de {1}
+coasting to the apoapsis: {0}; target {1} km	en vuelo libre hacia la apoapsis: {0}; objetivo {1} km
+burn 2 (match the orbit)	encendido 2 (igualar la órbita)
+burn 2: periapsis {0} km, target {1} km	encendido 2: periapsis {0} km, objetivo {1} km
+kill the relative velocity	anular la velocidad relativa
+{0} km from the target after the transfer, not below it: stopped (no close-range burn from that far)	a {0} km del objetivo tras la transferencia, no por debajo: parado (sin encendido cercano desde tan lejos)
+CW burn of {0} m/s asked (over {1} m/s): stopped	encendido CW de {0} m/s pedido (más de {1} m/s): parado
+CW mid-course	CW a mitad de camino
+CW departure	salida CW
+CW burn: {0} cm/s to go, target {1} m	encendido CW: faltan {0} cm/s, objetivo {1} m
+CW coast: {0} in {1}, target {2} m	vuelo libre CW: {0} en {1}, objetivo {2} m
+arrival	llegada
+mid-course	a mitad de camino
+CW brake at the arrival	frenada CW en la llegada
+CW brake	frenada CW
+CW brake: {0} cm/s, target {1} m	frenada CW: {0} cm/s, objetivo {1} m
+{0}: on the RCS (no turn) in {1} s	{0}: con RCS (sin girar) en {1} s
+{0}: turning ({1} deg), ignition in {2} s	{0}: girando ({1} grados), encendido en {2} s
+{0}: RCS trim, {1} cm/s to go	{0}: ajuste con RCS, faltan {1} cm/s
+{0}: {1} of {2} m/s, thrust {3} %	{0}: {1} de {2} m/s, empuje {3} %
+docking refused: {0}	acoplamiento rechazado: {0}
+docking stopped: {0}	acoplamiento parado: {0}
+phasing orbit: beside the target in {0} ({1} km now)	órbita de fase: junto al objetivo en {0} (ahora a {1} km)
+end of the phasing orbit: match velocities	fin de la órbita de fase: igualar velocidades
+rendezvous: 20 burns and not there: stopped	encuentro: 20 encendidos y no ha llegado: parado
+match velocities	igualar velocidades
+match velocities at the closest approach	igualar velocidades en el punto más cercano
+closing burn	encendido de acercamiento
+match velocities at the closest approach ({0} m)	igualar velocidades en el punto más cercano ({0} m)
+no Hohmann transfer found	no se encontró transferencia de Hohmann
+Hohmann transfer	transferencia de Hohmann
+phasing orbit	órbita de fase
+ (turning onto the burn, {0} s)	 (girando hacia el encendido, {0} s)
+ (turning onto the push, {0} deg)	 (girando hacia el empuje, {0} grados)
+already running	ya está en marcha
+no Starlink aboard	no hay Starlink a bordo
+turning: the slot to prograde, nose up	girando: la ranura hacia prógrado, morro arriba
+deploying {0} satellite(s)	desplegando {0} satélite(s)
+opening the PEZ door	abriendo la puerta del PEZ
+#{0} level with the slot	n.º {0} a la altura de la ranura
+Time warp held at x{0} until the Starlinks are out and open	Warp limitado a x{0} hasta que los Starlink estén fuera y abiertos
+turning for the release: {0} deg off, {1} deg/s	girando para la suelta: {0} grados de desvío, {1} grados/s
+{0} deployed, closing the door	{0} desplegados, cerrando la puerta
+piston: bringing #{0} to the slot ({1} m)	pistón: llevando el n.º {0} a la ranura ({1} m)
+deploying #{0} ({1})	desplegando el n.º {0} ({1})
+on the ground - deploy in space	en el suelo - despliega en el espacio
+in the atmosphere - deploy above ~70 km	en la atmósfera - despliega por encima de ~70 km
+{0} deployed, next in {1} s	{0} desplegados, el siguiente en {1} s
+caught: holding	capturado: sujetando
+resting on the rails	apoyado en los raíles
+settling onto the arms	asentándose sobre los brazos
+resting on the chopsticks	apoyado en los palillos
+holding at the catch height	sujeto a la altura de captura
+lowering onto the launch mount	bajándolo a la plataforma de lanzamiento
+holding (no launch mount on this tower)	sujetando (esta torre no tiene plataforma de lanzamiento)
+secured on the chopsticks	asegurado en los palillos
+holding: {0} m off the launch mount	sujetando: a {0} m de la plataforma
+on the launch mount: releasing	en la plataforma de lanzamiento: soltando
+lowering: {0} m above the mount	bajando: {0} m sobre la plataforma
+releasing	soltando
+arms open: back up to the catch height	brazos abiertos: de vuelta a la altura de captura
+raising the arms to the catch height	subiendo los brazos a la altura de captura
+(none)	(ninguno)
+no vent: {0} t aboard, target {1} t	sin purga: {0} t a bordo, objetivo {1} t
+no vent: no ship RCS fed from the main tanks	sin purga: la nave no tiene RCS alimentados desde los depósitos principales
+no vent: no main tank with propellant	sin purga: ningún depósito principal con propelente
+venting {0} t	purgando {0} t
+vent stopped after an error	purga parada tras un error
+vent complete: {0} t aboard	purga completa: {0} t a bordo
+venting: {0} t to go ({1} t out)	purgando: faltan {0} t ({1} t fuera)
+Double click to focus camera	Doble clic para enfocar la cámara
+ascent requested	ascenso pedido
+Heading {0}°, pitch {1}°, roll {2}°	Rumbo {0}°, cabeceo {1}°, alabeo {2}°
+Holding inertial attitude	Manteniendo la orientación inercial
+{0}: error {1}°	{0}: error {1}°
+No maneuver node	Sin nodo de maniobra
+No target selected	Ningún objetivo seleccionado
+switching to {0}	cambiando a {0}
+finished	terminado
+repeated errors	errores repetidos
+Waiting for thrust	Esperando empuje
+no thrust	sin empuje
+Ring: {0} m	Anillo: {0} m
+3 SL, 3 VAC, ring out	3 SL, 3 VAC, anillo apagado
+Orbit reached	Órbita alcanzada
+Climb: {0} km, {1} of {2} m/s, {3} s	Subida: {0} km, {1} de {2} m/s, {3} s
+No launch site recorded for this vehicle	No hay sitio de lanzamiento registrado para este vehículo
+Launch site is on another body	El sitio de lanzamiento está en otro cuerpo
+launch site	sitio de lanzamiento
+coordinates	coordenadas
+Trajectory does not hit the ground: pick a site (coordinates / launch site)	La trayectoria no llega al suelo: elige un sitio (coordenadas / sitio de lanzamiento)
+predicted impact point	punto de impacto previsto
+Select a target on this body	Selecciona un objetivo en este cuerpo
+target vessel	vehículo objetivo
+below vehicle	debajo del vehículo
+waiting	esperando
+burn in {0} s	encendido en {0} s
+Waiting for GO on the HLS screens: without it no burn - it flies on and asks again next pass	Esperando el GO en las pantallas del HLS: sin él no hay encendido; sigue en vuelo y vuelve a preguntar en el siguiente paso
+braking	frenando
+Lunar braking ({0}): {1} km to go, {2} m/s, {3} km up	Frenada lunar ({0}): faltan {1} km, {2} m/s, a {3} km de altura
+LAND requested	ATERRIZAR pedido
+tower '{0}' ({1})	torre '{0}' ({1})
+No engines	Sin motores
+Heavy for entry: {0} t -> ~{1} kPa peak. Burn off propellant first (real ship returns ~150 t).	Pesa mucho para la entrada: {0} t -> pico de ~{1} kPa. Gasta propelente antes (la nave real vuelve con ~150 t).
+LAND engaged: the engines need them in	ATERRIZAR activado: los motores los necesitan dentro
+Venting propellant before the deorbit: {0}	Purgando propelente antes de salir de órbita: {0}
+picked by the pilot	elegida por el piloto
+at the launch site	en el sitio de lanzamiento
+nearest to the launch site, {0} km from it	la más cercana al sitio de lanzamiento, a {0} km
+no launch site recorded: the nearest one	sin sitio de lanzamiento registrado: la más cercana
+caught	capturado
+closing	acercándose
+No maneuver node to execute	No hay nodo de maniobra que ejecutar
+Node gone	El nodo ya no existe
+Node created: {0} m/s in {1} s	Nodo creado: {0} m/s en {1} s
+Node creation failed: {0}	No se pudo crear el nodo: {0}
+Orbit is not bound	La órbita no es cerrada
+Orbit is not bound: set the apoapsis first	La órbita no es cerrada: fija antes la apoapsis
+Periapsis cannot be above the apoapsis	La periapsis no puede estar por encima de la apoapsis
+Apoapsis cannot be below the periapsis	La apoapsis no puede estar por debajo de la periapsis
+No equatorial crossing found	No se encontró cruce con el ecuador
+Already coplanar	Ya son coplanares
+Both orbits must be bound	Las dos órbitas tienen que ser cerradas
+No transfer found	No se encontró transferencia
+Intercept: depart in {0} s, {1} m/s, arrive after {2} s ({3} m/s to match)	Interceptación: salida en {0} s, {1} m/s, llegada tras {2} s ({3} m/s para igualar)
+Closest approach {0} m in {1} s. {2}	Punto más cercano a {0} m en {1} s. {2}
+Target orbits a different body	El objetivo orbita otro cuerpo
+Aligning	Alineando
+Aligning only: distance {0} m, lateral {1} m	Solo alinear: distancia {0} m, lateral {1} m
+Aligning ({0}°)	Alineando ({0}°)
+Docking...	Acoplando...
+Docked	Acoplado
+Target port lost	Puerto objetivo perdido
+Lining up beside the port	Alineándose junto al puerto
+docking poll	consulta de acoplamiento
+DOCK WITH {0}	ACOPLAR CON {0}
+Holding here. Every line green, then ACCEPT: on to the port. ABORT: it backs off	En espera aquí. Con todo en verde, ACEPTAR: sigue hasta el puerto. ABORTAR: retrocede
+Holding for GO / NO-GO	En espera del GO / NO-GO
+Docking aborted (NO-GO): backing off	Acoplamiento abortado (NO-GO): retrocediendo
+{0}: out {1} m, lateral {2} m, closing {3} m/s, att {4}° (target {5}°)	{0}: a {1} m, lateral {2} m, acercándose a {3} m/s, orient. {4}° (objetivo {5}°)
+Passive turning	Girando la pasiva
+Passive turning its port onto us: {0} deg to go	La pasiva gira su puerto hacia nosotros: faltan {0} grados
+Select a target vessel with a docking port	Selecciona un vehículo objetivo con puerto de acoplamiento
+No free docking port on this vehicle	Este vehículo no tiene ningún puerto de acoplamiento libre
+No free docking port on the target	El objetivo no tiene ningún puerto de acoplamiento libre
+docking hardware needs them in	el equipo de acoplamiento los necesita dentro
+the active ship is docking	la nave activa se está acoplando
+Select a target vessel (and one of its docking ports)	Selecciona un vehículo objetivo (y uno de sus puertos de acoplamiento)
+No more stages	No quedan etapas
+Holding before sequence {0}	En espera antes de la secuencia {0}
+Hot staging	Separación en caliente
+Hot staging at {0}% booster propellant (now {1}%)	Separación en caliente con el booster al {0}% de propelente (ahora {1}%)
+flame-out	motor sin propelente
+spent boosters	aceleradores agotados
+Armed: {0} engine(s) burning, next sequence {1}	Preparado: {0} motor(es) encendido(s), siguiente secuencia {1}
+Staging soon ({0})	Separación en breve ({0})
+Staged ({0})	Separado ({0})
+LAND	ATERRIZAR
+ABORT	ABORTAR
+pilot abort	abortado por el piloto
+HOVERING	EN ESTACIONARIO
+HOVER	ESTACIONARIO
+Stop at the hover height and hold until TOUCHDOWN (needs throttleable engines that can hover).	Se para a la altura de estacionario y espera hasta TOMAR TIERRA (necesita motores regulables que puedan mantenerlo en el aire).
+TOUCHDOWN	TOMAR TIERRA
+Leave hover / skip translation holds and descend now.	Deja el estacionario / omite las esperas de traslación y baja ya.
+BURN NOW	ENCENDER YA
+Start the landing burn immediately.	Inicia el encendido de aterrizaje de inmediato.
+Skip boostback	Omitir boostback
+Automation	Automatización
+AUTO BOOSTBACK	BOOSTBACK AUTOMÁTICO
+AUTO ENTRY BURN	ENCENDIDO DE ENTRADA AUTOMÁTICO
+AUTO LANDING BURN	ENCENDIDO DE ATERRIZAJE AUTOMÁTICO
+Coast corrections	Correcciones en vuelo libre
+Hover before touchdown	Estacionario antes de tomar tierra
+Divert if unreachable	Desviarse si no llega
+If the landing burn cannot reach the target, land where the vehicle can stop instead of crashing.	Si el encendido de aterrizaje no puede llegar al objetivo, aterriza donde el vehículo pueda parar en vez de estrellarse.
+Landing legs	Patas de aterrizaje
+Auto-deploy legs	Desplegar patas automáticamente
+Deploy now	Desplegar ya
+Legs deployed: {0}	Patas desplegadas: {0}
+Deploy below (m)	Desplegar por debajo de (m)
+Reinforced legs	Patas reforzadas
+Stock legs get a crash tolerance derived from their (low) density and break on gentle touchdowns of heavy vehicles. This gives them a realistic strength.	La tolerancia a impactos de las patas normales sale de su (baja) densidad y se rompen en tomas suaves de vehículos pesados. Esto les da una resistencia realista.
+Strength (MPa)	Resistencia (MPa)
+Legs on vehicle	Patas en el vehículo
+Aerodynamic steering	Control aerodinámico
+Body lift (LAND glide)	Sustentación del cuerpo (planeo al ATERRIZAR)
+KSA only models drag. During LAND (and on boosters with deployed grid fins) this adds slender-body lift, applied at the centre of mass, so tilting the vehicle steers its fall. It never acts on a normal ascent.	KSA solo simula la resistencia. Al ATERRIZAR (y en boosters con las aletas de rejilla desplegadas) esto añade la sustentación de un cuerpo esbelto, aplicada en el centro de masas, de modo que inclinar el vehículo dirige su caída. Nunca actúa en un ascenso normal.
+Glide without fins	Planear sin aletas
+During the unpowered descent, tilt the vehicle (using RCS / the flight computer) so its body lift walks the impact point onto the target.	Durante el descenso sin propulsión, inclina el vehículo (con RCS / el ordenador de vuelo) para que su sustentación lleve el punto de impacto al objetivo.
+Grid fin authority x	Autoridad de las aletas de rejilla x
+Per-part drag cubes with occlusion, lift of fins/wings/inclined bodies, transonic drag rise, forces at each part (centre of pressure, fins stabilise). Replaces KSA's single drag force. Test feature.	Cubos de resistencia por pieza con ocultación, sustentación de aletas/alas/cuerpos inclinados, aumento transónico de la resistencia, fuerzas en cada pieza (centro de presiones, las aletas estabilizan). Sustituye la única fuerza de resistencia de KSA. Función de prueba.
+Aero drag x	Resistencia aerodinámica x
+Aero lift x	Sustentación aerodinámica x
+Aero parts / occluded faces / drag / lift	Piezas aero / caras ocultas / resistencia / sustentación
+Physics hook not active in this KSA version.	El enganche de física no está activo en esta versión de KSA.
+Engine cluster	Grupo de motores
+Land on centre engine(s)	Aterrizar con el motor o motores centrales
+Whole cluster for boostback and entry burn, centre engine(s) only for the landing burn (a full cluster cannot throttle down enough to hover an empty booster).	Grupo completo para el boostback y el encendido de entrada, motores centrales solo para el encendido de aterrizaje (un grupo completo no puede bajar tanto el empuje como para sostener un booster vacío).
+{0} centre / {1} outer, outer ring {2}	{0} centrales / {1} exteriores, anillo exterior {2}
+Shut down outer ring	Apagar anillo exterior
+Light outer ring	Encender anillo exterior
+Grid fins	Aletas de rejilla
+Fins deployed	Aletas desplegadas
+Deployed fins stabilise the booster engines-first and, during LAND, steer it with body lift. LAND deploys them automatically.	Las aletas desplegadas estabilizan el booster con los motores por delante y, al ATERRIZAR, lo dirigen con la sustentación del cuerpo. ATERRIZAR las despliega automáticamente.
+{0} fins, physics {1}, animation {2}	{0} aletas, física {1}, animación {2}
+OFF	NO
+Max steering AoA (deg)	AoA máx. de control (grados)
+Steering gain	Ganancia de control
+Fin steering authority	Autoridad de control de las aletas
+Commanded angle of attack	Ángulo de ataque ordenado
+ (steering)	 (dirigiendo)
+Deflections (deg)	Deflexiones (grados)
+Landing target	Objetivo de aterrizaje
+Launch site	Sitio de lanzamiento
+Predicted impact	Impacto previsto
+Below me	Debajo de mí
+Target vessel	Vehículo objetivo
+Coordinates	Coordenadas
+Picking... (Esc)	Eligiendo... (Esc)
+Pick on screen	Elegir en pantalla
+Then click the ground in the flight or map view: that point becomes the landing site (boostback, corrections and landing aim at it).	Después haz clic en el suelo, en la vista de vuelo o en el mapa: ese punto será el sitio de aterrizaje (el boostback, las correcciones y el aterrizaje apuntan a él).
+Latitude (deg)	Latitud (grados)
+Longitude (deg)	Longitud (grados)
+Here	Aquí
+Target	Objetivo
+No launch site recorded yet (it is recorded while the vehicle sits on the ground).	Aún no hay sitio de lanzamiento registrado (se registra mientras el vehículo está en el suelo).
+Distance / bearing	Distancia / rumbo
+Target elevation	Elevación del objetivo
+Ballistic impact prediction	Predicción balística del impacto
+Impact point	Punto de impacto
+Time to impact	Tiempo hasta el impacto
+Impact speed	Velocidad de impacto
+Max dynamic pressure	Presión dinámica máxima
+Miss vs target	Desvío respecto al objetivo
+No ground impact on the current trajectory.	La trayectoria actual no llega al suelo.
+Falcon-style booster recovery	Recuperación del booster al estilo Falcon
+Arm: auto-land the stage that separates next	Preparar: aterrizar automáticamente la próxima etapa que se separe
+Stage (or let ASCENT stage): the separated booster gets its own LAND autopilot with this target. You keep flying the upper stage; switch to the booster with 'Control' below to watch it.	Separa la etapa (o deja que lo haga el ASCENSO): el booster separado recibe su propio piloto automático de ATERRIZAJE con este objetivo. Tú sigues pilotando la etapa superior; cambia al booster con 'Controlar' más abajo para verlo.
+Delay after separation (s)	Retraso tras la separación (s)
+Touchdown & terminal parameters	Parámetros de la toma y la fase final
+Touchdown speed (m/s)	Velocidad de toma (m/s)
+Cushion TWR after contact	TWR de amortiguación tras el contacto
+At contact the engines keep this thrust/weight and release it gradually, so the legs take the load progressively. 0 = cut at contact.	Al tocar, los motores mantienen esta relación empuje/peso y la van soltando poco a poco, para que las patas reciban la carga de forma progresiva. 0 = corte al tocar.
+Cushion time (s)	Tiempo de amortiguación (s)
+Touchdown lateral speed (m/s)	Velocidad lateral en la toma (m/s)
+Approach lateral speed (m/s)	Velocidad lateral de aproximación (m/s)
+Hover height (m)	Altura de estacionario (m)
+Burn margin (0-0.6)	Margen del encendido (0-0.6)
+Thrust kept in reserve when timing the landing burn. 0.2 = ignite when 80 % would be needed.	Empuje en reserva al calcular el momento del encendido de aterrizaje. 0.2 = enciende cuando haría falta el 80 %.
+Max braking (g)	Frenada máxima (g)
+Planned landing-burn thrust acceleration. Lower = earlier, longer, gentler burn (more fuel).	Aceleración prevista del encendido de aterrizaje. Más baja = encendido más temprano, largo y suave (gasta más).
+Max tilt (deg)	Inclinación máxima (grados)
+Min throttle	Empuje mínimo
+Max throttle	Empuje máximo
+Terminal gate height (m)	Altura de la puerta final (m)
+Gate speed (m/s)	Velocidad en la puerta (m/s)
+Extra leg offset (m)	Margen extra de las patas (m)
+Added to the measured distance from the centre of mass to the bottom of the vehicle.	Se suma a la distancia medida desde el centro de masas hasta la parte de abajo del vehículo.
+Boostback / entry parameters	Parámetros de boostback / entrada
+Boostback if miss > (m)	Boostback si el desvío > (m)
+Boostback tolerance (m)	Tolerancia del boostback (m)
+Aim bias along track (m)	Sesgo de puntería a lo largo de la trayectoria (m)
+Negative aims short of the pad; the landing burn then walks the vehicle onto it.	Negativo apunta antes de la plataforma; el encendido de aterrizaje lleva después el vehículo hasta ella.
+Min landing reserve (m/s)	Reserva mínima para aterrizar (m/s)
+Correction if miss > (m)	Corrección si el desvío > (m)
+Entry burn below (km)	Encendido de entrada por debajo de (km)
+Entry burn if faster than (m/s)	Encendido de entrada si va a más de (m/s)
+Entry burn target speed (m/s)	Velocidad objetivo del encendido de entrada (m/s)
+Advanced	Avanzado
+Ignition lead time (s)	Antelación del encendido (s)
+Burn max tilt (deg)	Inclinación máxima en el encendido (grados)
+Position tolerance (m)	Tolerancia de posición (m)
+Hover max time (s)	Tiempo máximo en estacionario (s)
+Default CdA/m (m2/kg)	CdA/m por defecto (m2/kg)
+x 1e-4. Replaced in flight by the value measured from the deceleration.	x 1e-4. En vuelo se sustituye por el valor medido a partir de la deceleración.
+Deorbit periapsis, airless (km)	Periapsis de salida de órbita, sin aire (km)
+Reset landing settings	Restablecer ajustes de aterrizaje
+Guidance log	Registro del guiado
+Full log + CSV telemetry: {0}	Registro completo + telemetría CSV: {0}
+Suspension enabled	Suspensión activada
+Spring strength	Fuerza del muelle
+Damper strength	Fuerza del amortiguador
+Stroke x	Recorrido x
+Foot friction	Fricción del pie
+Physics hook not active in this KSA version: legs are rigid.	El enganche de física no está activo en esta versión de KSA: las patas son rígidas.
+retracted	retraída
+extended	extendida
+Guidance	Guiado
+PHASE	FASE
+  (DIVERTED)	  (DESVIADO)
+Predicted miss	Desvío previsto
+{0} (along {1}, cross {2})	{0} (a lo largo {1}, a través {2})
+Time to impact (ballistic)	Tiempo hasta el impacto (balístico)
+Height above pad / ground	Altura sobre la plataforma / el suelo
+Vertical / lateral speed	Velocidad vertical / lateral
+Distance to target	Distancia al objetivo
+Airspeed / q	Velocidad aerodinámica / q
+Braking burn stops at	El encendido de frenado para a
+Accel required / available	Aceleración necesaria / disponible
+Time to go	Tiempo restante
+Throttle / tilt	Empuje / inclinación
+Delta-v left / reserve	Delta-v restante / reserva
+Boostback dv to go	dv de boostback por hacer
+(measured)	(medido)
+(estimated from shape)	(estimado por la forma)
+Engine cut-off tail	Cola de apagado del motor
+Can hover	Puede sostenerse en el aire
+no (hoverslam)	no (hoverslam)
+Life support is off in this game's rules.	El soporte vital está desactivado en las reglas de esta partida.
+No habitat on this vehicle.	Este vehículo no tiene hábitat.
+Crew	Tripulación
+Kittens	Kittens
+{0} of {1} seats, {2} habitat zone(s)	{0} de {1} asientos, {2} zona(s) habitable(s)
+Lasts	Dura
+Limited by	Limitado por
+Outside air	Aire exterior
+breathable	respirable
+Stores	Reservas
+Oxygen	Oxígeno
+SHORT	POCO
+Food	Comida
+{0} meals   {1}	{0} comidas   {1}
+{0} LiOH canisters   {1}	{0} cartuchos de LiOH   {1}
+From KSA's life support, with the recycling below counted in: 'lasts' is for the kittens aboard now.	Del soporte vital de KSA, contando ya el reciclaje de abajo: 'dura' es para los kittens que hay ahora a bordo.
+ECLSS systems	Sistemas ECLSS
+No recycling: stores only.	Sin reciclaje: solo reservas.
+running, {0} W	en marcha, {0} W
+ON	SÍ
+Off or without power, KSA takes the oxygen, water and CO2 canisters from the stores again.	Apagado o sin energía, KSA vuelve a gastar el oxígeno, el agua y los cartuchos de CO2 de las reservas.
+Flight computer window	Ventana del ordenador de vuelo
+Trajectories	Trayectorias
+Show messages on screen (game log)	Mostrar mensajes en pantalla (registro del juego)
+Keep KittenJeb visible when the HUD is hidden (F2)	Mantener KittenJeb visible al ocultar la interfaz (F2)
+Release all autopilots	Soltar todos los pilotos automáticos
+released from the menu	soltado desde el menú
+UI error: {0}	Error de la interfaz: {0}
+No vehicle under control.	Ningún vehículo bajo control.
+DISENGAGE	DESACTIVAR
+pilot	piloto
+Physics hook missing: autopilots disabled (see log).	Falta el enganche de física: pilotos automáticos desactivados (mira el registro).
+FLIGHT	VUELO
+ATTITUDE	ORIENTACIÓN
+ASCENT	ASCENSO
+MANEUVER	MANIOBRA
+RENDEZVOUS	ENCUENTRO
+DOCKING	ACOPLAMIENTO
+LANDING	ATERRIZAJE
+LIFE	VIDA
+Position	Posición
+Body	Cuerpo
+Latitude / longitude	Latitud / longitud
+Altitude (sea level)	Altitud (nivel del mar)
+Radar altitude	Altitud radar
+Situation	Situación
+flying	volando
+Velocity	Velocidad
+Vertical speed	Velocidad vertical
+Surface speed	Velocidad de superficie
+Horizontal speed	Velocidad horizontal
+Orbital speed	Velocidad orbital
+Dynamic pressure	Presión dinámica
+Orbit	Órbita
+escape	escape
+Time to apoapsis	Tiempo hasta la apoapsis
+Time to periapsis	Tiempo hasta la periapsis
+Inclination (equator)	Inclinación (ecuador)
+Eccentricity	Excentricidad
+Period	Periodo
+Vehicle	Vehículo
+Mass	Masa
+Thrust available	Empuje disponible
+Stage propellant	Propelente de la etapa
+Consumption	Consumo
+{0} t/s now ({1} t/s at full)	{0} t/s ahora ({1} t/s al máximo)
+{0} t/s at full throttle	{0} t/s a empuje máximo
+Empty in	Se vacía en
+Full-throttle burn time	Duración a empuje máximo
+G load / structural limit	Carga G / límite estructural
+{0} g / {1} g (autopilots {2} g)	{0} g / {1} g (pilotos automáticos {2} g)
+  thrust limited to {0}% so the vehicle does not break	  empuje limitado al {0}% para que el vehículo no se rompa
+Delta-v (active engines)	Delta-v (motores activos)
+Engines active / dry	Motores activos / sin propelente
+Heading / pitch	Rumbo / cabeceo
+Engine / throttle	Motor / empuje
+Stage (sequence)	Etapa (secuencia)
+Leg offset (CoM to bottom)	Altura de las patas (CoM a la base)
+STAGE	SEPARAR ETAPA
+Auto-stage	Separación automática
+Stage on flame-out, first ignition and spent boosters. Never stages while landing.	Separa cuando un motor se queda sin propelente, en el primer encendido y con los aceleradores agotados. Nunca separa al aterrizar.
+Kill rotation	Frenar la rotación
+Separated stages	Etapas separadas
+{0}, released {1} ago	{0}, soltada hace {1}
+Control	Controlar
+Fly this stage (boostback, LAND, whatever you decide).	Pilotar esta etapa (boostback, ATERRIZAR, lo que decidas).
+LAND on '{0}': {1}	ATERRIZAR en '{0}': {1}
+Hand this stage to LAND (boostback / entry / landing burn) with the current landing target. KSA only simulates stages near the camera: follow it with Control.	Entrega esta etapa a ATERRIZAR (boostback / entrada / encendido de aterrizaje) con el objetivo de aterrizaje actual. KSA solo simula las etapas cercanas a la cámara: síguela con Controlar.
+Other vehicles on autopilot	Otros vehículos con piloto automático
+LANDING {0}	ATERRIZANDO {0}
+LAND pending	ATERRIZAR pendiente
+Abort	Abortar
+aborted from another vehicle	abortado desde otro vehículo
+practice	práctica
+Landing site: {0}°, {1}°  (click to set, Esc to cancel)	Sitio de aterrizaje: {0}°, {1}°  (clic para fijarlo, Esc para cancelar)
+Point at the ground to choose the landing site (Esc to cancel)	Apunta al suelo para elegir el sitio de aterrizaje (Esc para cancelar)
+Launch planner	Planificador de lanzamientos
+Continue {0}: {1} sat, ring {2}%	Continuar {0}: {1} sat., anillo al {2}%
+New plane {0}, RAAN {1} deg{2}	Plano nuevo {0}, RAAN {1} grados{2}
+ (first of the shell)	 (primero de la capa)
+Nothing to plan.	Nada que planificar.
+Insertion orbit (km)	Órbita de inserción (km)
+SpaceX deploys low and raises with the Hall thrusters; a failed satellite then falls back by itself.	SpaceX despliega bajo y sube con los propulsores Hall; así un satélite averiado cae por sí solo.
+Windows are computed from the launch site: select the vehicle on the pad.	Las ventanas se calculan desde el sitio de lanzamiento: selecciona el vehículo en la plataforma.
+This site's latitude is above the shell's inclination: it cannot be reached from here.	La latitud de este sitio es mayor que la inclinación de la capa: no se puede alcanzar desde aquí.
+Next windows	Próximas ventanas
+{0}  {1}, azimuth {2} deg	{0}  {1}, acimut {2} grados
+northbound	hacia el norte
+southbound	hacia el sur
+SET ASCENT	FIJAR ASCENSO
+Ascent autopilot: the shell's inclination, the window's direction, the insertion orbit. The next STARLINK launch flies this plan and goes to service by itself.	Piloto automático de ascenso: la inclinación de la capa, la dirección de la ventana y la órbita de inserción. El próximo lanzamiento STARLINK vuela este plan y entra en servicio por sí solo.
+WARP TO WINDOW	WARP A LA VENTANA
+STOP WARP	PARAR WARP
+Planned	Planificado
+Constellation	Constelación
+Show laser links	Mostrar enlaces láser
+The optical inter-satellite links: each Starlink to its 4 nearest (2 in its plane, 2 in the planes beside it), and to the\nStarlinks beside other vehicles. The real ones are 1550 nm infrared and cannot be seen: off is how they really look.	Los enlaces ópticos entre satélites: cada Starlink con sus 4 más cercanos (2 en su plano, 2 en los planos de al lado) y con los\nStarlink que estén junto a otros vehículos. Los reales son infrarrojos de 1550 nm y no se ven: desactivado es como se ven de verdad.
+In service	En servicio
+Open, settled and on a service shell (both apsides within 15 km of its altitude, inclination within 1 deg).	Abierto, estable y en una capa de servicio (las dos apsides a menos de 15 km de su altitud, inclinación a menos de 1 grado).
+In orbit	En órbita
+{0} in {1} launch(es)	{0} en {1} lanzamiento(s)
+Launches in orbit	Lanzamientos en órbita
+Train spacing in service (km)	Separación del tren en servicio (km)
+Along the track between neighbours once on the shell. 15 km: ~2 s apart as the train crosses the sky.	A lo largo de la trayectoria, entre vecinos, una vez en la capa. 15 km: ~2 s entre uno y otro cuando el tren cruza el cielo.
+Gap between trains (km)	Hueco entre trenes (km)
+A launch that continues a plane stops this far behind the previous train's tail: each launch is its own train in the sky, and they never share a physics bubble.	Un lanzamiento que continúa un plano se queda a esta distancia de la cola del tren anterior: cada lanzamiento es su propio tren en el cielo, y nunca comparten burbuja de física.
+No Starlink in orbit yet. The satellites of each launch are named Starlink3-N-01, -02... as they leave the PEZ; N is the next number free in this save (a reverted launch leaves its number free).	Aún no hay ningún Starlink en órbita. Los satélites de cada lanzamiento se llaman Starlink3-N-01, -02... al salir del PEZ; N es el siguiente número libre en esta partida (un lanzamiento revertido deja su número libre).
+... and {0} more launches (the first 200 listed)	... y {0} lanzamientos más (se listan los 200 primeros)
+{0}{1}   {2} sat, {3} in service   {4}-{5} km, {6} deg	{0}{1}   {2} sat., {3} en servicio   {4}-{5} km, {6} grados
+folded {0}, opening {1}, open (not on a shell) {2}, in service {3}	plegados {0}, abriéndose {1}, abiertos (fuera de capa) {2}, en servicio {3}
+Command	Orden
+to service: {0} (raising / keeping the train)	a servicio: {0} (subiendo / manteniendo el tren)
+deorbit (retrograde, burn up under 100 km)	salida de órbita (retrógrado, se quema por debajo de 100 km)
+Shell	Capa
+Inclination {0} deg vs the shell's {1}: they reach its altitude but count as in service only on its inclination (set at launch).	Inclinación de {0} grados frente a los {1} de la capa: llegan a su altitud, pero solo cuentan como en servicio con su inclinación (se fija en el lanzamiento).
+TO SERVICE	A SERVICIO
+DEORBIT GROUP	SACAR GRUPO DE ÓRBITA
+STOP	PARAR
+Satellite	Satélite
+State	Estado
+(far)	(lejos)
+in service	en servicio
+opening	abriéndose
+folded	plegado
+FLY	PILOTAR
+deorbiting	saliendo de órbita
+Pad (legs / engines)	Plataforma (patas / motores)
+Tower catch (Mechazilla)	Captura en la torre (Mechazilla)
+Ocean splashdown	Amerizaje en el océano
+Elevator of '{0}'	Ascensor de '{0}'
+Elevator (HLS)	Ascensor (HLS)
+Airlock	Esclusa
+CLOSE HATCH	CERRAR ESCOTILLA
+OPEN HATCH	ABRIR ESCOTILLA
+CYCLE OUT	CICLO DE SALIDA
+CYCLE IN	CICLO DE ENTRADA
+Kittens on the cage	Kittens en la jaula
+DEPLOY ELEVATOR	DESPLEGAR ASCENSOR
+LOWER TO THE GROUND	BAJAR AL SUELO
+RAISE TO THE AIRLOCK	SUBIR A LA ESCLUSA
+STOW ELEVATOR	GUARDAR ASCENSOR
+Cage gate, hull side	Compuerta de la jaula, lado del casco
+Cage gate, outer side	Compuerta de la jaula, lado exterior
+OPEN	ABRIR
+Gates open by themselves at the airlock and on the ground	Las compuertas se abren solas en la esclusa y en el suelo
+Real ropes (experimental): the cage hangs and swings on 4 cables	Cuerdas reales (experimental): la jaula cuelga y se balancea de 4 cables
+Cage speed (m/s)	Velocidad de la jaula (m/s)
+Starts and stops (m/s2)	Arranques y paradas (m/s2)
+Deploy: two telescopic booms run straight out carrying the airlock door on their ends and the cage out of the airlock behind it. Lower: down on its four cables to the ground measured under it. Engines stay off and ASCENT is refused until it is stowed. The kittens walk on and off it: it is solid, its ramps bridge to the airlock sill and down to the ground.	Desplegar: dos brazos telescópicos salen rectos llevando en sus extremos la puerta de la esclusa y la jaula detrás. Bajar: desciende con sus cuatro cables hasta el suelo medido debajo. Los motores quedan apagados y se rechaza el ASCENSO hasta que se guarda. Los kittens suben y bajan andando: es sólida y sus rampas llegan al umbral de la esclusa y al suelo.
+Ship (flaps + heat shield)	Nave (flaps + escudo térmico)
+yes, {0} flaps	sí, {0} flaps
+Super Heavy aboard	Super Heavy a bordo
+Launch tower (Mechazilla)	Torre de lanzamiento (Mechazilla)
+none within 20 km	ninguna en 20 km
+Propellant vent	Purga de propelente
+Propellant aboard	Propelente a bordo
+{0} t (keep {1} t for the return)	{0} t (guarda {1} t para la vuelta)
+Vent	Purga
+STOP VENT	PARAR PURGA
+vent stopped by the pilot	purga parada por el piloto
+VENT {0} t	PURGAR {0} t
+Vents the propellant above the return reserve through two opposite RCS nozzles (no thrust), as the real ship does. Done by itself when LAND is engaged in orbit, before the deorbit.	Purga el propelente que sobra de la reserva de vuelta por dos toberas de RCS opuestas (sin empuje), como hace la nave real. Se hace solo al activar ATERRIZAR en órbita, antes de salir de ella.
+Vent by itself before the deorbit	Purgar solo antes de salir de órbita
+Return reserve (t)	Reserva para la vuelta (t)
+Vent flow (kg/s)	Caudal de purga (kg/s)
+Interior (HLS)	Interior (HLS)
+HIDE INTERIOR (hull back)	OCULTAR INTERIOR (casco puesto)
+SHOW INTERIOR (hull off)	MOSTRAR INTERIOR (casco quitado)
+Draws the decks inside the nose and leaves the nose's skin out, to look in and move the kittens about. Off, the interior is only drawn from a seat (KSA's IVA view) and costs nothing outside.	Dibuja las cubiertas de dentro del morro y quita su casco, para mirar dentro y mover a los kittens. Desactivado, el interior solo se dibuja desde un asiento (la vista IVA de KSA) y no cuesta nada desde fuera.
+Arrays	Paneles
+DEPLOY VERTICAL	DESPLEGAR EN VERTICAL
+by the pilot	por el piloto
+DEPLOY HORIZONTAL	DESPLEGAR EN HORIZONTAL
+SWAP TO VERTICAL	PASAR A VERTICAL
+SWAP TO HORIZONTAL	PASAR A HORIZONTAL
+RETRACT	RECOGER
+Not moved: {0}	No se movió: {0}
+Accordion blankets out of the nose hatches: vertical = down along the hull, horizontal = straight out from it. Deploying is only ever by hand, landed or in a stable orbit with no autopilot flying. Any burn needs them in: the engines stay off while they are out, and a trip brings them in by itself before its burns.	Mantas en acordeón que salen de las trampillas del morro: vertical = hacia abajo por el casco, horizontal = rectas hacia fuera. Solo se despliegan a mano, aterrizado o en una órbita estable sin piloto automático. Cualquier encendido las necesita dentro: los motores siguen apagados mientras estén fuera, y un viaje las recoge solo antes de sus encendidos.
+Cargo lift	Montacargas
+Lift	Montacargas
+Next	Siguiente
+LOWER	BAJAR
+RAMPS UP	SUBIR RAMPAS
+RAMPS DOWN	BAJAR RAMPAS
+The platform goes down only once landed.	La plataforma solo baja una vez aterrizado.
+Crates	Cajas
+{0} on the ground, {1}{2}	{0} en el suelo, {1}{2}
+one on the platform	una en la plataforma
+platform empty	plataforma vacía
+, one hanging	, una colgando
+Legs and refuelling arms	Patas y brazos de repostaje
+RETRACT LEGS	RECOGER PATAS
+EXTEND LEGS	EXTENDER PATAS
+RETRACT ARMS	RECOGER BRAZOS
+EXTEND ARMS	EXTENDER BRAZOS
+OUTSIDE LIGHTS OFF	APAGAR LUCES EXTERIORES
+OUTSIDE LIGHTS ON	ENCENDER LUCES EXTERIORES
+The LEDs of the thruster panels, the floods over the airlock, on the tank and over the legs. They come on by themselves for the landing and the liftoff. The elevator's own 4 lamps are always on.	Los LED de los paneles de propulsores y los focos de la esclusa, del depósito y de las patas. Se encienden solos en el aterrizaje y el despegue. Las 4 lámparas del ascensor están siempre encendidas.
+TRIP TO THE MOON	VIAJE A LA LUNA
+STOP THE TRIP	PARAR EL VIAJE
+LAND AT THE SITE	ATERRIZAR EN EL SITIO
+FLY TO LOW LUNAR ORBIT	VOLAR A ÓRBITA LUNAR BAJA
+Not started: {0}	No empezó: {0}
+From an orbit round the Earth: plans the burn, waits for it and asks GO / NO-GO before every ignition, on the 3 vacuum Raptors.	Desde una órbita alrededor de la Tierra: planifica el encendido, lo espera y pregunta GO / NO-GO antes de cada encendido, con los 3 Raptor de vacío.
+LANDING SITE	SITIO DE ATERRIZAJE
+Coordinates (below)	Coordenadas (abajo)
+LANDING ON {0}: {1}	ATERRIZANDO EN {0}: {1}
+LAND ON {0}	ATERRIZAR EN {0}
+the trip to the Moon will land on {0}	el viaje a la Luna aterrizará en {0}
+Site latitude	Latitud del sitio
+Site longitude	Longitud del sitio
+Capture perilune (km)	Perilunio de captura (km)
+Low orbit (km)	Órbita baja (km)
+BACK TO EARTH ORBIT	VUELTA A LA ÓRBITA TERRESTRE
+LIFT OFF AND GO HOME	DESPEGAR Y VOLVER A CASA
+Stows the solar arrays, asks GO / NO-GO, lifts off on the ring (50 m), then 3 SL and 3 VAC to the low orbit; asks again for the burn to the Earth and ends in a 250-300 km orbit.	Guarda los paneles solares, pregunta GO / NO-GO, despega con el anillo (50 m), luego 3 SL y 3 VAC hasta la órbita baja; pregunta otra vez para el encendido hacia la Tierra y termina en una órbita de 250-300 km.
+Earth orbit (km)	Órbita terrestre (km)
+UNLOCK ENGINES (MANUAL)	DESBLOQUEAR MOTORES (MANUAL)
+LOCK ENGINES	BLOQUEAR MOTORES
+Landed, the Raptor and ring keys on the screens are locked so that arming one cannot lift the HLS off. Unlocking lets you fly by hand; it locks again at the next landing. ALL ENGINES OFF and the autopilots always work.	Aterrizado, las teclas de los Raptor y del anillo en las pantallas están bloqueadas para que armar uno no levante el HLS. Desbloquearlas te deja pilotar a mano; se bloquean otra vez en el siguiente aterrizaje. ALL ENGINES OFF y los pilotos automáticos funcionan siempre.
+Airlock (HLS)	Esclusa (HLS)
+Kittens aboard	Kittens a bordo
+{0} out inside the airlock	{0} sale dentro de la esclusa
+EVA refused by KSA	KSA rechazó el EVA
+The kitten comes out standing INSIDE the airlock, by the inner hatch on its back wall (behind the elevator cage when that is stowed). Back in: [Board] next to that hatch.	El kitten sale de pie DENTRO de la esclusa, junto a la escotilla interior de la pared del fondo (detrás de la jaula del ascensor si está guardada). Para volver: [Board] junto a esa escotilla.
+Performance	Rendimiento
+Measuring... {0} s left (KPROF lines in the log)	Midiendo... quedan {0} s (líneas KPROF en el registro)
+MEASURE PERFORMANCE (60 s)	MEDIR RENDIMIENTO (60 s)
+Times where each frame goes (KSA and KittenJeb) for 60 s and writes it to the log every 5 s. The game runs a little slower while measuring.	Mide en qué se va cada fotograma (KSA y KittenJeb) durante 60 s y lo escribe en el registro cada 5 s. El juego va algo más lento mientras mide.
+Payload (PEZ)	Carga (PEZ)
+Starlink aboard	Starlink a bordo
+Sequence	Secuencia
+ABORT STARLINK SEQUENCE	ABORTAR SECUENCIA STARLINK
+STARLINK SEQUENCE	SECUENCIA STARLINK
+Opens the PEZ door and lets the satellites out one at a time, in pairs (one from each stack, one right after the other), then closes the door. Only in space.	Abre la puerta del PEZ y suelta los satélites de uno en uno, por parejas (uno de cada pila, uno justo detrás del otro), y luego cierra la puerta. Solo en el espacio.
+Camera on the ship	Cámara en la nave
+Argon (Hall thrusters)	Argón (propulsores Hall)
+{0} kg of {1} kg	{0} kg de {1} kg
+LIGHTS: ON	LUCES: SÍ
+LIGHTS: OFF	LUCES: NO
+This satellite's camera lights (off by default; they draw 80 W from the battery while on).	Las luces de la cámara de este satélite (apagadas por defecto; encendidas gastan 80 W de la batería).
+HALL THRUSTERS: ON	PROPULSORES HALL: SÍ
+HALL THRUSTERS: OFF	PROPULSORES HALL: NO
+Hall throttle %	Empuje Hall %
+Prograde (raise)	Prógrado (subir)
+Retrograde (lower)	Retrógrado (bajar)
+Free	Libre
+Free: no hold while the thrusters run - point the satellite yourself with the rotation keys; it pushes along its +Y.	Libre: no mantiene la orientación con los propulsores en marcha; apunta tú el satélite con las teclas de rotación; empuja hacia su +Y.
+Hall thrust	Empuje Hall
+{0} mN, {1} m/s of delta-v left	{0} mN, quedan {1} m/s de delta-v
+off ({0} m/s of delta-v left)	apagado (quedan {0} m/s de delta-v)
+DEPLOYED	DESPLEGADO
+TURNING TO ATTITUDE...	GIRANDO A SU ORIENTACIÓN...
+DEPLOY	DESPLEGAR
+Turns the satellite to its working attitude (antennas to the Earth), then unfolds its dishes and solar wings (60 s). Do it once it is clear of the ship and of the other satellites.	Gira el satélite a su orientación de trabajo (antenas hacia la Tierra) y despliega sus antenas y alas solares (60 s). Hazlo cuando esté lejos de la nave y de los demás satélites.
+Satellites deploy by themselves after release	Los satélites se despliegan solos tras soltarlos
+Off: each satellite waits for its DEPLOY button. On: it unfolds by itself once the timer has run AND it is far enough from the ship.	Desactivado: cada satélite espera a su botón DESPLEGAR. Activado: se despliega solo cuando acaba el temporizador Y está lo bastante lejos de la nave.
+  Deploy after (s)	  Desplegar tras (s)
+  ...and at least (m) from the ship	  ...y al menos a (m) de la nave
+Satellites hold Earth-pointing	Los satélites se mantienen apuntando a la Tierra
+A free Starlink keeps its antenna face down and its length along the track on its reaction wheels whenever the rotation keys are released.	Un Starlink libre mantiene la cara de las antenas hacia abajo y su largo a lo largo de la trayectoria con sus ruedas de reacción siempre que no se toquen las teclas de rotación.
+Exit speed (m/s)	Velocidad de salida (m/s)
+Between the two of a pair (s)	Entre los dos de una pareja (s)
+Exit height in the slot (m, + up)	Altura de salida en la ranura (m, + arriba)
+Where the dispenser's piston stops each satellite before pushing it out. Applies from the next satellite.	Dónde para el pistón del dispensador cada satélite antes de empujarlo fuera. Se aplica desde el siguiente satélite.
+Between pairs (s)	Entre parejas (s)
+Recovery	Recuperación
+Tower: LAND flies the booster to the nearest Mechazilla at the landing target and the chopsticks catch it.\nPad: lands on the target.\nOcean: no boostback, splashes down where it falls.	Torre: ATERRIZAR lleva el booster a la Mechazilla más cercana al objetivo y los palillos lo atrapan.\nPlataforma: aterriza en el objetivo.\nOcéano: sin boostback, ameriza donde caiga.
+Ship	Nave
+The ship always comes back belly-first on its flaps, flips and lands on its sea-level Raptors.\nTower: caught by the chopsticks. Pad / Ocean: lands on the LANDING target (pick an ocean point for a splashdown).	La nave siempre vuelve de panza con sus flaps, se voltea y aterriza con sus Raptor de nivel del mar.\nTorre: la atrapan los palillos. Plataforma / Océano: aterriza en el objetivo de ATERRIZAJE (elige un punto del océano para amerizar).
+Recover the booster after stage separation	Recuperar el booster tras la separación
+At separation the booster gets LAND towards the LANDING target (launch site by default), the ship keeps ASCENT.	En la separación el booster recibe ATERRIZAR hacia el objetivo de ATERRIZAJE (el sitio de lanzamiento por defecto) y la nave sigue con el ASCENSO.
+Engine sequence (V3)	Secuencia de motores (V3)
+3 centre	3 centrales
+13 (centre + inner ring)	13 (centrales + anillo interior)
+all 33	los 33
+ASCENT on a full stack: at the reserve below, the booster drops to its centre 3 and the ship lights all its engines while still attached; the booster keeps the reserve for its boostback and landing.	ASCENSO con la pila completa: al llegar a la reserva de abajo, el booster se queda con sus 3 centrales y la nave enciende todos sus motores aún unida; el booster guarda la reserva para el boostback y el aterrizaje.
+Booster reserve at staging (%)	Reserva del booster en la separación (%)
+Staggered engine start-up + release	Arranque escalonado de motores + suelta
+Launch: centre 3, inner ring, outer ring one after the other, released from the pad / launch mount once all 33 burn.	Lanzamiento: 3 centrales, anillo interior y anillo exterior, uno tras otro; se suelta de la plataforma cuando los 33 están encendidos.
+Boostback flip on the engines	Volteo del boostback con los motores
+The booster turns for the boostback on its centre 3 (gimbals), as the real one, instead of waiting for its RCS.	El booster gira para el boostback con sus 3 centrales (cardanes), como el real, en vez de esperar a sus RCS.
+Hot staging: booster throttle (%)	Separación en caliente: empuje del booster (%)
+Ship vacuum Raptors after separation (s)	Raptor de vacío de la nave tras la separación (s)
+Boostback flip on	Volteo del boostback con
+Flip throttle (%)	Empuje en el volteo (%)
+Booster entry burn	Encendido de entrada del booster
+The real Super Heavy has none: grid fins through the entry, then the landing burn on 13 -> 3.	El Super Heavy real no tiene: aletas de rejilla durante la entrada y luego el encendido de aterrizaje con 13 -> 3.
+Booster grid fins: max AoA (deg)	Aletas del booster: AoA máx. (grados)
+Booster grid fins: gain	Aletas del booster: ganancia
+Booster glide: slope margin	Planeo del booster: margen de pendiente
+How hard the booster leans towards the tower from high up: x the glide slope needed to remove the miss in the height left (0 = old law).	Cuánto se inclina el booster hacia la torre desde lo alto: x la pendiente de planeo necesaria para quitar el desvío en la altura que queda (0 = ley antigua).
+Small corrections on RCS	Correcciones pequeñas con RCS
+Coast corrections below ~15 m/s are flown on RCS translation (no Raptor relight, no cut-off tail).	Las correcciones en vuelo libre de menos de ~15 m/s se hacen trasladándose con RCS (sin reencender Raptor ni cola de apagado).
+Booster correction burns	Encendidos de corrección del booster
+Off (real V3): after the boostback the engines only light for the landing burn; grid fins and RCS steer.	Desactivado (V3 real): tras el boostback los motores solo se encienden para aterrizar; dirigen las aletas y los RCS.
+Booster: no correction burns below (km)	Booster: sin encendidos de corrección por debajo de (km)
+Booster landing burn (g)	Encendido de aterrizaje del booster (g)
+Thrust the landing burn is planned with: lower lights it higher and brakes more gently (the real one lights around 1 km).	Empuje con el que se planifica el encendido de aterrizaje: más bajo lo enciende más alto y frena más suave (el real enciende a 1 km más o menos).
+Boostback burn	Encendido de boostback
+Landing burn start	Inicio del encendido de aterrizaje
+The landing burn lights on this set and finishes on the centre 3 once they can hold the booster (V3: 13 -> 3).	El encendido de aterrizaje empieza con este grupo y termina con los 3 centrales cuando ya pueden sostener el booster (V3: 13 -> 3).
+13 -> 3 below speed (m/s)	13 -> 3 por debajo de la velocidad (m/s)
+13 -> 3 below height (m)	13 -> 3 por debajo de la altura (m)
+Chopsticks: close in at (m)	Palillos: acercarse a (m)
+Chopsticks: shut at (m)	Palillos: cerrar a (m)
+Booster comes in from outside the chopsticks	El booster entra desde fuera de los palillos
+The boostback aims out at sea, short of the tower, so the booster always comes in from the open end of the arms and never over the tower.	El boostback apunta al mar, antes de la torre, para que el booster entre siempre por el extremo abierto de los brazos y nunca por encima de la torre.
+Boostback: margin outside the tower (m)	Boostback: margen fuera de la torre (m)
+Approach from in front of the chopsticks (m)	Aproximación por delante de los palillos (m)
+Until the landing burn the booster aims this far out on the arms' axis (open end); the burn brings it in along the chopsticks. 0 = straight down.	Hasta el encendido de aterrizaje el booster apunta a esta distancia en el eje de los brazos (extremo abierto); el encendido lo mete a lo largo de los palillos. 0 = recto hacia abajo.
+Catch height above the mount (m)	Altura de captura sobre la plataforma (m)
+Ship catch height above the mount (m)	Altura de captura de la nave sobre la plataforma (m)
+Lower the booster onto the mount after the catch	Bajar el booster a la plataforma tras la captura
+Line the grid fins up with the chopsticks	Alinear las aletas de rejilla con los palillos
+Chopsticks: clearance to the hull (m)	Palillos: holgura con el casco (m)
+Caught: throttle down over (s)	Capturado: reducir empuje en (s)
+Cluster now	Grupo ahora
+{0} centre + {1} inner + {2} outer lit	{0} centrales + {1} interiores + {2} exteriores encendidos
+Ship: all engines on the ascent, only the Raptor Vacuums in space (deorbit), the sea-level Raptors for the flip and the landing burn.	Nave: todos los motores en el ascenso, solo los Raptor de vacío en el espacio (salida de órbita) y los de nivel del mar para el volteo y el encendido de aterrizaje.
+Build: OLIT Base (or Base_Section) + ONE full OLIT Core (rails, crew arm, cables for the whole tower) + 7 OLIT Core_Section + OLIT Top. Mechazilla on the full core's upper connector, ship QD arm on the lower one. OLM (launch mount) under the catch point, rocket on the OLM.	Montaje: OLIT Base (o Base_Section) + UN OLIT Core completo (raíles, brazo de tripulación, cables de toda la torre) + 7 OLIT Core_Section + OLIT Top. Mechazilla en el conector superior del Core completo, brazo QD de la nave en el inferior. OLM (plataforma de lanzamiento) bajo el punto de captura y el cohete en la OLM.
+Flight	Vuelo
+1. ASCENT tab: target orbit, press ASCENT (hot staging: stage when the booster is spent).\n2. The booster flies back (boostback, grid fins, landing burn) to the tower / pad / ocean.\n3. Ship: on orbit (or suborbital), LANDING tab: pick the target and press LAND. It enters belly-first, belly-flops on its flaps, flips on the Raptors and lands / is caught.	1. Pestaña ASCENSO: órbita objetivo, pulsa ASCENSO (separación en caliente: separa cuando el booster se agote).\n2. El booster vuelve (boostback, aletas, encendido de aterrizaje) a la torre / plataforma / océano.\n3. Nave: en órbita (o suborbital), pestaña ATERRIZAJE: elige el objetivo y pulsa ATERRIZAR. Entra de panza, cae con sus flaps, se voltea con los Raptor y aterriza / la atrapan.
+Belly flop	Caída de panza
+Entry angle of attack (deg)	Ángulo de ataque en la entrada (grados)
+Belly-flop angle of attack (deg)	Ángulo de ataque en la caída de panza (grados)
+Flip allowance (s)	Margen para el volteo (s)
+Ship catch pins below the nose (m)	Pernos de captura de la nave bajo el morro (m)
+Ship minimum throttle (%)	Empuje mínimo de la nave (%)
+Angles	Ángulos
+Physics	Física
+active	activa
+INACTIVE	INACTIVA
+Trolley (0 top .. 1 bottom)	Carro (0 arriba .. 1 abajo)
+Arms (0 open .. 0.5 closed)	Brazos (0 abiertos .. 0.5 cerrados)
+Open for catch	Abrir para la captura
+Close (9 m)	Cerrar (9 m)
+Trolley / arms	Carro / brazos
+Catch sequence	Secuencia de captura
+After a catch the tower holds the vehicle, lowers it onto its launch mount (OLM), opens the arms and raises them back to the catch height for the next one (booster first, then the ship).	Tras una captura la torre sujeta el vehículo, lo baja a su plataforma de lanzamiento (OLM), abre los brazos y los sube otra vez a la altura de captura para el siguiente (primero el booster, luego la nave).
+Set the trolley to the catch height before the flight; LAND opens the arms on the approach and closes them in the last metres.	Pon el carro a la altura de captura antes del vuelo; ATERRIZAR abre los brazos en la aproximación y los cierra en los últimos metros.
+Left chopstick	Palillo izquierdo
+Right chopstick	Palillo derecho
+Pushers 1	Empujadores 1
+Pushers 2	Empujadores 2
+Stabilizers	Estabilizadores
+Landing rails	Raíles de aterrizaje
+Ship lifting pins	Pernos de izado de la nave
+Crew access arm	Brazo de acceso de la tripulación
+QD arm swing	Giro del brazo QD
+QD platform	Plataforma del QD
+Hold-down clamps + clamp arms (launch mount)	Abrazaderas de sujeción + brazos de abrazadera (plataforma)
+Hold-down clamps (launch mount)	Abrazaderas de sujeción (plataforma)
+Clamp arms (launch mount)	Brazos de abrazadera (plataforma)
+Booster quick disconnects	Desconexiones rápidas del booster
+Ship QD (0 extended .. 1 retracted)	QD de la nave (0 extendido .. 1 retraído)
+QD arm rotation	Rotación del brazo QD
+QD platform rotation	Rotación de la plataforma del QD
+Tanker orbit (quick meeting)	Órbita del tanker (encuentro rápido)
+{0} km, {1} deg: {2} orbits a day	{0} km, {1} grados: {2} órbitas al día
+Ascent set to	Ascenso fijado a
+{0} km, {1} deg	{0} km, {1} grados
+SET TANKER ASCENT ({0} km, {1} deg)	FIJAR ASCENSO DEL TANKER ({0} km, {1} grados)
+At this height the passive ship goes round exactly that many times a day: at each day's launch window it is back at the same point of its orbit. Its plane a degree above the pad's latitude: two launch windows a day for the active ship. In orbit, PREPARE MEETING then puts it where the active ship's ascent will end.	A esta altura la nave pasiva da exactamente ese número de vueltas al día: en la ventana de lanzamiento de cada día vuelve al mismo punto de su órbita. Su plano está un grado por encima de la latitud de la plataforma: dos ventanas al día para la nave activa. En órbita, PREPARAR ENCUENTRO la coloca donde terminará el ascenso de la nave activa.
+Tanker: meeting the next launch	Tanker: encuentro con el próximo lanzamiento
+CANCEL PREPARATION	CANCELAR PREPARACIÓN
+PREPARE MEETING	PREPARAR ENCUENTRO
+Prepared launch window	Ventana de lanzamiento preparada
+T-0 in {0}	T-0 en {0}
+For the launch windows of the next days (the pad under this ship's plane), the phasing that puts this ship exactly where the active ship's ascent ends, when it ends: two small burns of this ship on its RCS (stay on this ship for each burn: it stops the time warp for them; warp freely in between). Then put the active ship on the pad: PLAN shows a DIRECT launch on that window; AUTO LAUNCH. The ascent is measured on every launch (this ship's too), so it gets closer each time.	Para las ventanas de lanzamiento de los próximos días (la plataforma bajo el plano de esta nave), la fase que pone esta nave justo donde termina el ascenso de la activa, cuando termina: dos encendidos pequeños de esta nave con sus RCS (quédate en esta nave en cada encendido: para el warp para hacerlos; entre uno y otro, warp libre). Después pon la nave activa en la plataforma: PLANIFICAR muestra un lanzamiento DIRECTO en esa ventana; LANZAMIENTO AUTOMÁTICO. El ascenso se mide en cada lanzamiento (también los de esta nave), así que cada vez queda más cerca.
+This ship has the PASSIVE docking hardware (F): PLAN and AUTO LAUNCH show on the pad with the ACTIVE ship (docking hardware M).	Esta nave tiene el equipo de acoplamiento PASIVO (F): PLANIFICAR y LANZAMIENTO AUTOMÁTICO salen en la plataforma con la nave ACTIVA (equipo de acoplamiento M).
+Ship to refuel at	Nave en la que repostar
+none in orbit	ninguna en órbita
+CANCEL ALIGNMENT	CANCELAR ALINEACIÓN
+Alignment	Alineación
+ALIGN IT WITH THE NEXT LAUNCH	ALINEARLA CON EL PRÓXIMO LANZAMIENTO
+That ship phases its orbit on its RCS so that it is where this ship's ascent ends, on a launch window. Costs it some propellant and takes hours of game time.	Esa nave ajusta la fase de su órbita con sus RCS para estar donde termina el ascenso de esta, en una ventana de lanzamiento. Le cuesta algo de propelente y horas de tiempo de juego.
+Ship to meet	Nave con la que encontrarse
+none in orbit with a passive port	ninguna en órbita con puerto pasivo
+Rendezvous launch	Lanzamiento con encuentro
+Auto launch	Lanzamiento automático
+CANCEL AUTO LAUNCH	CANCELAR LANZAMIENTO AUTOMÁTICO
+PLAN	PLANIFICAR
+AUTO LAUNCH (T-10)	LANZAMIENTO AUTOMÁTICO (T-10)
+ALIGN AND LAUNCH	ALINEAR Y LANZAR
+Insertion below the target (km)	Inserción por debajo del objetivo (km)
+Picks the launch window (the pad under the target's orbital plane) after which the ship waits least in its lower orbit before the transfer: the cheapest, most direct rendezvous. AUTO LAUNCH sets the ascent, time-warps to the window, starts the countdown at T-10 and, once the ship is in orbit, flies the rendezvous and the docking by itself.	Elige la ventana de lanzamiento (la plataforma bajo el plano orbital del objetivo) tras la que la nave espera menos en su órbita baja antes de la transferencia: el encuentro más barato y directo. LANZAMIENTO AUTOMÁTICO fija el ascenso, hace warp hasta la ventana, inicia la cuenta atrás en T-10 y, con la nave en órbita, vuela solo el encuentro y el acoplamiento.
+Rendezvous	Encuentro
+STOP RENDEZVOUS	PARAR ENCUENTRO
+stopped by the pilot	parado por el piloto
+Time warp in the RCS trims (x)	Warp en los ajustes con RCS (x)
+The RCS trims far from the target (the end of the engine burns, plane trims) run at this time warp; the rest of the rendezvous warps by itself. Close to the target (the last legs and the brake) the RCS always runs at x1: at x10 it pushed the wrong way while the ship turned.	Los ajustes con RCS lejos del objetivo (el final de los encendidos de motor, los ajustes de plano) van a este warp; el resto del encuentro hace warp solo. Cerca del objetivo (los últimos tramos y la frenada) los RCS van siempre a x1: a x10 empujaban hacia el lado equivocado mientras la nave giraba.
+RENDEZVOUS + DOCK	ENCUENTRO + ACOPLAR
+From a lower orbit in about the target's plane: plane match, the Hohmann transfer with the engines, the close range to 100 m behind it, then the docking. The RCS only trims.	Desde una órbita más baja más o menos en el plano del objetivo: ajuste de plano, transferencia de Hohmann con los motores, acercamiento hasta 100 m por detrás y después el acoplamiento. Los RCS solo ajustan.
+Automatic: '{0}' ({1})	Automática: '{0}' ({1})
+Automatic (launch site / nearest)	Automática (sitio de lanzamiento / la más cercana)
+Catch tower	Torre de captura
+no tower with a Mechazilla on this body	no hay ninguna torre con Mechazilla en este cuerpo
+The tower whose chopsticks catch THIS vehicle when LAND is engaged (Tower recovery). Automatic: the tower at the launch site it lifted off from, else the nearest one. Pick another one for a ship of an older build, a vehicle from a loaded save, or to come home to a different pad.	La torre cuyos palillos atrapan ESTE vehículo al activar ATERRIZAR (recuperación en torre). Automática: la torre del sitio desde el que despegó o, si no, la más cercana. Elige otra para una nave de un montaje anterior, un vehículo de una partida cargada o para volver a otra plataforma.
+Docking and refuelling	Acoplamiento y repostaje
+TARGET NEAREST PORT	FIJAR EL PUERTO MÁS CERCANO
+target: '{0}' ({1})	objetivo: '{0}' ({1})
+no vehicle with a free docking port within 5 km	ningún vehículo con un puerto de acoplamiento libre en 5 km
+Docking	Acoplamiento
+STOP DOCKING	PARAR ACOPLAMIENTO
+DOCK	ACOPLAR
+set a target first	fija antes un objetivo
+docking	acoplando
+This ship flies onto the target's docking port by itself (pulse-timed RCS: 10 cm/s, 3 cm/s inside 5 m, 2 cm/s at the end). The target does not move: it only fires its RCS in an emergency. Fly from the ship with the ACTIVE hardware (drogues).	Esta nave vuela sola hasta el puerto de acoplamiento del objetivo (RCS por pulsos: 10 cm/s, 3 cm/s dentro de 5 m, 2 cm/s al final). El objetivo no se mueve: solo enciende sus RCS en una emergencia. Pilota desde la nave con el equipo ACTIVO (conos).
+Active ship tanks	Depósitos de la nave activa
+Passive ship tanks	Depósitos de la nave pasiva
+Transfer	Trasvase
+STOP TRANSFER	PARAR TRASVASE
+TRANSFER: ACTIVE -> PASSIVE	TRASVASE: ACTIVA -> PASIVA
+TRANSFER: PASSIVE -> ACTIVE	TRASVASE: PASIVA -> ACTIVA
+From the active ship to the passive one	De la nave activa a la pasiva
+Transfer rate (kg/s)	Caudal de trasvase (kg/s)
+Donor keeps for its return (t)	La donante guarda para su vuelta (t)
+LOX into LOX and CH4 into CH4, each in proportion to the room left so both finish together. The donor always keeps its return reserve (its deorbit and tower catch: the same reserve as the propellant vent). It stops by itself when the receiver is full or the donor is down to its reserve. Works in time warp.	LOX a LOX y CH4 a CH4, cada uno en proporción al hueco que queda para que terminen a la vez. La donante siempre guarda su reserva de vuelta (la salida de órbita y la captura en la torre: la misma reserva que la purga de propelente). Se para solo cuando la receptora está llena o la donante llega a su reserva. Funciona durante el warp.
+{0} port(s)	{0} puerto(s)
+UNDOCK	DESACOPLAR
+undocked	desacoplado
+Tower controls	Controles de la torre
+Moves every piece of a movement together (KSA's own "Actuate" slider in the part menu now does too).	Mueve a la vez todas las piezas de un movimiento (el control "Actuate" del menú de piezas de KSA ahora también lo hace).
+Launch mount fueling	Repostaje de la plataforma de lanzamiento
+Fueling	Repostando
+Pad water and steam	Agua y vapor de la plataforma
+Tower lights	Luces de la torre
+Blink	Parpadeo
+Blink rate (Hz)	Ritmo de parpadeo (Hz)
+Intensity multiplier	Multiplicador de intensidad
+PROGRADE	PRÓGRADO
+RETROGRADE	RETRÓGRADO
+NORMAL	NORMAL
+ANTI-NORMAL	ANTINORMAL
+RADIAL OUT	RADIAL AFUERA
+RADIAL IN	RADIAL ADENTRO
+SURF PROGRADE	PRÓGRADO SUPERFICIE
+SURF RETROGRADE	RETRÓGRADO SUPERFICIE
+UP (VERTICAL)	ARRIBA (VERTICAL)
+HOLD	MANTENER
+TARGET	OBJETIVO
+ANTI-TARGET	ANTIOBJETIVO
+MANEUVER NODE	NODO DE MANIOBRA
+Points the vehicle using KSA's attitude controller. Click a mode to engage it.	Apunta el vehículo con el control de orientación de KSA. Haz clic en un modo para activarlo.
+Heading / pitch / roll	Rumbo / cabeceo / alabeo
+Heading (deg)	Rumbo (grados)
+Pitch (deg)	Cabeceo (grados)
+Roll (deg)	Alabeo (grados)
+Throttle	Empuje
+Control throttle	Controlar el empuje
+Target orbit	Órbita objetivo
+Target altitude (km)	Altitud objetivo (km)
+Inclination (deg)	Inclinación (grados)
+Northbound launch	Lanzar hacia el norte
+Ascent guidance	Guiado del ascenso
+KittenJeb closed-loop	KittenJeb en lazo cerrado
+Mode	Modo
+  turn from {0} km / {1} m/s to {2} km (5 % / 85 % of the atmosphere)	  giro de {0} km / {1} m/s a {2} km (5 % / 85 % de la atmósfera)
+Turn start altitude (km)	Altitud de inicio del giro (km)
+Turn start velocity (m/s)	Velocidad de inicio del giro (m/s)
+Turn end altitude (km)	Altitud de fin del giro (km)
+Final flight path angle (deg)	Ángulo final de la trayectoria (grados)
+Gravity turn	Giro gravitatorio
+Balanced	Equilibrado
+Lofted (leave the air sooner)	Elevado (sale antes del aire)
+Shallow	Tendido
+Auto (by drag per mass)	Auto (según resistencia por masa)
+Ascent profile	Perfil de ascenso
+Auto: Lofted for vehicles with a lot of drag per mass in KSA's drag model (wide boosters with SRBs, radial tanks...), Balanced otherwise. Balanced: real-launcher trade between drag and gravity losses. Lofted: climbs steeper and leaves the dense air sooner (less drag and heating, more gravity loss). Shallow: turns early (powerful rockets, low orbits).	Auto: Elevado para vehículos con mucha resistencia por masa en el modelo de KSA (boosters anchos con SRB, depósitos radiales...), Equilibrado para el resto. Equilibrado: compromiso de los lanzadores reales entre pérdidas por resistencia y por gravedad. Elevado: sube más vertical y sale antes del aire denso (menos resistencia y calor, más pérdida por gravedad). Tendido: gira pronto (cohetes potentes, órbitas bajas).
+Turn start speed (m/s)	Velocidad de inicio del giro (m/s)
+0 = 55 % of the atmosphere height	0 = 55 % de la altura de la atmósfera
+Turn shape	Forma del giro
+Exponent of the flight-path profile: lower = earlier, flatter turn; higher = lofted	Exponente del perfil de trayectoria: más bajo = giro más temprano y plano; más alto = elevado
+Path angle at turn end (deg)	Ángulo de trayectoria al acabar el giro (grados)
+Flight-path angle above the horizon at the turn-end altitude. After the turn a closed-loop insertion flies the vehicle into the target orbit (direct injection, or coast + circularisation when the stage can do it at apoapsis).	Ángulo de la trayectoria sobre el horizonte a la altitud de fin del giro. Después, una inserción en lazo cerrado lleva el vehículo a la órbita objetivo (inyección directa, o vuelo libre + circularización si la etapa puede hacerla en la apoapsis).
+Limits	Límites
+Max Q (kPa, 0=off)	Q máxima (kPa, 0=sin límite)
+Max AoA at max-Q (deg)	AoA máx. en max-Q (grados)
+q*alpha limit (kPa*deg)	Límite q*alfa (kPa*grado)
+Aerodynamic load limit: allowed angle of attack = limit / dynamic pressure (never below the max-Q value). Keeps the rocket stable and in one piece in thick air.	Límite de carga aerodinámica: ángulo de ataque permitido = límite / presión dinámica (nunca por debajo del valor en max-Q). Mantiene el cohete estable y de una pieza en aire denso.
+Max acceleration (g, 0=off)	Aceleración máxima (g, 0=sin límite)
+Automatic staging	Separación automática de etapas
+Circularise at apoapsis	Circularizar en la apoapsis
+Booster recovery	Recuperación del booster
+Auto-land the first stage after separation	Aterrizar solo la primera etapa tras la separación
+Otherwise at separation the upper stage keeps ASCENT and you fly it; the booster is released (engines off) - take it from 'Separated stages' in FLIGHT.	Si no, en la separación la etapa superior sigue con el ASCENSO y la pilotas tú; el booster queda suelto (motores apagados) - cógelo en 'Etapas separadas' de VUELO.
+When a stage with engines separates, it flies LAND on its own (boostback, entry, landing burn) to the landing target set in the LANDING tab (launch site by default). The booster needs a command module / probe core.	Cuando se separa una etapa con motores, vuela ATERRIZAR por su cuenta (boostback, entrada, encendido de aterrizaje) hasta el objetivo de la pestaña ATERRIZAJE (el sitio de lanzamiento por defecto). El booster necesita un módulo de mando / sonda.
+Booster target: {0}	Objetivo del booster: {0}
+PADB launch sequence (T-10: deluge, ignition + ship QD away, release)	Secuencia de lanzamiento PADB (T-10: diluvio, encendido + QD de la nave fuera, suelta)
+Countdown	Cuenta atrás
+ABORT COUNTDOWN	ABORTAR CUENTA ATRÁS
+LAUNCH / ENGAGE ASCENT	LANZAR / ACTIVAR ASCENSO
+ABORT ASCENT	ABORTAR ASCENSO
+Status	Estado
+Phase	Fase
+Launch azimuth	Acimut de lanzamiento
+Path reference / pitch cmd	Referencia de trayectoria / orden de cabeceo
+Pitch program / cmd	Programa de cabeceo / orden
+Angle of attack	Ángulo de ataque
+{0} kPa (max {1})	{0} kPa (máx. {1})
+Apoapsis / periapsis	Apoapsis / periapsis
+Circularisation dv	dv de circularización
+Ascent planner (propellant to orbit)	Planificador de ascenso (propelente hasta la órbita)
+Keep in 1st stage for landing (%)	Guardar en la 1.ª etapa para aterrizar (%)
+ASCENT cuts the first stage (MECO) and separates when only this share of its propellant is left, so the booster keeps it for boostback / entry / landing. 0 = burn it all.	El ASCENSO corta la primera etapa (MECO) y la separa cuando solo le queda esta parte de su propelente, para que el booster la guarde para el boostback / la entrada / el aterrizaje. 0 = gastarlo todo.
+Margin left in orbit (%)	Margen restante en órbita (%)
+ESTIMATE	ESTIMAR
+FIND MAX LANDING RESERVE	BUSCAR RESERVA MÁXIMA PARA ATERRIZAR
+Largest share of the first stage's propellant it can keep while the vehicle still reaches the target orbit with the margin.	La mayor parte del propelente de la primera etapa que puede guardar sin que el vehículo deje de alcanzar la órbita objetivo con el margen.
+Simulating the ascent...	Simulando el ascenso...
+Stage	Etapa
+Mass t	Masa t
+Prop t	Prop. t
+Thrust SL/vac kN	Empuje SL/vac kN
+dv vac	dv vacío
+CAN REACH ORBIT ({0}): {1} x {2} km, {3} t / {4} m/s left ({5}%)	LLEGA A LA ÓRBITA ({0}): {1} x {2} km, quedan {3} t / {4} m/s ({5}%)
+ORBIT BUT BELOW THE MARGIN ({0}): only {1} t / {2} m/s left ({3}%)	ÓRBITA PERO POR DEBAJO DEL MARGEN ({0}): solo quedan {1} t / {2} m/s ({3}%)
+CANNOT REACH {0}: {1}, about {2} m/s short (ends Ap {3} km)	NO LLEGA A {0}: {1}, faltan unos {2} m/s (termina con Ap {3} km)
+{0} no orbit	{0} sin órbita
+Max landing reserve: {0}% of the first stage	Reserva máxima para aterrizar: {0}% de la primera etapa
+Use it	Usarla
+No landing reserve possible: every bit of the first stage is needed to reach orbit.	No es posible guardar reserva para aterrizar: hace falta toda la primera etapa para llegar a la órbita.
+T+{0} s, {1} km, {2} m/s horizontal, {3} km downrange	T+{0} s, {1} km, {2} m/s horizontal, {3} km recorridos
+enough to return to the launch site	suficiente para volver al sitio de lanzamiento
+enough for a downrange (drone ship) landing, not to come back	suficiente para aterrizar lejos (barcaza), no para volver
+not enough to land	no alcanza para aterrizar
+Booster keeps	El booster guarda
+  {0} (RTLS ~{1} m/s, downrange ~{2} m/s, rough)	  {0} (RTLS ~{1} m/s, barcaza ~{2} m/s, aproximado)
+Simulated with this tab's settings, KSA's stage masses/thrust and a simple drag model: expect a few % difference.	Simulado con los ajustes de esta pestaña, las masas y empujes por etapa de KSA y un modelo de resistencia simple: puede variar un pequeño porcentaje.
+Next maneuver node	Próximo nodo de maniobra
+No maneuver node.	Ningún nodo de maniobra.
+Delta-v to go	Delta-v por hacer
+Time to node	Tiempo hasta el nodo
+Burn time (estimate)	Duración del encendido (estimada)
+Ignition in	Encendido en
+EXECUTE NODE	EJECUTAR NODO
+EXECUTE ALL	EJECUTAR TODOS
+ABORT BURN	ABORTAR ENCENDIDO
+WARP TO NODE	WARP AL NODO
+Cut-off tolerance (m/s)	Tolerancia de corte (m/s)
+Align tolerance (deg)	Tolerancia de alineación (grados)
+Remove node when done	Borrar el nodo al terminar
+Orbital tools (create nodes)	Herramientas orbitales (crean nodos)
+Circularise at Ap	Circularizar en Ap
+at Pe	en Pe
+New apoapsis (km)	Nueva apoapsis (km)
+Set Ap	Fijar Ap
+New periapsis (km)	Nueva periapsis (km)
+Set Pe	Fijar Pe
+Hohmann to (km)	Hohmann a (km)
+Change inc.	Cambiar inc.
+Delete all nodes	Borrar todos los nodos
+No target. Select one in the map / target menu.	Sin objetivo. Selecciona uno en el mapa / menú de objetivos.
+Distance	Distancia
+Relative speed	Velocidad relativa
+Closest approach	Punto más cercano
+Rel. speed at CA	Velocidad rel. en el punto más cercano
+Planning (creates nodes)	Planificación (crea nodos)
+Match planes	Igualar planos
+Intercept (Lambert)	Interceptar (Lambert)
+Scans departure/flight times, solves Lambert's problem and creates the cheapest transfer + arrival burn.	Recorre tiempos de salida y de vuelo, resuelve el problema de Lambert y crea la transferencia + llegada más barata.
+Match velocity at closest approach	Igualar velocidad en el punto más cercano
+Close-range autopilot	Piloto automático de corta distancia
+Max approach speed (m/s)	Velocidad máx. de aproximación (m/s)
+Hold distance (m)	Distancia de espera (m)
+APPROACH	APROXIMAR
+KILL REL. VELOCITY	ANULAR VELOCIDAD REL.
+1) Target the other vessel's docking port.  2) 'Control from here' on your own docking port.  3) Get within ~200 m with low relative speed (RENDEZVOUS tab).  4) DOCK.	1) Fija como objetivo el puerto de acoplamiento del otro vehículo.  2) 'Control from here' en tu propio puerto.  3) Acércate a ~200 m con poca velocidad relativa (pestaña ENCUENTRO).  4) ACOPLAR.
+Target part	Pieza objetivo
+port	puerto
+(none: vessel centre)	(ninguna: centro del vehículo)
+Control part	Pieza de control
+part	pieza
+(root)	(raíz)
+Approach speed (m/s)	Velocidad de aproximación (m/s)
+Standoff distance (m)	Distancia de espera (m)
+Lateral tolerance (m)	Tolerancia lateral (m)
+Max lateral speed (m/s)	Velocidad lateral máx. (m/s)
+RCS deadband (m/s)	Banda muerta de los RCS (m/s)
+ALIGN ONLY	SOLO ALINEAR
+Lateral offset	Desvío lateral
+Closing speed	Velocidad de acercamiento
+Auto (LAND drag / engines first)	Auto (resistencia de ATERRIZAR / motores por delante)
+Retrograde (engines first)	Retrógrado (motores por delante)
+Prograde (nose first)	Prógrado (morro por delante)
+Current attitude	Orientación actual
+No drag (vacuum)	Sin resistencia (vacío)
+Trajectories on	Trayectorias activadas
+Show trajectory	Mostrar trayectoria
+Impact marker	Marca de impacto
+Target marker	Marca del objetivo
+Fixed to the ground	Fija al suelo
+On: the path over the rotating ground (where you will land). Off: the path in space (inertial), as the orbit line.	Activado: el recorrido sobre el suelo que gira (donde vas a caer). Desactivado: el recorrido en el espacio (inercial), como la línea de la órbita.
+Descent profile	Perfil de descenso
+Attitude you will fall in: it sets the drag. Auto uses the drag LAND measures in flight while it flies, otherwise engines first.	La orientación en la que vas a caer: determina la resistencia. Auto usa la que mide ATERRIZAR en vuelo mientras está activo; si no, motores por delante.
+Updates per second	Actualizaciones por segundo
+Line width	Grosor de la línea
+Impact	Impacto
+Trajectories are off.	Las trayectorias están desactivadas.
+No vehicle.	Sin vehículo.
+On the ground.	En el suelo.
+Impact beyond the prediction horizon.	Impacto más allá del horizonte de predicción.
+No impact: stable orbit or escape.	Sin impacto: órbita estable o escape.
+Max drag deceleration	Deceleración máxima por resistencia
+drag: {0}, CdA/m {1} m²/t	resistencia: {0}, CdA/m {1} m²/t
+Latitude	Latitud
+Longitude	Longitud
+Target = impact	Objetivo = impacto
+From LAND	De ATERRIZAR
+Copy the LANDING tab's current target (launch site, coordinates ...).	Copia el objetivo actual de la pestaña ATERRIZAJE (sitio de lanzamiento, coordenadas...).
+Send to LAND	Enviar a ATERRIZAR
+Clear	Borrar
+Impact vs target	Impacto respecto al objetivo
+{0} towards {1}° ({2})	{0} hacia {1}° ({2})
+No target set.	Sin objetivo fijado.
+SW	SO
+NW	NO
+Earth	Tierra
+Moon	Luna
+Idle	En reposo
+Liftoff	Despegue
+VerticalClimb	Subida vertical
+GravityTurn	Giro gravitatorio
+Insertion	Inserción
+Coast	Vuelo libre
+Circularize	Circularizar
+Done	Terminado
+Aborted	Abortado
+Deorbit	Salida de órbita
+EntryBurn	Encendido de entrada
+LandingBurn	Encendido de aterrizaje
+Landing burn	Encendido de aterrizaje
+Entry burn	Encendido de entrada
+Deorbit burn	Salida de órbita
+Terminal	Fase final
+Hover	Estacionario
+Touchdown	Toma de tierra
+None	Ninguno
+Attitude	Orientación
+Ascent	Ascenso
+Maneuver	Maniobra
+Landing	Aterrizaje
+HlsAscent	Ascenso del HLS
+Prograde	Prógrado
+Retrograde	Retrógrado
+Normal	Normal
+AntiNormal	Antinormal
+RadialOut	Radial afuera
+RadialIn	Radial adentro
+SurfacePrograde	Prógrado de superficie
+SurfaceRetrograde	Retrógrado de superficie
+Up	Arriba
+HeadingPitch	Rumbo / cabeceo
+Hold	Mantener
+AntiTarget	Antiobjetivo
+ManeuverNode	Nodo de maniobra
+Burning	Encendido
+Off	Apagado
+Surface	En la superficie
+Arrival	Llegada
+Lower	Órbita baja
+Plane	Plano
+Trim	Ajuste
+Wait	Espera
+Burn1	Encendido 1
+Burn2	Encendido 2
+CwBurn	Encendido CW
+CwCoast	Vuelo libre CW
+CwBrake	Frenada CW
+Approach	Aproximación
+Failed	Falló
+Engine	Motores
+on	sí
+off	apagado
+yes	sí
+no	no
+now	ahora
+lit	encendido
+out	fuera
+UNLIMITED	ILIMITADO
+{0} YEARS	{0} AÑOS
+oxygen	oxígeno
+air	aire
+water	agua
+food	comida
+scrubber	depurador
+co2 scrubber	depurador de CO2
+water recovery	recuperación de agua
+oxygen generator	generador de oxígeno
+amine swing beds, no canisters used	lechos de aminas, sin gastar cartuchos
+{0} of the water back	recupera el {0} del agua
+o2 from water, {0} back from the co2	O2 a partir del agua, recupera el {0} del CO2
+Running	En marcha
+Stopped: {0}	Parado: {0}
+PREPARED: 	PREPARADO: 
+cancelled: {0}	cancelado: {0}
+error: {0}	error: {0}
+Ascent: {0}	Ascenso: {0}
+Planner: {0}	Planificador: {0}
+Profiles:	Perfiles:
+HEADING/PITCH	RUMBO/CABECEO
+{0} in {1}	{0} en {1}
+in {0}	en {0}
+LAND: {0}	ATERRIZAR: {0}
+Language	Idioma
+vent stopped: asked {0} kg, the tanks lost only {1} kg (writes not taken; physics step {2} t, rails path {3} t)	purga parada: se pidieron {0} kg y los depósitos solo perdieron {1} kg (paso de física {2} t, raíles {3} t)
+BURN STALLED in {0}: {1} mm/s2 measured, {2}/{3} groups fed, pulses {4} s	ENCENDIDO ATASCADO en {0}: {1} mm/s2 medidos, {2}/{3} grupos alimentados, pulsos {4} s
+Incl	Incl.
+one hanging	una colgando
+{0} t of {1} t	{0} t de {1} t
+Sun	Sol
+Launch mount fueling: fills every tank of the vehicle standing on the mount, about 5.5 t/s.	Repostaje desde la plataforma: llena todos los depósitos del vehículo que está en ella, a unas 5,5 t/s.
+Deluge, trench, ring water and tower vent: each ramps up / down at its own rate. The flame-bucket steam starts by itself at liftoff.	Agua de la cubierta, de la trinchera, del anillo y venteo de la torre: cada uno sube y baja a su ritmo. El vapor de la trinchera empieza solo en el despegue.
+The tower's light groups, each with its own switch and brightness. Off at start.	Los grupos de luces de la torre, cada uno con su interruptor y su brillo. Apagados al empezar.
+A caught vehicle rides the trolley up and down. Open the arms and it falls.	El vehículo capturado sube y baja con el carro. Si abres los brazos, se cae.
+Starbase at its real place (restart the game)	Starbase en su sitio real (reinicia el juego)
+MISSIONS: set up a launch	MISIONES: preparar un lanzamiento
+Ready builds on the two Starbase pads and a full depot in orbit, without restarting. It also opens with the map.	Builds listas en los dos pads de Starbase y una depot llena en órbita, sin reiniciar. También se abre con el mapa.
+Automatic altitude turn (auto path)	Altitud de giro automática (trayectoria automática)
+Classic path (+ insertion on real-scale planets)	Trayectoria clásica (+ inserción en planetas a escala real)
+Classic path, pure	Trayectoria clásica, pura
+Turn shape (0.4)	Forma del giro (0,4)
+Tower	Torre
+Deploy (manual flight)	Desplegar (vuelo manual)
+Without an autopilot the flaps follow the deploy angle and the pitch / yaw / roll keys. LAND drives them itself.	Sin piloto automático los flaps siguen el ángulo de despliegue y las teclas de cabeceo / guiñada / alabeo. ATERRIZAR los maneja él mismo.
+Grid fins with control-surface lift	Aletas de rejilla con sustentación de superficie de control
+Control-surface formula (lift = Q x 0.036 x deflection coefficient x Cl): a large grid fin acts like ~13 m2 of wing. Off = physical lattice model (much weaker).	Fórmula de superficie de control (sustentación = Q x 0.036 x coeficiente de deflexión x Cl): una aleta de rejilla grande actúa como ~13 m2 de ala. Desactivado = modelo físico de rejilla (mucho más débil).
+Drag-cube aerodynamics (EXPERIMENTAL)	Aerodinámica de cubos de resistencia (EXPERIMENTAL)
+Leg suspension (sprung legs)	Suspensión de las patas (patas con muelle)
+Sprung legs stand on a spring + damper (like a wheel suspension) instead of rigid colliders. Off = the rigid bump stops carry the vehicle.	Las patas con muelle se apoyan en un muelle + amortiguador (como la suspensión de una rueda) en vez de colisionadores rígidos. Desactivado = los topes rígidos sostienen el vehículo.
+Spring strength (1 = default). Spring = strength x spring ratio x vessel mass x compression.	Fuerza del muelle (1 = por defecto). Muelle = fuerza x relación del muelle x masa del vehículo x compresión.
+Damper strength (1 = default).	Fuerza del amortiguador (1 = por defecto).
+Multiplies each leg's suspension travel.	Multiplica el recorrido de la suspensión de cada pata.
+No suspension legs on this vehicle (only sprung legs have one).	Este vehículo no tiene patas con suspensión (solo las patas con muelle la tienen).
+Deluge, trench, DSS and tower vent: each ramps up / down at its own rate. The flame-bucket steam starts by itself at liftoff.	Diluvio, foso, DSS y venteo de la torre: cada uno sube / baja a su ritmo. El vapor del foso de llamas empieza solo en el despegue.
+The tower's light groups, each with its own switch, blink and intensity multiplier. Off at start.	Los grupos de luces de la torre, cada uno con su interruptor, parpadeo y multiplicador de intensidad. Apagados al empezar.
+The two argon Hall thrusters (0.5 N in all, Isp 2,500 s, 9 kW). They push along the satellite's +Y; with the attitude hold the satellite keeps its antennas on the Earth and turns that push along (prograde) or against (retrograde) its orbit. Thrust also runs in time warp, added to the orbit as persistent thrust. KSA's own engine keys work too while this is off.	Los dos propulsores Hall de argón (0,5 N en total, Isp 2.500 s, 9 kW). Empujan hacia el +Y del satélite; con la orientación mantenida, el satélite sigue con las antenas hacia la Tierra y gira ese empuje a favor (prógrado) o en contra (retrógrado) de su órbita. El empuje también actúa durante el warp, sumado a la órbita como empuje persistente. Las teclas de motor de KSA también funcionan mientras esto está apagado.
+Classic path: a classic gravity-turn ascent path, scaled to this planet's atmosphere. On real-scale planets, once in thin air with the apoapsis still short, a closed-loop insertion takes over (PVG). 'Pure' never hands over.	Trayectoria clásica: un ascenso clásico con giro por gravedad, escalado a la atmósfera de este planeta. En planetas a escala real, ya en aire fino y con la apoapsis aún corta, toma el mando una inserción en lazo cerrado (PVG). 'Puro' nunca cede el mando.

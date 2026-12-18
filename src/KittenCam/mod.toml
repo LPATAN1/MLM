@@ -1,0 +1,5 @@
+name = "KittenCam"
+assets = [ "Parts/Camera/CameraAssets.xml", "Parts/Camera/CameraParts.xml", "Parts/Camera/CameraGameData.xml" ]
+
+[StarMap]
+EntryAssembly = "KittenCam"

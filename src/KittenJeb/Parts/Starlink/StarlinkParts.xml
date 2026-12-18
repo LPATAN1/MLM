@@ -1,0 +1,897 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Assets>
+  <Part Id="KJ_STARLINK_V3" CrashTolerance="1e9">
+    <SubParts>
+      <SubPart Key="KJ_STARLINK_V3_Bus1" Ref="KJ_STARLINK_V3_Bus" />
+      <SubPart Key="KJ_STARLINK_V3_LaserHeadP0" Ref="KJ_STARLINK_V3_LaserHead">
+        <Transform>
+          <Position X="-0.7905" Y="3.1155" Z="-0.1302" />
+          <Rotation X="0" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_LaserHeadP1" Ref="KJ_STARLINK_V3_LaserHead">
+        <Transform>
+          <Position X="0" Y="3.1155" Z="-0.1302" />
+          <Rotation X="0" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_LaserHeadP2" Ref="KJ_STARLINK_V3_LaserHead">
+        <Transform>
+          <Position X="0.7905" Y="3.1155" Z="-0.1302" />
+          <Rotation X="0" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_LaserHeadN0" Ref="KJ_STARLINK_V3_LaserHead">
+        <Transform>
+          <Position X="-0.7905" Y="-3.1155" Z="-0.1302" />
+          <Rotation X="0" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_LaserHeadN1" Ref="KJ_STARLINK_V3_LaserHead">
+        <Transform>
+          <Position X="0" Y="-3.1155" Z="-0.1302" />
+          <Rotation X="0" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_LaserHeadN2" Ref="KJ_STARLINK_V3_LaserHead">
+        <Transform>
+          <Position X="0.7905" Y="-3.1155" Z="-0.1302" />
+          <Rotation X="0" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_LaserMirrorP0" Ref="KJ_STARLINK_V3_LaserMirror">
+        <Transform>
+          <Position X="-0.7905" Y="3.1713" Z="-0.1302" />
+          <Rotation X="0" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_LaserMirrorP1" Ref="KJ_STARLINK_V3_LaserMirror">
+        <Transform>
+          <Position X="0" Y="3.1713" Z="-0.1302" />
+          <Rotation X="0" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_LaserMirrorP2" Ref="KJ_STARLINK_V3_LaserMirror">
+        <Transform>
+          <Position X="0.7905" Y="3.1713" Z="-0.1302" />
+          <Rotation X="0" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_LaserMirrorN0" Ref="KJ_STARLINK_V3_LaserMirror">
+        <Transform>
+          <Position X="-0.7905" Y="-3.1713" Z="-0.1302" />
+          <Rotation X="0" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_LaserMirrorN1" Ref="KJ_STARLINK_V3_LaserMirror">
+        <Transform>
+          <Position X="0" Y="-3.1713" Z="-0.1302" />
+          <Rotation X="0" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_LaserMirrorN2" Ref="KJ_STARLINK_V3_LaserMirror">
+        <Transform>
+          <Position X="0.7905" Y="-3.1713" Z="-0.1302" />
+          <Rotation X="0" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_StrutA01" Ref="KJ_STARLINK_V3_StrutA0">
+        <Transform>
+          <Position X="1.1253" Y="-0.3255" Z="-0.12369" />
+          <Rotation X="0" Y="0" Z="1.55169" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_StrutA11" Ref="KJ_STARLINK_V3_StrutA1">
+        <Transform>
+          <Position X="1.13925" Y="0.40442" Z="-0.10695" />
+          <Rotation X="0" Y="0" Z="-1.55169" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_StrutA21" Ref="KJ_STARLINK_V3_StrutA2">
+        <Transform>
+          <Position X="1.1253" Y="0.3255" Z="-0.09021" />
+          <Rotation X="0" Y="0" Z="-1.55169" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_StrutA31" Ref="KJ_STARLINK_V3_StrutA3">
+        <Transform>
+          <Position X="1.13925" Y="-0.40442" Z="-0.07347" />
+          <Rotation X="0" Y="0" Z="1.55169" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_YokeA1" Ref="KJ_STARLINK_V3_YokeA">
+        <Transform>
+          <Position X="1.1532" Y="0" Z="-0.12369" />
+          <Rotation X="0" Y="-1.5708" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegA001" Ref="KJ_STARLINK_V3_SegA00">
+        <Transform>
+          <Position X="1.1532" Y="0" Z="-0.10509" />
+          <Rotation X="3.14159" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegA011" Ref="KJ_STARLINK_V3_SegA01">
+        <Transform>
+          <Position X="0.0372" Y="0" Z="-0.10025" />
+          <Rotation X="0" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegA021" Ref="KJ_STARLINK_V3_SegA02">
+        <Transform>
+          <Position X="1.1532" Y="0" Z="-0.09542" />
+          <Rotation X="3.14159" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegA031" Ref="KJ_STARLINK_V3_SegA03">
+        <Transform>
+          <Position X="0.0372" Y="0" Z="-0.09058" />
+          <Rotation X="0" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegA041" Ref="KJ_STARLINK_V3_SegA04">
+        <Transform>
+          <Position X="1.1532" Y="0" Z="-0.08575" />
+          <Rotation X="3.14159" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegA051" Ref="KJ_STARLINK_V3_SegA05">
+        <Transform>
+          <Position X="0.0372" Y="0" Z="-0.08091" />
+          <Rotation X="0" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegA061" Ref="KJ_STARLINK_V3_SegA06">
+        <Transform>
+          <Position X="1.1532" Y="0" Z="-0.07607" />
+          <Rotation X="3.14159" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegA071" Ref="KJ_STARLINK_V3_SegA07">
+        <Transform>
+          <Position X="0.0372" Y="0" Z="-0.07124" />
+          <Rotation X="0" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegA081" Ref="KJ_STARLINK_V3_SegA08">
+        <Transform>
+          <Position X="1.1532" Y="0" Z="-0.0664" />
+          <Rotation X="3.14159" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegA091" Ref="KJ_STARLINK_V3_SegA09">
+        <Transform>
+          <Position X="0.0372" Y="0" Z="-0.06157" />
+          <Rotation X="0" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegA101" Ref="KJ_STARLINK_V3_SegA10">
+        <Transform>
+          <Position X="1.1532" Y="0" Z="-0.05673" />
+          <Rotation X="3.14159" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegA111" Ref="KJ_STARLINK_V3_SegA11">
+        <Transform>
+          <Position X="0.0372" Y="0" Z="-0.05189" />
+          <Rotation X="0" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegA121" Ref="KJ_STARLINK_V3_SegA12">
+        <Transform>
+          <Position X="1.1532" Y="0" Z="-0.04706" />
+          <Rotation X="3.14159" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegA131" Ref="KJ_STARLINK_V3_SegA13">
+        <Transform>
+          <Position X="0.0372" Y="0" Z="-0.04222" />
+          <Rotation X="0" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegA141" Ref="KJ_STARLINK_V3_SegA14">
+        <Transform>
+          <Position X="1.1532" Y="0" Z="-0.03739" />
+          <Rotation X="3.14159" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegA151" Ref="KJ_STARLINK_V3_SegA15">
+        <Transform>
+          <Position X="0.0372" Y="0" Z="-0.03255" />
+          <Rotation X="0" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegA161" Ref="KJ_STARLINK_V3_SegA16">
+        <Transform>
+          <Position X="1.1532" Y="0" Z="-0.02771" />
+          <Rotation X="3.14159" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegA171" Ref="KJ_STARLINK_V3_SegA17">
+        <Transform>
+          <Position X="0.0372" Y="0" Z="-0.02288" />
+          <Rotation X="0" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegA181" Ref="KJ_STARLINK_V3_SegA18">
+        <Transform>
+          <Position X="1.1532" Y="0" Z="-0.01804" />
+          <Rotation X="3.14159" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_ArmA11" Ref="KJ_STARLINK_V3_ArmA1">
+        <Transform>
+          <Position X="1.15785" Y="-2.2785" Z="-0.13485" />
+          <Rotation X="0" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_DishA11" Ref="KJ_STARLINK_V3_DishA1">
+        <Transform>
+          <Position X="0.55335" Y="-2.2785" Z="-0.13485" />
+          <Rotation X="0" Y="-1.5708" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_ArmA21" Ref="KJ_STARLINK_V3_ArmA2">
+        <Transform>
+          <Position X="1.15785" Y="2.2785" Z="-0.13485" />
+          <Rotation X="0" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_DishA21" Ref="KJ_STARLINK_V3_DishA2">
+        <Transform>
+          <Position X="0.55335" Y="2.2785" Z="-0.13485" />
+          <Rotation X="0" Y="-1.5708" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_StrutB01" Ref="KJ_STARLINK_V3_StrutB0">
+        <Transform>
+          <Position X="-1.1253" Y="0.3255" Z="-0.12369" />
+          <Rotation X="0" Y="0" Z="-1.58991" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_StrutB11" Ref="KJ_STARLINK_V3_StrutB1">
+        <Transform>
+          <Position X="-1.13925" Y="-0.40442" Z="-0.10695" />
+          <Rotation X="0" Y="0" Z="1.58991" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_StrutB21" Ref="KJ_STARLINK_V3_StrutB2">
+        <Transform>
+          <Position X="-1.1253" Y="-0.3255" Z="-0.09021" />
+          <Rotation X="0" Y="0" Z="1.58991" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_StrutB31" Ref="KJ_STARLINK_V3_StrutB3">
+        <Transform>
+          <Position X="-1.13925" Y="0.40442" Z="-0.07347" />
+          <Rotation X="0" Y="0" Z="-1.58991" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_YokeB1" Ref="KJ_STARLINK_V3_YokeB">
+        <Transform>
+          <Position X="-1.1532" Y="0" Z="-0.12369" />
+          <Rotation X="3.14159" Y="-1.5708" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegB001" Ref="KJ_STARLINK_V3_SegB00">
+        <Transform>
+          <Position X="-1.1532" Y="0" Z="-0.10509" />
+          <Rotation X="3.14159" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegB011" Ref="KJ_STARLINK_V3_SegB01">
+        <Transform>
+          <Position X="-0.0372" Y="0" Z="-0.10025" />
+          <Rotation X="0" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegB021" Ref="KJ_STARLINK_V3_SegB02">
+        <Transform>
+          <Position X="-1.1532" Y="0" Z="-0.09542" />
+          <Rotation X="3.14159" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegB031" Ref="KJ_STARLINK_V3_SegB03">
+        <Transform>
+          <Position X="-0.0372" Y="0" Z="-0.09058" />
+          <Rotation X="0" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegB041" Ref="KJ_STARLINK_V3_SegB04">
+        <Transform>
+          <Position X="-1.1532" Y="0" Z="-0.08575" />
+          <Rotation X="3.14159" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegB051" Ref="KJ_STARLINK_V3_SegB05">
+        <Transform>
+          <Position X="-0.0372" Y="0" Z="-0.08091" />
+          <Rotation X="0" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegB061" Ref="KJ_STARLINK_V3_SegB06">
+        <Transform>
+          <Position X="-1.1532" Y="0" Z="-0.07607" />
+          <Rotation X="3.14159" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegB071" Ref="KJ_STARLINK_V3_SegB07">
+        <Transform>
+          <Position X="-0.0372" Y="0" Z="-0.07124" />
+          <Rotation X="0" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegB081" Ref="KJ_STARLINK_V3_SegB08">
+        <Transform>
+          <Position X="-1.1532" Y="0" Z="-0.0664" />
+          <Rotation X="3.14159" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegB091" Ref="KJ_STARLINK_V3_SegB09">
+        <Transform>
+          <Position X="-0.0372" Y="0" Z="-0.06157" />
+          <Rotation X="0" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegB101" Ref="KJ_STARLINK_V3_SegB10">
+        <Transform>
+          <Position X="-1.1532" Y="0" Z="-0.05673" />
+          <Rotation X="3.14159" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegB111" Ref="KJ_STARLINK_V3_SegB11">
+        <Transform>
+          <Position X="-0.0372" Y="0" Z="-0.05189" />
+          <Rotation X="0" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegB121" Ref="KJ_STARLINK_V3_SegB12">
+        <Transform>
+          <Position X="-1.1532" Y="0" Z="-0.04706" />
+          <Rotation X="3.14159" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegB131" Ref="KJ_STARLINK_V3_SegB13">
+        <Transform>
+          <Position X="-0.0372" Y="0" Z="-0.04222" />
+          <Rotation X="0" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegB141" Ref="KJ_STARLINK_V3_SegB14">
+        <Transform>
+          <Position X="-1.1532" Y="0" Z="-0.03739" />
+          <Rotation X="3.14159" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegB151" Ref="KJ_STARLINK_V3_SegB15">
+        <Transform>
+          <Position X="-0.0372" Y="0" Z="-0.03255" />
+          <Rotation X="0" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegB161" Ref="KJ_STARLINK_V3_SegB16">
+        <Transform>
+          <Position X="-1.1532" Y="0" Z="-0.02771" />
+          <Rotation X="3.14159" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegB171" Ref="KJ_STARLINK_V3_SegB17">
+        <Transform>
+          <Position X="-0.0372" Y="0" Z="-0.02288" />
+          <Rotation X="0" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegB181" Ref="KJ_STARLINK_V3_SegB18">
+        <Transform>
+          <Position X="-1.1532" Y="0" Z="-0.01804" />
+          <Rotation X="3.14159" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_ArmB11" Ref="KJ_STARLINK_V3_ArmB1">
+        <Transform>
+          <Position X="-1.15785" Y="2.2785" Z="-0.13485" />
+          <Rotation X="0" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_DishB11" Ref="KJ_STARLINK_V3_DishB1">
+        <Transform>
+          <Position X="-0.55335" Y="2.2785" Z="-0.13485" />
+          <Rotation X="3.14159" Y="-1.5708" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_ArmB21" Ref="KJ_STARLINK_V3_ArmB2">
+        <Transform>
+          <Position X="-1.15785" Y="-2.2785" Z="-0.13485" />
+          <Rotation X="0" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_DishB21" Ref="KJ_STARLINK_V3_DishB2">
+        <Transform>
+          <Position X="-0.55335" Y="-2.2785" Z="-0.13485" />
+          <Rotation X="3.14159" Y="-1.5708" Z="0" />
+        </Transform>
+      </SubPart>
+    </SubParts>
+    <Connectors>
+      <Connector Key="_c0_node_bottom">
+        <Transform>
+          <Position X="0" Y="0" Z="-0.2604" />
+          <Rotation Y="1.5708" />
+        </Transform>
+      </Connector>
+      <Connector Key="_c1_node_top">
+        <Transform>
+          <Position X="0" Y="0" Z="0" />
+          <Rotation Y="-1.5708" />
+        </Transform>
+      </Connector>
+    </Connectors>
+    <Gimbals>
+      <Gimbal Key="KJ_STARLINK_V3_DishA11">
+        <SubPart KeyRef="KJ_STARLINK_V3_DishA11" />
+      </Gimbal>
+      <Gimbal Key="KJ_STARLINK_V3_DishA21">
+        <SubPart KeyRef="KJ_STARLINK_V3_DishA21" />
+      </Gimbal>
+      <Gimbal Key="KJ_STARLINK_V3_DishB11">
+        <SubPart KeyRef="KJ_STARLINK_V3_DishB11" />
+      </Gimbal>
+      <Gimbal Key="KJ_STARLINK_V3_DishB21">
+        <SubPart KeyRef="KJ_STARLINK_V3_DishB21" />
+      </Gimbal>
+    </Gimbals>
+  </Part>
+  <Part Id="KJ_STARLINK_V3C" CrashTolerance="1e9">
+    <SubParts>
+      <SubPart Key="KJ_STARLINK_V3_Bus1" Ref="KJ_STARLINK_V3_Bus" />
+      <SubPart Key="KJ_STARLINK_V3_LaserHeadP0" Ref="KJ_STARLINK_V3_LaserHead">
+        <Transform>
+          <Position X="-0.7905" Y="3.1155" Z="-0.1302" />
+          <Rotation X="0" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_LaserHeadP1" Ref="KJ_STARLINK_V3_LaserHead">
+        <Transform>
+          <Position X="0" Y="3.1155" Z="-0.1302" />
+          <Rotation X="0" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_LaserHeadP2" Ref="KJ_STARLINK_V3_LaserHead">
+        <Transform>
+          <Position X="0.7905" Y="3.1155" Z="-0.1302" />
+          <Rotation X="0" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_LaserHeadN0" Ref="KJ_STARLINK_V3_LaserHead">
+        <Transform>
+          <Position X="-0.7905" Y="-3.1155" Z="-0.1302" />
+          <Rotation X="0" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_LaserHeadN1" Ref="KJ_STARLINK_V3_LaserHead">
+        <Transform>
+          <Position X="0" Y="-3.1155" Z="-0.1302" />
+          <Rotation X="0" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_LaserHeadN2" Ref="KJ_STARLINK_V3_LaserHead">
+        <Transform>
+          <Position X="0.7905" Y="-3.1155" Z="-0.1302" />
+          <Rotation X="0" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_LaserMirrorP0" Ref="KJ_STARLINK_V3_LaserMirror">
+        <Transform>
+          <Position X="-0.7905" Y="3.1713" Z="-0.1302" />
+          <Rotation X="0" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_LaserMirrorP1" Ref="KJ_STARLINK_V3_LaserMirror">
+        <Transform>
+          <Position X="0" Y="3.1713" Z="-0.1302" />
+          <Rotation X="0" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_LaserMirrorP2" Ref="KJ_STARLINK_V3_LaserMirror">
+        <Transform>
+          <Position X="0.7905" Y="3.1713" Z="-0.1302" />
+          <Rotation X="0" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_LaserMirrorN0" Ref="KJ_STARLINK_V3_LaserMirror">
+        <Transform>
+          <Position X="-0.7905" Y="-3.1713" Z="-0.1302" />
+          <Rotation X="0" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_LaserMirrorN1" Ref="KJ_STARLINK_V3_LaserMirror">
+        <Transform>
+          <Position X="0" Y="-3.1713" Z="-0.1302" />
+          <Rotation X="0" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_LaserMirrorN2" Ref="KJ_STARLINK_V3_LaserMirror">
+        <Transform>
+          <Position X="0.7905" Y="-3.1713" Z="-0.1302" />
+          <Rotation X="0" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_StrutA01" Ref="KJ_STARLINK_V3_StrutA0">
+        <Transform>
+          <Position X="1.1253" Y="-0.3255" Z="-0.12369" />
+          <Rotation X="0" Y="0" Z="1.55169" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_StrutA11" Ref="KJ_STARLINK_V3_StrutA1">
+        <Transform>
+          <Position X="1.13925" Y="0.40442" Z="-0.10695" />
+          <Rotation X="0" Y="0" Z="-1.55169" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_StrutA21" Ref="KJ_STARLINK_V3_StrutA2">
+        <Transform>
+          <Position X="1.1253" Y="0.3255" Z="-0.09021" />
+          <Rotation X="0" Y="0" Z="-1.55169" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_StrutA31" Ref="KJ_STARLINK_V3_StrutA3">
+        <Transform>
+          <Position X="1.13925" Y="-0.40442" Z="-0.07347" />
+          <Rotation X="0" Y="0" Z="1.55169" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_YokeA1" Ref="KJ_STARLINK_V3_YokeA">
+        <Transform>
+          <Position X="1.1532" Y="0" Z="-0.12369" />
+          <Rotation X="0" Y="-1.5708" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegA001" Ref="KJ_STARLINK_V3_SegA00">
+        <Transform>
+          <Position X="1.1532" Y="0" Z="-0.10509" />
+          <Rotation X="3.14159" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegA011" Ref="KJ_STARLINK_V3_SegA01">
+        <Transform>
+          <Position X="0.0372" Y="0" Z="-0.10025" />
+          <Rotation X="0" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegA021" Ref="KJ_STARLINK_V3_SegA02">
+        <Transform>
+          <Position X="1.1532" Y="0" Z="-0.09542" />
+          <Rotation X="3.14159" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegA031" Ref="KJ_STARLINK_V3_SegA03">
+        <Transform>
+          <Position X="0.0372" Y="0" Z="-0.09058" />
+          <Rotation X="0" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegA041" Ref="KJ_STARLINK_V3_SegA04">
+        <Transform>
+          <Position X="1.1532" Y="0" Z="-0.08575" />
+          <Rotation X="3.14159" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegA051" Ref="KJ_STARLINK_V3_SegA05">
+        <Transform>
+          <Position X="0.0372" Y="0" Z="-0.08091" />
+          <Rotation X="0" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegA061" Ref="KJ_STARLINK_V3_SegA06">
+        <Transform>
+          <Position X="1.1532" Y="0" Z="-0.07607" />
+          <Rotation X="3.14159" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegA071" Ref="KJ_STARLINK_V3_SegA07">
+        <Transform>
+          <Position X="0.0372" Y="0" Z="-0.07124" />
+          <Rotation X="0" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegA081" Ref="KJ_STARLINK_V3_SegA08">
+        <Transform>
+          <Position X="1.1532" Y="0" Z="-0.0664" />
+          <Rotation X="3.14159" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegA091" Ref="KJ_STARLINK_V3_SegA09">
+        <Transform>
+          <Position X="0.0372" Y="0" Z="-0.06157" />
+          <Rotation X="0" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegA101" Ref="KJ_STARLINK_V3_SegA10">
+        <Transform>
+          <Position X="1.1532" Y="0" Z="-0.05673" />
+          <Rotation X="3.14159" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegA111" Ref="KJ_STARLINK_V3_SegA11">
+        <Transform>
+          <Position X="0.0372" Y="0" Z="-0.05189" />
+          <Rotation X="0" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegA121" Ref="KJ_STARLINK_V3_SegA12">
+        <Transform>
+          <Position X="1.1532" Y="0" Z="-0.04706" />
+          <Rotation X="3.14159" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegA131" Ref="KJ_STARLINK_V3_SegA13">
+        <Transform>
+          <Position X="0.0372" Y="0" Z="-0.04222" />
+          <Rotation X="0" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegA141" Ref="KJ_STARLINK_V3_SegA14">
+        <Transform>
+          <Position X="1.1532" Y="0" Z="-0.03739" />
+          <Rotation X="3.14159" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegA151" Ref="KJ_STARLINK_V3_SegA15">
+        <Transform>
+          <Position X="0.0372" Y="0" Z="-0.03255" />
+          <Rotation X="0" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegA161" Ref="KJ_STARLINK_V3_SegA16">
+        <Transform>
+          <Position X="1.1532" Y="0" Z="-0.02771" />
+          <Rotation X="3.14159" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegA171" Ref="KJ_STARLINK_V3_SegA17">
+        <Transform>
+          <Position X="0.0372" Y="0" Z="-0.02288" />
+          <Rotation X="0" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegA181" Ref="KJ_STARLINK_V3_SegA18">
+        <Transform>
+          <Position X="1.1532" Y="0" Z="-0.01804" />
+          <Rotation X="3.14159" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_ArmA11" Ref="KJ_STARLINK_V3_ArmA1">
+        <Transform>
+          <Position X="1.15785" Y="-2.2785" Z="-0.13485" />
+          <Rotation X="0" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_DishA11" Ref="KJ_STARLINK_V3_DishA1">
+        <Transform>
+          <Position X="0.55335" Y="-2.2785" Z="-0.13485" />
+          <Rotation X="0" Y="-1.5708" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_ArmA21" Ref="KJ_STARLINK_V3_ArmA2">
+        <Transform>
+          <Position X="1.15785" Y="2.2785" Z="-0.13485" />
+          <Rotation X="0" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_DishA21" Ref="KJ_STARLINK_V3_DishA2">
+        <Transform>
+          <Position X="0.55335" Y="2.2785" Z="-0.13485" />
+          <Rotation X="0" Y="-1.5708" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_StrutB01" Ref="KJ_STARLINK_V3_StrutB0">
+        <Transform>
+          <Position X="-1.1253" Y="0.3255" Z="-0.12369" />
+          <Rotation X="0" Y="0" Z="-1.58991" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_StrutB11" Ref="KJ_STARLINK_V3_StrutB1">
+        <Transform>
+          <Position X="-1.13925" Y="-0.40442" Z="-0.10695" />
+          <Rotation X="0" Y="0" Z="1.58991" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_StrutB21" Ref="KJ_STARLINK_V3_StrutB2">
+        <Transform>
+          <Position X="-1.1253" Y="-0.3255" Z="-0.09021" />
+          <Rotation X="0" Y="0" Z="1.58991" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_StrutB31" Ref="KJ_STARLINK_V3_StrutB3">
+        <Transform>
+          <Position X="-1.13925" Y="0.40442" Z="-0.07347" />
+          <Rotation X="0" Y="0" Z="-1.58991" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_YokeB1" Ref="KJ_STARLINK_V3_YokeB">
+        <Transform>
+          <Position X="-1.1532" Y="0" Z="-0.12369" />
+          <Rotation X="3.14159" Y="-1.5708" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegB001" Ref="KJ_STARLINK_V3_SegB00">
+        <Transform>
+          <Position X="-1.1532" Y="0" Z="-0.10509" />
+          <Rotation X="3.14159" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegB011" Ref="KJ_STARLINK_V3_SegB01">
+        <Transform>
+          <Position X="-0.0372" Y="0" Z="-0.10025" />
+          <Rotation X="0" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegB021" Ref="KJ_STARLINK_V3_SegB02">
+        <Transform>
+          <Position X="-1.1532" Y="0" Z="-0.09542" />
+          <Rotation X="3.14159" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegB031" Ref="KJ_STARLINK_V3_SegB03">
+        <Transform>
+          <Position X="-0.0372" Y="0" Z="-0.09058" />
+          <Rotation X="0" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegB041" Ref="KJ_STARLINK_V3_SegB04">
+        <Transform>
+          <Position X="-1.1532" Y="0" Z="-0.08575" />
+          <Rotation X="3.14159" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegB051" Ref="KJ_STARLINK_V3_SegB05">
+        <Transform>
+          <Position X="-0.0372" Y="0" Z="-0.08091" />
+          <Rotation X="0" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegB061" Ref="KJ_STARLINK_V3_SegB06">
+        <Transform>
+          <Position X="-1.1532" Y="0" Z="-0.07607" />
+          <Rotation X="3.14159" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegB071" Ref="KJ_STARLINK_V3_SegB07">
+        <Transform>
+          <Position X="-0.0372" Y="0" Z="-0.07124" />
+          <Rotation X="0" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegB081" Ref="KJ_STARLINK_V3_SegB08">
+        <Transform>
+          <Position X="-1.1532" Y="0" Z="-0.0664" />
+          <Rotation X="3.14159" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegB091" Ref="KJ_STARLINK_V3_SegB09">
+        <Transform>
+          <Position X="-0.0372" Y="0" Z="-0.06157" />
+          <Rotation X="0" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegB101" Ref="KJ_STARLINK_V3_SegB10">
+        <Transform>
+          <Position X="-1.1532" Y="0" Z="-0.05673" />
+          <Rotation X="3.14159" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegB111" Ref="KJ_STARLINK_V3_SegB11">
+        <Transform>
+          <Position X="-0.0372" Y="0" Z="-0.05189" />
+          <Rotation X="0" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegB121" Ref="KJ_STARLINK_V3_SegB12">
+        <Transform>
+          <Position X="-1.1532" Y="0" Z="-0.04706" />
+          <Rotation X="3.14159" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegB131" Ref="KJ_STARLINK_V3_SegB13">
+        <Transform>
+          <Position X="-0.0372" Y="0" Z="-0.04222" />
+          <Rotation X="0" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegB141" Ref="KJ_STARLINK_V3_SegB14">
+        <Transform>
+          <Position X="-1.1532" Y="0" Z="-0.03739" />
+          <Rotation X="3.14159" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegB151" Ref="KJ_STARLINK_V3_SegB15">
+        <Transform>
+          <Position X="-0.0372" Y="0" Z="-0.03255" />
+          <Rotation X="0" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegB161" Ref="KJ_STARLINK_V3_SegB16">
+        <Transform>
+          <Position X="-1.1532" Y="0" Z="-0.02771" />
+          <Rotation X="3.14159" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegB171" Ref="KJ_STARLINK_V3_SegB17">
+        <Transform>
+          <Position X="-0.0372" Y="0" Z="-0.02288" />
+          <Rotation X="0" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_SegB181" Ref="KJ_STARLINK_V3_SegB18">
+        <Transform>
+          <Position X="-1.1532" Y="0" Z="-0.01804" />
+          <Rotation X="3.14159" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_ArmB11" Ref="KJ_STARLINK_V3_ArmB1">
+        <Transform>
+          <Position X="-1.15785" Y="2.2785" Z="-0.13485" />
+          <Rotation X="0" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_DishB11" Ref="KJ_STARLINK_V3_DishB1">
+        <Transform>
+          <Position X="-0.55335" Y="2.2785" Z="-0.13485" />
+          <Rotation X="3.14159" Y="-1.5708" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_ArmB21" Ref="KJ_STARLINK_V3_ArmB2">
+        <Transform>
+          <Position X="-1.15785" Y="-2.2785" Z="-0.13485" />
+          <Rotation X="0" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_DishB21" Ref="KJ_STARLINK_V3_DishB2">
+        <Transform>
+          <Position X="-0.55335" Y="-2.2785" Z="-0.13485" />
+          <Rotation X="3.14159" Y="-1.5708" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_CamA1" Ref="KJ_STARLINK_V3_Cam">
+        <Transform>
+          <Position X="1.20528" Y="-1.116" Z="-0.1688" />
+          <Rotation X="0" Y="0" Z="0" />
+        </Transform>
+      </SubPart>
+      <SubPart Key="KJ_STARLINK_V3_CamB1" Ref="KJ_STARLINK_V3_Cam">
+        <Transform>
+          <Position X="-1.20528" Y="1.116" Z="-0.1688" />
+          <Rotation X="0" Y="0" Z="3.14159" />
+        </Transform>
+      </SubPart>
+    </SubParts>
+    <Connectors>
+      <Connector Key="_c0_node_bottom">
+        <Transform>
+          <Position X="0" Y="0" Z="-0.2604" />
+          <Rotation Y="1.5708" />
+        </Transform>
+      </Connector>
+      <Connector Key="_c1_node_top">
+        <Transform>
+          <Position X="0" Y="0" Z="0" />
+          <Rotation Y="-1.5708" />
+        </Transform>
+      </Connector>
+    </Connectors>
+    <Gimbals>
+      <Gimbal Key="KJ_STARLINK_V3_DishA11">
+        <SubPart KeyRef="KJ_STARLINK_V3_DishA11" />
+      </Gimbal>
+      <Gimbal Key="KJ_STARLINK_V3_DishA21">
+        <SubPart KeyRef="KJ_STARLINK_V3_DishA21" />
+      </Gimbal>
+      <Gimbal Key="KJ_STARLINK_V3_DishB11">
+        <SubPart KeyRef="KJ_STARLINK_V3_DishB11" />
+      </Gimbal>
+      <Gimbal Key="KJ_STARLINK_V3_DishB21">
+        <SubPart KeyRef="KJ_STARLINK_V3_DishB21" />
+      </Gimbal>
+    </Gimbals>
+  </Part>
+</Assets>

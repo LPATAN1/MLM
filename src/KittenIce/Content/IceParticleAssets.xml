@@ -1,0 +1,63 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Assets>
+  <!-- chunks and sheets of frost shaken off by g-load, vibration and airflow -->
+  <ParticleEmitter Id="KittenIceChunk" Density="900" Drag="0.5">
+    <MaxParticles Value="1024" />
+    <Mesh Ref="ParticleRock" />
+    <Renderer>Pbr</Renderer>
+    <ParticleUpdaters>
+      <ParticleUpdater>VehicleRelativeSpawn</ParticleUpdater>
+      <ParticleUpdater>SimpleMovement</ParticleUpdater>
+      <ParticleUpdater>ModelMatrix</ParticleUpdater>
+      <ParticleUpdater>Age</ParticleUpdater>
+    </ParticleUpdaters>
+    <SpawnMode>Endless</SpawnMode>
+    <EmitterSpawnLogic>PrecomputedTransform</EmitterSpawnLogic>
+    <EmitterSize Value="1" />
+    <SpawnRate Value="0" />
+    <InheritVelocity Value="true" />
+    <VehicleIsParent Value="true" />
+    <EmitterRelative Value="true" />
+    <EmitterExtra X="1" Y="0.05" Z="0" W="0.02" />
+    <ParticleColor X="1.0" Y="1.04" Z="1.1" W="1" />
+    <ParticleColorShift X="0.08" Y="0.08" Z="0" />
+    <ParticleLifespan X="5" Y="9" />
+    <ParticleSpawnLogic>SurfaceNormalRandomRotation</ParticleSpawnLogic>
+    <ParticleVelocity X="0.6" Y="0.6" Z="0.6" />
+    <ParticleVelocityShift Value="0.4" />
+    <ParticleSize X="0.004" Y="0.016" />
+    <ParticleExtra X="0" Y="0" Z="0" W="0" />
+    <ParticleAngularVelocity X="4" Y="4" Z="4" />
+    <Material Ref="IceParticle" />
+  </ParticleEmitter>
+  <!-- small flakes: frost sublimating in vacuum, drifting off slowly -->
+  <ParticleEmitter Id="KittenIceFlake" Density="900" Drag="1.5">
+    <MaxParticles Value="1024" />
+    <Mesh Ref="ParticleRock" />
+    <Renderer>Pbr</Renderer>
+    <ParticleUpdaters>
+      <ParticleUpdater>VehicleRelativeSpawn</ParticleUpdater>
+      <ParticleUpdater>SimpleMovement</ParticleUpdater>
+      <ParticleUpdater>ModelMatrix</ParticleUpdater>
+      <ParticleUpdater>Age</ParticleUpdater>
+    </ParticleUpdaters>
+    <SpawnMode>Endless</SpawnMode>
+    <EmitterSpawnLogic>PrecomputedTransform</EmitterSpawnLogic>
+    <EmitterSize Value="1" />
+    <SpawnRate Value="0" />
+    <InheritVelocity Value="true" />
+    <VehicleIsParent Value="true" />
+    <EmitterRelative Value="true" />
+    <EmitterExtra X="1" Y="0.05" Z="0" W="0.02" />
+    <ParticleColor X="1.05" Y="1.08" Z="1.12" W="1" />
+    <ParticleColorShift X="0.1" Y="0.1" Z="0" />
+    <ParticleLifespan X="14" Y="28" />
+    <ParticleSpawnLogic>SurfaceNormalRandomRotation</ParticleSpawnLogic>
+    <ParticleVelocity X="0.15" Y="0.15" Z="0.15" />
+    <ParticleVelocityShift Value="0.1" />
+    <ParticleSize X="0.003" Y="0.01" />
+    <ParticleExtra X="0" Y="0" Z="0" W="0" />
+    <ParticleAngularVelocity X="2" Y="2" Z="2" />
+    <Material Ref="IceParticle" />
+  </ParticleEmitter>
+</Assets>

@@ -172,3 +172,9 @@ See [LICENSE](LICENSE).
 ## Contributors
 
 - **F346**: https://github.com/F346-KSP
+
+## Source code
+
+The source of the five code mods (KittenJeb with KittenJeb.Core, KittenCam, KittenToolCam, KittenIce, KittenPlasma) is in [`src/`](src).
+Build with the .NET 10 SDK against your own copy of the game: `dotnet build src/KittenJeb/KittenJeb.csproj -c Release -p:KsaGameDir="<KSA folder>" -p:InstallMod=false`.
+The source is published so you can read it; the [MLM License](LICENSE) still applies (no redistribution or modified versions without permission).

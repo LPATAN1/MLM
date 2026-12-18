@@ -1,0 +1,23 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Assets>
+  <Texture Id="KJT_Parts_Camera_Textures_KittenCam_Camera_BaseColor" Path="Parts/Camera/Textures/KittenCam_Camera_BaseColor.ktx2" Category="Vessel" />
+  <Texture Id="KJT_Parts_Camera_Textures_KittenCam_Camera_Normal" Path="Parts/Camera/Textures/KittenCam_Camera_Normal.ktx2" Category="Vessel" />
+  <Texture Id="KJT_Parts_Camera_Textures_KittenCam_Camera_ORM" Path="Parts/Camera/Textures/KittenCam_Camera_ORM.ktx2" Category="Vessel" />
+  <MeshAtlas Path="Parts/Camera/Meshes/KittenCam_Camera.glb" Id="KittenCam_Camera" />
+  <PbrMaterial Id="KittenCam_Camera_Mat">
+    <Diffuse Ref="KJT_Parts_Camera_Textures_KittenCam_Camera_BaseColor" />
+    <Normal Ref="KJT_Parts_Camera_Textures_KittenCam_Camera_Normal" />
+    <AoRoughMetal Ref="KJT_Parts_Camera_Textures_KittenCam_Camera_ORM" />
+  </PbrMaterial>
+  <SubPart Id="KittenCam_Camera_Radial_Body">
+    <Components>
+      <PartModel Key="KittenCam_Camera_Radial_Body_Model">
+        <Mesh Ref="KittenCam_Camera_Radial_Body" />
+        <Material Ref="KittenCam_Camera_Mat" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KittenCam_Camera_Radial_Body_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+</Assets>

@@ -1,0 +1,37 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Assets>
+  <EditorTagDef Id="Cameras" />
+  <Part Id="KittenCam_Camera_Radial" Modify="Patch" DisplayName="KittenCam Camera">
+    <EditorTags Modify="Extend">
+      <EditorTag Ref="Cameras" />
+      <EditorTag Ref="Radial" />
+    </EditorTags>
+    <InertMasses Modify="Extend">
+      <SolidCuboidMass>
+        <Mass Kg="2" />
+        <LocationAsmb X="0" Y="0.065" Z="0" />
+        <LengthX M="0.2" />
+        <LengthY M="0.13" />
+        <LengthZ M="0.12" />
+      </SolidCuboidMass>
+    </InertMasses>
+    <Connectors Modify="Extend">
+      <Connector Key="_connector1" Modify="Patch">
+        <Flags>ToSurface</Flags>
+      </Connector>
+    </Connectors>
+    <Components Modify="Extend">
+      <Collider Key="Collider1">
+        <Colliders>
+          <Box Key="BoxCollider1">
+            <LocationAsmb X="0" Y="0.065" Z="0" />
+            <Collider2Asmb X="0" Y="0" Z="0" />
+            <LengthX M="0.22" />
+            <LengthY M="0.13" />
+            <LengthZ M="0.15" />
+          </Box>
+        </Colliders>
+      </Collider>
+    </Components>
+  </Part>
+</Assets>

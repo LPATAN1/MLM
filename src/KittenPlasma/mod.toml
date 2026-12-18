@@ -1,0 +1,4 @@
+name = "KittenPlasma"
+
+[StarMap]
+EntryAssembly = "KittenPlasma"

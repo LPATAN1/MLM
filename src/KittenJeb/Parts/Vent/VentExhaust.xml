@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Starship propellant vent (KittenJeb Vent.cs): cold pressurised CH4/O2 vapour out of two opposite RCS nozzles, drawn
+     by KSA's volumetric exhaust renderer. A white cloud lit by the Sun (scattering), almost no glow of its own. -->
+<Assets>
+    <VolumetricExhaustTemplate Id="KJ_VentVapor">
+        <LengthWeights>
+            <RadiusWeight Value="1.0"/>
+            <NozzlePressureWeight Value="40.0"/>
+            <JetExpansionWeight Value="150.0"/>
+            <ExitMachNumberWeight Value="1.0"/>
+        </LengthWeights>
+        <Absorption>
+            <Density Value="6"/>
+            <FakeCleanBurnInAtmosphere Value="false"/>
+            <ScatteringBrightness Value="1.5"/>
+            <ScatteringPhaseEccentricity Value="0.5"/>
+        </Absorption>
+        <Emission>
+            <Brightness Value="2.0"/>
+            <ColorGradient>
+                <Color0 R="1.0" G="1.0" B="1.0"/>
+                <Color1 R="0.95" G="0.97" B="1.0"/>
+                <Color2 R="0.9" G="0.93" B="0.97"/>
+                <Color3 R="0.85" G="0.88" B="0.95"/>
+            </ColorGradient>
+            <Flow>
+                <MachDiamonds>
+                    <Brightness Value="0.0"/>
+                </MachDiamonds>
+            </Flow>
+        </Emission>
+        <Noise>
+            <DensityNoise>
+                <Size Value="1.5"/>
+                <Intensity Value="0.6"/>
+            </DensityNoise>
+            <ShapeNoise>
+                <Size Value="1.0"/>
+                <Intensity Value="0.3"/>
+            </ShapeNoise>
+            <RadialShapeNoise>
+                <Size Value="0.3"/>
+                <Speed Value="6.0"/>
+                <Intensity Value="0.3"/>
+            </RadialShapeNoise>
+        </Noise>
+        <Quality VolumetricVesselShadows="false">
+            <SampleCount Value="12"/>
+            <SelfShadowSampleCount Value="0"/>
+        </Quality>
+    </VolumetricExhaustTemplate>
+</Assets>

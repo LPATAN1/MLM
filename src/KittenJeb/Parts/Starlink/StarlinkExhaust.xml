@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Starlink V3 argon Hall thruster glow, drawn by KSA's volumetric exhaust renderer (KittenJeb HallPlume.cs feeds it
+     an argon beam on the two thruster exits): faint, pure emission, pale blue core to deep blue, no smoke -->
+<Assets>
+    <VolumetricExhaustTemplate Id="KJ_HallIon">
+        <LengthWeights>
+            <RadiusWeight Value="0.2"/>
+            <NozzlePressureWeight Value="25.0"/>
+            <JetExpansionWeight Value="150.0"/>
+            <ExitMachNumberWeight Value="1.0"/>
+        </LengthWeights>
+        <Absorption>
+            <Density Value="1"/>
+            <FakeCleanBurnInAtmosphere Value="true"/>
+            <ScatteringBrightness Value="0.0"/>
+            <ScatteringPhaseEccentricity Value="0.2"/>
+        </Absorption>
+        <Emission>
+            <Brightness Value="80.0"/>
+            <ColorGradient>
+                <Color0 R="0.35" G="0.55" B="1.0"/>
+                <Color1 R="0.2"  G="0.4"  B="1.0"/>
+                <Color2 R="0.12" G="0.3"  B="1.0"/>
+                <Color3 R="0.08" G="0.2"  B="0.95"/>
+            </ColorGradient>
+            <Flow>
+                <MachDiamonds>
+                    <Brightness Value="0.0"/>
+                </MachDiamonds>
+            </Flow>
+        </Emission>
+        <Noise>
+            <DensityNoise>
+                <Size Value="2.0"/>
+                <Intensity Value="0.15"/>
+            </DensityNoise>
+            <ShapeNoise>
+                <Size Value="1.0"/>
+                <Intensity Value="0.02"/>
+            </ShapeNoise>
+            <RadialShapeNoise>
+                <Size Value="0.1"/>
+                <Speed Value="4.0"/>
+                <Intensity Value="0.05"/>
+            </RadialShapeNoise>
+        </Noise>
+        <Quality VolumetricVesselShadows="false">
+            <SampleCount Value="8"/>
+            <SelfShadowSampleCount Value="0"/>
+        </Quality>
+    </VolumetricExhaustTemplate>
+</Assets>

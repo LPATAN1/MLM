@@ -1,0 +1,4 @@
+name = "KittenToolCam"
+
+[StarMap]
+EntryAssembly = "KittenToolCam"

@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Pure guidance / physics / orbital math. No game references, so it can be unit tested
+       and simulated offline. The mod compiles these sources directly into its own assembly. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>KittenJeb.Core</RootNamespace>
+    <AssemblyName>KittenJeb.Core</AssemblyName>
+  </PropertyGroup>
+</Project>

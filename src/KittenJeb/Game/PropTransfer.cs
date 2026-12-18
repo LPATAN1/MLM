@@ -1,0 +1,415 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using HarmonyLib;
+using KittenJeb.Util;
+using KSA;
+
+namespace KittenJeb.Game;
+
+/// <summary>
+/// Ship-to-ship propellant transfer once two ships are docked (orbital refuelling): from the tanks that were one ship's
+/// into the other's, each substance into the same substance (LOX into LOX, CH4 into CH4), each share in proportion to
+/// the receiver's room so both finish together, at RateKgS of total mass. KSA keeps the two ships' tanks apart (its
+/// resource groups split at every docking port), so the move is ours. The tank writes go in inside KSA's physics step
+/// like the pad fueling and the vent (Tank.UpdateTransfers postfix, the step's new mole states); in time warp on rails
+/// from the main thread; the mass is recomputed every frame while it runs (KSA only does it when engines burn).
+/// Also, for tests, Fill: set a set of tanks to a fill fraction from nowhere.
+/// </summary>
+internal static class PropTransfer
+{
+    public sealed class Job
+    {
+        public Vehicle V = null!;
+        public Tank[] From = Array.Empty<Tank>(), To = Array.Empty<Tank>();
+        public double RateKgS;
+        public double FillTo = double.NaN;          // fill mode (tests): 'To' tanks to this fraction, no donor
+        /// <summary>The donor keeps at least this (kg): its own deorbit and tower catch (Starship.ShipVentTargetT).</summary>
+        public double DonorFloorKg;
+        public double Moved;                        // kg (written by the physics worker)
+        public double RecvStart;                    // kg in the receiver tanks at the start: what moved = now - this
+        public bool Done;
+        public string Status = "";
+        public double RailsLast = double.NaN, LogAt;
+        // KSA runs Tank.UpdateTransfers more than once per physics step (twice in the 10-15 test: 40 t/s for 20 asked)
+        public UniverseTime LastStep;
+        public bool HasStep;
+    }
+
+    private static volatile Job[] _jobs = Array.Empty<Job>();
+    private static readonly Dictionary<Vehicle, int> Recompute = new();
+    private const int RecomputeFrames = 30;
+
+    /// <summary>The mass recomputed for some frames (after a change to the tanks made elsewhere: LifeSupplyFix).</summary>
+    public static void RecomputeSoon(Vehicle v) { lock (Recompute) Recompute[v] = RecomputeFrames; }
+    private static bool _failed;
+
+    public static void Apply(Harmony harmony)
+    {
+        try
+        {
+            var tr = AccessTools.Method(typeof(Tank), "UpdateTransfers");
+            if (tr == null) { Log.Warn("transfer: Tank.UpdateTransfers not found"); return; }
+            harmony.Patch(tr, postfix: new HarmonyMethod(typeof(PropTransfer), nameof(Postfix)));
+            // who removes a booster held on the chopsticks, 7 s after the catch at high warp (11-04, not explained yet)
+            var de = AccessTools.Method(typeof(Universe), nameof(Universe.DestroyVehicleFromEvent));
+            if (de != null) harmony.Patch(de, prefix: new HarmonyMethod(typeof(PropTransfer), nameof(DestroyEventPrefix)));
+            var rc = AccessTools.Method(typeof(Vehicle), nameof(Vehicle.Recover));
+            if (rc != null) harmony.Patch(rc, prefix: new HarmonyMethod(typeof(PropTransfer), nameof(RecoverPrefix)));
+            var buf = InputEvents.VehicleDestroyBuffer.GetType();
+            var add = AccessTools.Method(buf, "Add");
+            if (add != null) harmony.Patch(add, prefix: new HarmonyMethod(typeof(PropTransfer), nameof(DestroyAddPrefix)));
+            WarpPilot.Hook(harmony);
+            var um = AccessTools.Method(typeof(VehicleUpdateState), "UpdateModules");
+            if (um == null) Log.Warn("transfer: VehicleUpdateState.UpdateModules not found");
+            else harmony.Patch(um, postfix: new HarmonyMethod(typeof(PropTransfer), nameof(StepMassPostfix)));
+        }
+        catch (Exception ex) { Log.Error("transfer: hook failed", ex); }
+    }
+
+    public static Job? Get(Vehicle v) { foreach (var j in _jobs) if (ReferenceEquals(j.V, v) && !j.Done) return j; return null; }
+
+    public static Job Start(Vehicle v, Tank[] from, Tank[] to, double rateKgS, double donorFloorKg = -1)
+    {
+        if (donorFloorKg < 0) donorFloorKg = Util.Config.Current.Starship.ShipVentTargetT * 1000;
+        var j = new Job { V = v, From = from, To = to, RateKgS = rateKgS, DonorFloorKg = donorFloorKg, RecvStart = Mass(v, to) };
+        Add(j);
+        Log.Info(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"XFER '{v.Id}': start, {from.Length} donor tank(s) {Mass(v, from) / 1000:0.0} t (keeps {donorFloorKg / 1000:0.0} t for its deorbit and catch) -> {to.Length} receiver tank(s) {Mass(v, to) / 1000:0.0} t of {Capacity(v, to) / 1000:0.0} t, {rateKgS:0} kg/s"));
+        return j;
+    }
+
+    public static Job Fill(Vehicle v, Tank[] tanks, double fraction, double rateKgS)
+    {
+        var j = new Job { V = v, To = tanks, RateKgS = rateKgS, FillTo = fraction };
+        Add(j);
+        return j;
+    }
+
+    public static void Stop(Job j, string why)
+    {
+        j.Done = true;
+        j.Status = why;
+        _jobs = Array.FindAll(_jobs, x => !ReferenceEquals(x, j));
+        lock (Recompute) Recompute[j.V] = RecomputeFrames;               // the last step's mass, for some frames: a step in flight overwrites one
+        Log.Info($"XFER '{j.V.Id}': {why}");
+    }
+
+    private static void Add(Job j)
+    {
+        var list = new List<Job>(_jobs);
+        list.RemoveAll(x => ReferenceEquals(x.V, j.V) && double.IsNaN(x.FillTo) == double.IsNaN(j.FillTo) && SameTanks(x, j));
+        list.Add(j);
+        _jobs = list.ToArray();
+    }
+
+    private static bool SameTanks(Job a, Job b) => a.To.Length > 0 && b.To.Length > 0 && ReferenceEquals(a.To[0], b.To[0]);
+
+    /// <summary>A docked vehicle's two sides: the tanks of the ship with the active hardware (the old ship parts ..._M) and of the one
+    /// with the passive (_F). After a docking KSA hangs the consumed ship under its port's part (Part.Connector.
+    /// ConnectAndMerge reroots it there), so one side is that part's subtree (TreeChildren, down the part tree) and the
+    /// other the rest. (Part.SubtreeModules is only the part and its subparts: with it both sides came out empty and the
+    /// panel never showed the TRANSFER button - the pilot moved the propellant tank by tank, 10-18.)</summary>
+    public static bool Sides(Vehicle v, out Tank[] active, out Tank[] passive, out DockingPort? activePort)
+    {
+        active = passive = Array.Empty<Tank>();
+        activePort = null;
+        DockingPort? m = null, f = null;
+        foreach (DockingPort d in v.Parts.DockingPorts.Modules)
+        {
+            if (!d.Docked) continue;
+            string id = d.Parent.FullPart.Template?.Id ?? "";
+            if (Modules.DockingModule.IsActiveHardware(id)) m = d;
+            else f ??= d;
+        }
+        if (m == null || f == null) return false;
+        activePort = m;
+        var all = v.Parts.Modules.Get<Tank>().ToArray();
+        Part pm = m.Parent.FullPart, pf = f.Parent.FullPart;
+        var treeM = Subtree(pm);
+        // the deeper port's subtree is its own ship; the other ship is everything else
+        if (!treeM.Contains(pf))
+        {
+            active = Array.FindAll(all, t => treeM.Contains(t.Parent.FullPart));
+            passive = Array.FindAll(all, t => !treeM.Contains(t.Parent.FullPart));
+        }
+        else
+        {
+            var treeF = Subtree(pf);
+            passive = Array.FindAll(all, t => treeF.Contains(t.Parent.FullPart));
+            active = Array.FindAll(all, t => !treeF.Contains(t.Parent.FullPart));
+        }
+        return active.Length > 0 && passive.Length > 0;
+    }
+
+    private static HashSet<Part> Subtree(Part root)
+    {
+        var set = new HashSet<Part>();
+        var stack = new Stack<Part>();
+        stack.Push(root);
+        while (stack.Count > 0)
+        {
+            Part p = stack.Pop();
+            if (!set.Add(p)) continue;
+            foreach (Part c in p.TreeChildren) stack.Push(c);
+        }
+        return set;
+    }
+
+    public static double Mass(Vehicle v, Tank[] tanks)
+    {
+        var st = v.Parts.Moles.States;
+        double m = 0;
+        foreach (Tank t in tanks) m += t.ComputeSubstanceMass(st);
+        return m;
+    }
+
+    public static double Capacity(Vehicle v, Tank[] tanks)
+    {
+        double c = 0;
+        foreach (Tank t in tanks) foreach (Mole m in t.Moles) if ((m.IsLiquid || m.IsSolid)) c += m.GetStoredMass(m.ContainerVolume);
+        return c;
+    }
+
+    /// <summary>Per substance: its fill fraction in these tanks ("Liquid Oxygen 54%, Liquid Methane 55%").</summary>
+    /// <summary>(LOX kg, CH4 kg) in all the vehicle's tanks - masses, not fills (fills move with the density).</summary>
+    public static (double Lox, double Ch4) LoxCh4(Vehicle v)
+    {
+        double lox = 0, ch4 = 0;
+        try
+        {
+            var st = v.Parts.Moles.States;
+            foreach (Tank t in v.Parts.Modules.Get<Tank>())
+                foreach (Mole m in t.Moles)
+                {
+                    if (!(m.IsLiquid || m.IsSolid) || m.StatesIdx < 0 || m.StatesIdx >= st.Length) continue;
+                    string n = m.SubstancePhase.Name;
+                    if (n.Contains("Oxygen")) lox += st[m.StatesIdx].Mass; else if (n.Contains("Methane")) ch4 += st[m.StatesIdx].Mass;
+                }
+        }
+        catch { }
+        return (lox, ch4);
+    }
+
+    /// <summary>"LOX x t, CH4 y t, O/F z" of what went between two LoxCh4 readings.</summary>
+    public static string Burnt((double Lox, double Ch4) a, (double Lox, double Ch4) b)
+    {
+        double lox = a.Lox - b.Lox, ch4 = a.Ch4 - b.Ch4;
+        return System.FormattableString.Invariant($"LOX {lox / 1000:0.000} t, CH4 {ch4 / 1000:0.000} t, O/F {(Math.Abs(ch4) > 1 ? lox / ch4 : 0):0.00}");
+    }
+
+    public static string Fills(Vehicle v, Tank[] tanks)
+    {
+        var st = v.Parts.Moles.States;
+        var mass = new Dictionary<string, (double m, double c)>();
+        foreach (Tank t in tanks)
+            foreach (Mole m in t.Moles)
+            {
+                if (!(m.IsLiquid || m.IsSolid) || m.StatesIdx < 0 || m.StatesIdx >= st.Length) continue;
+                string k = m.SubstancePhase.Name;
+                mass.TryGetValue(k, out var e);
+                mass[k] = (e.m + st[m.StatesIdx].Mass, e.c + m.GetStoredMass(m.ContainerVolume));
+            }
+        var parts = new List<string>();
+        foreach (var (k, e) in mass) parts.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{k} {(e.c > 0 ? e.m / e.c * 100 : 0):0.0}% ({e.m / 1000:0.0} t)"));
+        return string.Join(", ", parts);
+    }
+
+    /// <summary>Main thread, every frame: time warp (on rails), the mass, progress and the end.</summary>
+    public static void Update()
+    {
+        // the recompute after a transfer: a step that ends after it overwrites it (11-04: the centre of mass stayed where it was), so
+        // both ways for some frames, here and inside the step (StepMassPostfix). Nothing while it runs: that slid the interior
+        lock (Recompute)
+        {
+            foreach (Vehicle rv in Recompute.Keys.ToArray())
+            {
+                if (rv.IsDisposed || --Recompute[rv] <= 0) { Recompute.Remove(rv); continue; }
+                try { rv.GetPhysicsStatesMutable().Props.RecomputeMassProperties(rv.Parts.SubstanceStores, rv.Parts.Moles.States); } catch { }
+            }
+        }
+        var jobs = _jobs;
+        if (jobs.Length == 0) return;
+        double now = KsaBridge.Now;
+        foreach (Job j in jobs)
+        {
+            Vehicle v = j.V;
+            if (j.Done) continue;
+            if (v.IsDisposed) { Stop(j, "vehicle gone"); continue; }
+            bool rails;
+            try { rails = v.Situation.IsOnRails(); } catch { continue; }
+            if (rails)
+            {
+                double dt = double.IsNaN(j.RailsLast) ? 0 : Math.Clamp(now - j.RailsLast, 0, 3600);
+                j.RailsLast = now;
+                if (dt > 0)
+                {
+                    try
+                    {
+                        ReadOnlySpan<MoleState> ro = v.Parts.Moles.States;
+                        Span<MoleState> states = System.Runtime.InteropServices.MemoryMarshal.CreateSpan(
+                            ref System.Runtime.InteropServices.MemoryMarshal.GetReference(ro), ro.Length);
+                        Step(j, states, dt);
+                    }
+                    catch (Exception ex) { Log.Error($"XFER '{v.Id}': on rails failed", ex); Stop(j, "stopped after an error"); continue; }
+                }
+            }
+            else j.RailsLast = double.NaN;
+            // no recompute while it runs (user 11-04): a centre of mass changing under the camera slid the whole interior about the
+            // seat, on rails or off. The total mass does not change; Stop recomputes it once, at the end
+            if (j.Done) continue;
+            if (now - j.LogAt >= 10)
+            {
+                j.LogAt = now;
+                Log.Info(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"XFER '{v.Id}': {j.Status}; receiver {Fills(v, j.To)}{(j.From.Length > 0 ? "; donor " + Fills(v, j.From) : "")}; vehicle {v.TotalMass / 1000:0.0} t"));
+            }
+        }
+    }
+
+    /// <summary>A recompute outside the step is overwritten when the step ends (Vehicle: _props = NewVehicleProperties, 11-04: the
+    /// centre of mass stayed where it was before the transfer). In the step, as KSA's own MagneticScoop does.</summary>
+    private static void DestroyAddPrefix(object[] __args)
+    {
+        if (__args.Length == 0 || __args[0] is not InputEvents.VehicleDestroyData d || d.Vehicle == null) return;
+        if (d.Vehicle.Id.StartsWith("NewRocket", StringComparison.Ordinal)) return;
+        var st = new System.Diagnostics.StackTrace(1, false);
+        var names = new List<string>();
+        for (int i = 0; i < Math.Min(st.FrameCount, 7); i++) names.Add(st.GetFrame(i)?.GetMethod()?.Name ?? "?");
+        Log.Warn($"VEHICLE REMOVED '{d.Vehicle.Id}' recovered {d.Recovered}, warp x{Universe.GetSimulationSpeed():0}: {string.Join(" <- ", names)}");
+    }
+
+    private static void DestroyEventPrefix(Vehicle vehicle, VehicleDestructionEvent destructionEvent) =>
+        Log.Warn($"VEHICLE GONE '{vehicle.Id}': event {destructionEvent.Cause}, warp x{Universe.GetSimulationSpeed():0}, on ground {KsaBridge.OnGround(vehicle)}");
+
+    private static void RecoverPrefix(Vehicle __instance) =>
+        Log.Warn($"VEHICLE RECOVERED '{__instance.Id}', warp x{Universe.GetSimulationSpeed():0}: {new System.Diagnostics.StackTrace(2, false).GetFrame(0)?.GetMethod()?.Name}");
+
+    private static void StepMassPostfix(VehicleUpdateState __instance)
+    {
+        try
+        {
+            lock (Recompute)
+            {
+                if (Recompute.Count == 0 || !Recompute.ContainsKey(__instance.ReadOnlyVehicle)) return;
+            }
+            __instance.GetNewProps().RecomputeMassProperties(__instance.UpdateData.SubstanceStores, __instance.GetNewMoleStates());
+        }
+        catch (Exception ex) { Log.Debug($"transfer: step mass: {ex.Message}"); }
+    }
+
+    private static void Postfix(in ModuleUpdateContext context)
+    {
+        var jobs = _jobs;
+        if (jobs.Length == 0 || _failed) return;
+        try
+        {
+            ModuleStateful<Mole, MoleState, MoleGlobalState, EmptyStruct>.StateUpdater moles = default;
+            bool have = false;
+            foreach (Job j in jobs)
+            {
+                if (j.Done || !ReferenceEquals(j.V.Parts?.Modules, context.Modules)) continue;
+                if (j.HasStep && j.LastStep == context.Step.NextTime) continue;     // this step done already
+                j.LastStep = context.Step.NextTime;
+                j.HasStep = true;
+                if (!have)
+                {
+                    if (!ModuleStateful<Mole, MoleState, MoleGlobalState, EmptyStruct>.TryGetOrCreateFrom(context.Updaters, out moles)) return;
+                    have = true;
+                }
+                Span<MoleState> states = moles.GetNewStates();
+                Step(j, states, context.DeltaTime);
+                moles.GlobalState.ValuesUpdated = true;
+            }
+        }
+        catch (Exception ex)
+        {
+            _failed = true;
+            Log.Error("transfer: tank writes failed", ex);
+        }
+    }
+
+    private static bool Ok(Mole m, int n) => (m.IsLiquid || m.IsSolid) && m.StatesIdx >= 0 && m.StatesIdx < n;
+
+    /// <summary>One step of dt seconds on these mole states.</summary>
+    private static void Step(Job j, Span<MoleState> states, double dt)
+    {
+        double budget = j.RateKgS * dt;
+        if (!(budget > 0)) return;
+        int n = states.Length;
+        if (!double.IsNaN(j.FillTo))
+        {
+            // test fill: every substance of the tanks towards FillTo of its capacity, at most 'budget' in all
+            double off = 0;
+            foreach (Tank t in j.To) foreach (Mole m in t.Moles) if (Ok(m, n)) off += Math.Abs(j.FillTo * m.GetStoredMass(m.ContainerVolume) - states[m.StatesIdx].Mass);
+            if (off < 1) { j.Status = "filled"; Stop(j, $"fill done: {j.FillTo * 100:0}%"); return; }
+            double k = Math.Min(1, budget / off);
+            foreach (Tank t in j.To)
+                foreach (Mole m in t.Moles)
+                {
+                    if (!Ok(m, n)) continue;
+                    ref MoleState st = ref states[m.StatesIdx];
+                    double d = (j.FillTo * m.GetStoredMass(m.ContainerVolume) - st.Mass) * k;
+                    if (d > 0) m.ProduceStored(ref st, (float)d); else if (d < 0) m.ConsumeStored(ref st, (float)-d);
+                }
+            j.Status = "filling";
+            return;
+        }
+        // transfer: per substance, the receiver's room and the donor's stock
+        var room = new Dictionary<SubstancePhase, double>();
+        var stock = new Dictionary<SubstancePhase, double>();
+        foreach (Tank t in j.To)
+            foreach (Mole m in t.Moles)
+                if (Ok(m, n)) room[m.SubstancePhase] = room.GetValueOrDefault(m.SubstancePhase) + Math.Max(m.GetStoredMass(m.ContainerVolume) - states[m.StatesIdx].Mass, 0);
+        foreach (Tank t in j.From)
+            foreach (Mole m in t.Moles)
+                if (Ok(m, n)) stock[m.SubstancePhase] = stock.GetValueOrDefault(m.SubstancePhase) + states[m.StatesIdx].Mass;
+        // the donor's reserve: only what is above it can go, each substance in proportion (the mixture stays)
+        double donorTotal = 0;
+        foreach (var v2 in stock.Values) donorTotal += v2;
+        double spare = Math.Max(donorTotal - j.DonorFloorKg, 0);
+        if (donorTotal > 0 && spare < donorTotal)
+            foreach (var key in new List<SubstancePhase>(stock.Keys)) stock[key] *= spare / donorTotal;
+        double movable = 0;
+        foreach (var (s, r) in room) movable += Math.Min(r, stock.GetValueOrDefault(s));
+        if (movable < 1)
+        {
+            Stop(j, $"transfer done: {(Mass(j.V, j.To) - j.RecvStart) / 1000:0.0} t moved ({(room.Values is var rv && Sum(rv) < 1 ? "receiver full" : $"donor at its reserve, {j.DonorFloorKg / 1000:0} t kept for its deorbit and catch")})");
+            return;
+        }
+        double moved = 0;
+        foreach (var (s, r) in room)
+        {
+            double can = Math.Min(r, stock.GetValueOrDefault(s));
+            if (can <= 0) continue;
+            double want = Math.Min(budget * can / movable, can);
+            // out of the donor tanks in proportion to what each holds, into the receiver ones in proportion to their room
+            double got = 0, have = 0;
+            foreach (Tank t in j.From) foreach (Mole m in t.Moles) if (Ok(m, n) && ReferenceEquals(m.SubstancePhase, s)) have += states[m.StatesIdx].Mass;
+            foreach (Tank t in j.From)
+                foreach (Mole m in t.Moles)
+                {
+                    if (!Ok(m, n) || !ReferenceEquals(m.SubstancePhase, s)) continue;
+                    ref MoleState st = ref states[m.StatesIdx];
+                    if (have > 0) got += m.ConsumeStored(ref st, (float)(want * st.Mass / have));
+                }
+            double inBefore = 0, inAfter = 0;
+            foreach (Tank t in j.To)
+                foreach (Mole m in t.Moles)
+                {
+                    if (!Ok(m, n) || !ReferenceEquals(m.SubstancePhase, s)) continue;
+                    ref MoleState st = ref states[m.StatesIdx];
+                    inBefore += st.Mass;
+                    double free = Math.Max(m.GetStoredMass(m.ContainerVolume) - st.Mass, 0);
+                    if (r > 0) m.ProduceStored(ref st, (float)(got * free / r));
+                    inAfter += st.Mass;
+                }
+            // what really went in (ConsumeStored's return read twice that: "2666 t moved" for 1216 t, 10-16)
+            moved += inAfter - inBefore;
+        }
+        j.Moved += moved;
+        j.Status = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"transferring {j.RateKgS / 1000:0.0} t/s: {(Mass(j.V, j.To) - j.RecvStart) / 1000:0.0} t moved");
+    }
+
+    private static double Sum(IEnumerable<double> xs) { double s = 0; foreach (double x in xs) s += x; return s; }
+}

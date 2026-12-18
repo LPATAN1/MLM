@@ -1,0 +1,12 @@
+<Project>
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <!-- Installation paths. Override on the command line with -p:KsaGameDir=... if KSA lives elsewhere. -->
+    <KsaGameDir Condition="'$(KsaGameDir)' == ''">$(LOCALAPPDATA)\Programs\Kitten Space Agency</KsaGameDir>
+    <KsaUserDir Condition="'$(KsaUserDir)' == ''">$(USERPROFILE)\Documents\My Games\Kitten Space Agency</KsaUserDir>
+    <StarMapDir Condition="'$(StarMapDir)' == ''">$(USERPROFILE)\Downloads\StarMap-RC</StarMapDir>
+  </PropertyGroup>
+</Project>

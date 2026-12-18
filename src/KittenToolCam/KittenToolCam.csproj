@@ -1,0 +1,53 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    KittenToolCam: cinematic cameras for Kitten Space Agency (in the spirit of old classic camera mods), loaded by StarMap.
+    Stationary fly-by, chase and keyframed path cameras on the main view. Stand-alone; plays along with KittenCam.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+    <AssemblyName>KittenToolCam</AssemblyName>
+    <RootNamespace>KittenToolCam</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>enable</Nullable>
+    <Version>0.1.0</Version>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <ModInstallDir>$(KsaUserDir)\mods\KittenToolCam</ModInstallDir>
+    <InstallMod Condition="'$(InstallMod)' == ''">true</InstallMod>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="KSA"><HintPath>$(KsaGameDir)\KSA.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Brutal.Numerics"><HintPath>$(KsaGameDir)\Brutal.Numerics.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Brutal.Maths"><HintPath>$(KsaGameDir)\Brutal.Maths.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Brutal.Core"><HintPath>$(KsaGameDir)\Brutal.Core.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Brutal.Logging"><HintPath>$(KsaGameDir)\Brutal.Logging.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Brutal.Strings"><HintPath>$(KsaGameDir)\Brutal.Strings.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Brutal.ImGui"><HintPath>$(KsaGameDir)\Brutal.ImGui.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Brutal.ImGui.Abstractions"><HintPath>$(KsaGameDir)\Brutal.ImGui.Abstractions.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Brutal.Vulkan"><HintPath>$(KsaGameDir)\Brutal.Vulkan.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Brutal.Vulkan.Abstractions"><HintPath>$(KsaGameDir)\Brutal.Vulkan.Abstractions.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="BepuUtilities"><HintPath>$(KsaGameDir)\BepuUtilities.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="BepuPhysics"><HintPath>$(KsaGameDir)\BepuPhysics.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Planet.Render.Core"><HintPath>$(KsaGameDir)\Planet.Render.Core.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Planet.Core"><HintPath>$(KsaGameDir)\Planet.Core.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Brutal.Fmod"><HintPath>$(KsaGameDir)\Brutal.Fmod.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="StarMap.API"><HintPath>$(StarMapDir)\StarMap.API.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="0Harmony"><HintPath>$(StarMapDir)\0Harmony.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="mod.toml" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <Target Name="InstallIntoKsa" AfterTargets="Build" Condition="'$(InstallMod)' == 'true'">
+    <MakeDir Directories="$(ModInstallDir)" />
+    <Copy SourceFiles="$(TargetDir)KittenToolCam.dll;$(TargetDir)KittenToolCam.pdb;$(ProjectDir)mod.toml" DestinationFolder="$(ModInstallDir)" SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <SoundFiles Include="$(ProjectDir)Sounds\*.wav" />
+    </ItemGroup>
+    <Copy SourceFiles="@(SoundFiles)" DestinationFolder="$(ModInstallDir)\Sounds" SkipUnchangedFiles="true" />
+    <Message Importance="high" Text="KittenToolCam installed to $(ModInstallDir)" />
+  </Target>
+</Project>

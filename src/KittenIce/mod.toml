@@ -1,0 +1,5 @@
+name = "KittenIce"
+assets = [ "Content/IceParticleAssets.xml" ]
+
+[StarMap]
+EntryAssembly = "KittenIce"

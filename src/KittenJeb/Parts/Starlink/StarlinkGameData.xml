@@ -1,0 +1,185 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Assets>
+  <EditorTagDef Id="Starlink" />
+  <Part Id="KJ_STARLINK_V3" Modify="Patch" DisplayName="Starlink V3">
+    <EditorTags Modify="Extend">
+      <EditorTag Ref="Starlink" />
+      <EditorTag Ref="Cargo" />
+    </EditorTags>
+    <Diameters Modify="Extend">
+      <Diameter M="2.3994" />
+    </Diameters>
+    <Components Modify="Extend">
+      <Battery>
+        <MaximumCapacity J="54000000" />
+      </Battery>
+      <KeyframeAnimationModule ShowDeployRetract="true" Key="KJ_STARLINK_V3_ArrayDeploy">
+        <KeyframeAnimation Ref="KJ_STARLINK_V3_ArrayDeployAnim" />
+      </KeyframeAnimationModule>
+      <PowerConsumer>
+        <Consumed W="8000" />
+      </PowerConsumer>
+      <PowerConsumer Key="PowerConsumer2">
+        <Consumed W="9000" />
+      </PowerConsumer>
+      <Control />
+      <Antenna Key="KJ_StarlinkLaserLink">
+        <RangePower Km="100000" />
+        <RelayConsumed W="150" />
+      </Antenna>
+    </Components>
+    <InertMasses Modify="Extend">
+      <SolidCuboidMass>
+        <Mass Kg="2000" />
+        <LocationAsmb X="0" Y="0" Z="-0.1302" />
+        <LengthX M="2.3994" />
+        <LengthY M="6.138" />
+        <LengthZ M="0.2604" />
+      </SolidCuboidMass>
+    </InertMasses>
+    <Connectors Modify="Extend">
+      <Connector Key="_c0_node_bottom" Modify="Patch">
+    </Connector>
+      <Connector Key="_c1_node_top" Modify="Patch">
+    </Connector>
+    </Connectors>
+    <Gimbals Modify="Extend">
+      <Gimbal Key="KJ_STARLINK_V3_DishA11" Modify="Patch">
+        <MaxAngleY Degrees="60" />
+        <MaxAngleZ Degrees="60" />
+        <ConstrainToCircle Value="true" />
+      </Gimbal>
+      <Gimbal Key="KJ_STARLINK_V3_DishA21" Modify="Patch">
+        <MaxAngleY Degrees="60" />
+        <MaxAngleZ Degrees="60" />
+        <ConstrainToCircle Value="true" />
+      </Gimbal>
+      <Gimbal Key="KJ_STARLINK_V3_DishB11" Modify="Patch">
+        <MaxAngleY Degrees="60" />
+        <MaxAngleZ Degrees="60" />
+        <ConstrainToCircle Value="true" />
+      </Gimbal>
+      <Gimbal Key="KJ_STARLINK_V3_DishB21" Modify="Patch">
+        <MaxAngleY Degrees="60" />
+        <MaxAngleZ Degrees="60" />
+        <ConstrainToCircle Value="true" />
+      </Gimbal>
+    </Gimbals>
+  </Part>
+  <Part Id="KJ_STARLINK_V3C" Modify="Patch" DisplayName="Starlink V3 (cameras and lights)">
+    <EditorTags Modify="Extend">
+      <EditorTag Ref="Starlink" />
+      <EditorTag Ref="Cargo" />
+    </EditorTags>
+    <Diameters Modify="Extend">
+      <Diameter M="2.3994" />
+    </Diameters>
+    <Components Modify="Extend">
+      <Battery>
+        <MaximumCapacity J="54000000" />
+      </Battery>
+      <KeyframeAnimationModule ShowDeployRetract="true" Key="KJ_STARLINK_V3C_ArrayDeploy">
+        <KeyframeAnimation Ref="KJ_STARLINK_V3C_ArrayDeployAnim" />
+      </KeyframeAnimationModule>
+      <PowerConsumer>
+        <Consumed W="8000" />
+      </PowerConsumer>
+      <PowerConsumer Key="PowerConsumer2">
+        <Consumed W="9000" />
+      </PowerConsumer>
+      <Control />
+      <Antenna Key="KJ_StarlinkLaserLink">
+        <RangePower Km="100000" />
+        <RelayConsumed W="150" />
+      </Antenna>
+      <PowerConsumer LightSwitch="true" LightIsActive="false" Key="PowerConsumer3">
+        <Consumed W="80" />
+      </PowerConsumer>
+    </Components>
+    <InertMasses Modify="Extend">
+      <SolidCuboidMass>
+        <Mass Kg="2000" />
+        <LocationAsmb X="0" Y="0" Z="-0.1302" />
+        <LengthX M="2.3994" />
+        <LengthY M="6.138" />
+        <LengthZ M="0.2604" />
+      </SolidCuboidMass>
+    </InertMasses>
+    <Connectors Modify="Extend">
+      <Connector Key="_c0_node_bottom" Modify="Patch">
+    </Connector>
+      <Connector Key="_c1_node_top" Modify="Patch">
+    </Connector>
+    </Connectors>
+    <Gimbals Modify="Extend">
+      <Gimbal Key="KJ_STARLINK_V3_DishA11" Modify="Patch">
+        <MaxAngleY Degrees="60" />
+        <MaxAngleZ Degrees="60" />
+        <ConstrainToCircle Value="true" />
+      </Gimbal>
+      <Gimbal Key="KJ_STARLINK_V3_DishA21" Modify="Patch">
+        <MaxAngleY Degrees="60" />
+        <MaxAngleZ Degrees="60" />
+        <ConstrainToCircle Value="true" />
+      </Gimbal>
+      <Gimbal Key="KJ_STARLINK_V3_DishB11" Modify="Patch">
+        <MaxAngleY Degrees="60" />
+        <MaxAngleZ Degrees="60" />
+        <ConstrainToCircle Value="true" />
+      </Gimbal>
+      <Gimbal Key="KJ_STARLINK_V3_DishB21" Modify="Patch">
+        <MaxAngleY Degrees="60" />
+        <MaxAngleZ Degrees="60" />
+        <ConstrainToCircle Value="true" />
+      </Gimbal>
+    </Gimbals>
+  </Part>
+  <SubPart Id="KJ_STARLINK_V3_SegA09" Modify="Patch">
+    <Components Modify="Extend">
+      <SolarPanel>
+        <Produced W="30400" />
+        <Transform>
+          <Rotation Y="-1.5708" />
+        </Transform>
+      </SolarPanel>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_SegB09" Modify="Patch">
+    <Components Modify="Extend">
+      <SolarPanel>
+        <Produced W="30400" />
+        <Transform>
+          <Rotation Y="-1.5708" />
+        </Transform>
+      </SolarPanel>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_Cam" Modify="Patch">
+    <Components Modify="Extend">
+      <Light Key="CamLightL">
+        <Type>Spot</Type>
+        <Transform>
+          <Position X="0" Y="-0.1488" Z="0" />
+        </Transform>
+        <Range Value="200" />
+        <Intensity Value="280" />
+        <Color R="1.0" G="0.97" B="0.92" />
+        <InnerAngle Value="0.45" />
+        <OuterAngle Value="0.9" />
+      </Light>
+      <Light Key="CamLightR">
+        <Type>Spot</Type>
+        <Transform>
+          <Position X="0" Y="0.1488" Z="0" />
+        </Transform>
+        <Range Value="200" />
+        <Intensity Value="280" />
+        <Color R="1.0" G="0.97" B="0.92" />
+        <InnerAngle Value="0.45" />
+        <OuterAngle Value="0.9" />
+      </Light>
+    </Components>
+  </SubPart>
+  <KeyframeAnimation Id="KJ_STARLINK_V3_ArrayDeployAnim" Path="Parts/Starlink/Animations/KJ_STARLINK_V3_ArrayDeploy.glb" />
+  <KeyframeAnimation Id="KJ_STARLINK_V3C_ArrayDeployAnim" Path="Parts/Starlink/Animations/KJ_STARLINK_V3_ArrayDeploy.glb" />
+</Assets>

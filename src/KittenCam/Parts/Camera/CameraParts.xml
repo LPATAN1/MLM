@@ -1,0 +1,15 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Assets>
+  <Part Id="KittenCam_Camera_Radial" DisplayName="KittenCam Camera" CrashTolerance="2E+06">
+    <SubParts>
+      <SubPart Key="KittenCam_Camera_Radial_Body1" Ref="KittenCam_Camera_Radial_Body" />
+    </SubParts>
+    <Connectors>
+      <Connector Key="_connector1">
+        <Transform>
+          <Rotation Z="-1.5708" />
+        </Transform>
+      </Connector>
+    </Connectors>
+  </Part>
+</Assets>

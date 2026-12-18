@@ -1,0 +1,691 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Assets>
+  <Texture Id="KJT_Parts_Starlink_Textures_StarlinkBus_BaseColor" Path="Parts/Starlink/Textures/StarlinkBus_BaseColor.ktx2" Category="Vessel" />
+  <Texture Id="KJT_Parts_Starlink_Textures_StarlinkBus_Normal" Path="Parts/Starlink/Textures/StarlinkBus_Normal.ktx2" Category="Vessel" />
+  <Texture Id="KJT_Parts_Starlink_Textures_StarlinkBus_ORM" Path="Parts/Starlink/Textures/StarlinkBus_ORM.ktx2" Category="Vessel" />
+  <Texture Id="KJT_Parts_Starlink_Textures_StarlinkSolar_BaseColor" Path="Parts/Starlink/Textures/StarlinkSolar_BaseColor.ktx2" Category="Vessel" />
+  <Texture Id="KJT_Parts_Starlink_Textures_StarlinkSolar_Normal" Path="Parts/Starlink/Textures/StarlinkSolar_Normal.ktx2" Category="Vessel" />
+  <Texture Id="KJT_Parts_Starlink_Textures_StarlinkSolar_ORM" Path="Parts/Starlink/Textures/StarlinkSolar_ORM.ktx2" Category="Vessel" />
+  <MeshAtlas Path="Parts/Starlink/Meshes/KJStarlink_MeshAtlas.glb" Id="KJStarlink_MeshAtlas" />
+  <PbrMaterial Id="KJ_STARLINK_V3_Mat_Bus">
+    <Diffuse Ref="KJT_Parts_Starlink_Textures_StarlinkBus_BaseColor" />
+    <Normal Ref="KJT_Parts_Starlink_Textures_StarlinkBus_Normal" />
+    <AoRoughMetal Ref="KJT_Parts_Starlink_Textures_StarlinkBus_ORM" />
+  </PbrMaterial>
+  <PbrMaterial Id="KJ_STARLINK_V3_Mat_Solar">
+    <Diffuse Ref="KJT_Parts_Starlink_Textures_StarlinkSolar_BaseColor" />
+    <Normal Ref="KJT_Parts_Starlink_Textures_StarlinkSolar_Normal" />
+    <AoRoughMetal Ref="KJT_Parts_Starlink_Textures_StarlinkSolar_ORM" />
+  </PbrMaterial>
+  <SubPart Id="KJ_STARLINK_V3_Bus">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_Bus_Model">
+        <Mesh Ref="KJ_STARLINK_V3_Bus" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Bus" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_Bus_VM" />
+      </MeshView>
+      <Collider Key="KJ_STARLINK_V3_Bus_Col">
+        <Colliders>
+          <Box Key="B0">
+            <LocationAsmb X="0" Y="0" Z="-0.1302" />
+            <Collider2Asmb X="0" Y="0" Z="0" />
+            <LengthX M="2.3994" />
+            <LengthY M="6.138" />
+            <LengthZ M="0.2604" />
+          </Box>
+        </Colliders>
+      </Collider>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_Cam">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_Cam_Model">
+        <Mesh Ref="KJ_STARLINK_V3_Cam" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Bus" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_Cam_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_LaserHead">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_LaserHead_Model">
+        <Mesh Ref="KJ_STARLINK_V3_LaserHead" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Bus" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_LaserHead_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_LaserMirror">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_LaserMirror_Model">
+        <Mesh Ref="KJ_STARLINK_V3_LaserMirror" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Bus" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_LaserMirror_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_StrutA0">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_StrutA0_Model">
+        <Mesh Ref="KJ_STARLINK_V3_StrutA0" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Bus" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_StrutA0_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_StrutA1">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_StrutA1_Model">
+        <Mesh Ref="KJ_STARLINK_V3_StrutA1" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Bus" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_StrutA1_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_StrutA2">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_StrutA2_Model">
+        <Mesh Ref="KJ_STARLINK_V3_StrutA2" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Bus" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_StrutA2_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_StrutA3">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_StrutA3_Model">
+        <Mesh Ref="KJ_STARLINK_V3_StrutA3" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Bus" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_StrutA3_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_YokeA">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_YokeA_Model">
+        <Mesh Ref="KJ_STARLINK_V3_YokeA" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Bus" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_YokeA_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_SegA00">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_SegA00_Model">
+        <Mesh Ref="KJ_STARLINK_V3_SegA00" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Solar" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_SegA00_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_SegA01">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_SegA01_Model">
+        <Mesh Ref="KJ_STARLINK_V3_SegA01" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Solar" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_SegA01_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_SegA02">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_SegA02_Model">
+        <Mesh Ref="KJ_STARLINK_V3_SegA02" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Solar" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_SegA02_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_SegA03">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_SegA03_Model">
+        <Mesh Ref="KJ_STARLINK_V3_SegA03" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Solar" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_SegA03_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_SegA04">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_SegA04_Model">
+        <Mesh Ref="KJ_STARLINK_V3_SegA04" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Solar" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_SegA04_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_SegA05">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_SegA05_Model">
+        <Mesh Ref="KJ_STARLINK_V3_SegA05" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Solar" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_SegA05_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_SegA06">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_SegA06_Model">
+        <Mesh Ref="KJ_STARLINK_V3_SegA06" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Solar" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_SegA06_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_SegA07">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_SegA07_Model">
+        <Mesh Ref="KJ_STARLINK_V3_SegA07" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Solar" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_SegA07_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_SegA08">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_SegA08_Model">
+        <Mesh Ref="KJ_STARLINK_V3_SegA08" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Solar" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_SegA08_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_SegA09">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_SegA09_Model">
+        <Mesh Ref="KJ_STARLINK_V3_SegA09" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Solar" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_SegA09_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_SegA10">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_SegA10_Model">
+        <Mesh Ref="KJ_STARLINK_V3_SegA10" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Solar" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_SegA10_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_SegA11">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_SegA11_Model">
+        <Mesh Ref="KJ_STARLINK_V3_SegA11" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Solar" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_SegA11_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_SegA12">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_SegA12_Model">
+        <Mesh Ref="KJ_STARLINK_V3_SegA12" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Solar" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_SegA12_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_SegA13">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_SegA13_Model">
+        <Mesh Ref="KJ_STARLINK_V3_SegA13" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Solar" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_SegA13_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_SegA14">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_SegA14_Model">
+        <Mesh Ref="KJ_STARLINK_V3_SegA14" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Solar" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_SegA14_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_SegA15">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_SegA15_Model">
+        <Mesh Ref="KJ_STARLINK_V3_SegA15" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Solar" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_SegA15_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_SegA16">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_SegA16_Model">
+        <Mesh Ref="KJ_STARLINK_V3_SegA16" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Solar" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_SegA16_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_SegA17">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_SegA17_Model">
+        <Mesh Ref="KJ_STARLINK_V3_SegA17" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Solar" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_SegA17_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_SegA18">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_SegA18_Model">
+        <Mesh Ref="KJ_STARLINK_V3_SegA18" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Solar" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_SegA18_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_ArmA1">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_ArmA1_Model">
+        <Mesh Ref="KJ_STARLINK_V3_ArmA1" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Bus" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_ArmA1_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_DishA1">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_DishA1_Model">
+        <Mesh Ref="KJ_STARLINK_V3_DishA1" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Bus" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_DishA1_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_ArmA2">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_ArmA2_Model">
+        <Mesh Ref="KJ_STARLINK_V3_ArmA2" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Bus" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_ArmA2_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_DishA2">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_DishA2_Model">
+        <Mesh Ref="KJ_STARLINK_V3_DishA2" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Bus" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_DishA2_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_StrutB0">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_StrutB0_Model">
+        <Mesh Ref="KJ_STARLINK_V3_StrutB0" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Bus" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_StrutB0_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_StrutB1">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_StrutB1_Model">
+        <Mesh Ref="KJ_STARLINK_V3_StrutB1" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Bus" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_StrutB1_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_StrutB2">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_StrutB2_Model">
+        <Mesh Ref="KJ_STARLINK_V3_StrutB2" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Bus" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_StrutB2_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_StrutB3">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_StrutB3_Model">
+        <Mesh Ref="KJ_STARLINK_V3_StrutB3" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Bus" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_StrutB3_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_YokeB">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_YokeB_Model">
+        <Mesh Ref="KJ_STARLINK_V3_YokeB" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Bus" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_YokeB_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_SegB00">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_SegB00_Model">
+        <Mesh Ref="KJ_STARLINK_V3_SegB00" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Solar" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_SegB00_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_SegB01">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_SegB01_Model">
+        <Mesh Ref="KJ_STARLINK_V3_SegB01" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Solar" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_SegB01_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_SegB02">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_SegB02_Model">
+        <Mesh Ref="KJ_STARLINK_V3_SegB02" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Solar" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_SegB02_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_SegB03">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_SegB03_Model">
+        <Mesh Ref="KJ_STARLINK_V3_SegB03" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Solar" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_SegB03_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_SegB04">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_SegB04_Model">
+        <Mesh Ref="KJ_STARLINK_V3_SegB04" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Solar" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_SegB04_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_SegB05">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_SegB05_Model">
+        <Mesh Ref="KJ_STARLINK_V3_SegB05" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Solar" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_SegB05_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_SegB06">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_SegB06_Model">
+        <Mesh Ref="KJ_STARLINK_V3_SegB06" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Solar" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_SegB06_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_SegB07">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_SegB07_Model">
+        <Mesh Ref="KJ_STARLINK_V3_SegB07" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Solar" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_SegB07_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_SegB08">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_SegB08_Model">
+        <Mesh Ref="KJ_STARLINK_V3_SegB08" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Solar" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_SegB08_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_SegB09">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_SegB09_Model">
+        <Mesh Ref="KJ_STARLINK_V3_SegB09" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Solar" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_SegB09_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_SegB10">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_SegB10_Model">
+        <Mesh Ref="KJ_STARLINK_V3_SegB10" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Solar" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_SegB10_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_SegB11">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_SegB11_Model">
+        <Mesh Ref="KJ_STARLINK_V3_SegB11" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Solar" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_SegB11_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_SegB12">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_SegB12_Model">
+        <Mesh Ref="KJ_STARLINK_V3_SegB12" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Solar" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_SegB12_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_SegB13">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_SegB13_Model">
+        <Mesh Ref="KJ_STARLINK_V3_SegB13" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Solar" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_SegB13_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_SegB14">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_SegB14_Model">
+        <Mesh Ref="KJ_STARLINK_V3_SegB14" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Solar" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_SegB14_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_SegB15">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_SegB15_Model">
+        <Mesh Ref="KJ_STARLINK_V3_SegB15" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Solar" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_SegB15_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_SegB16">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_SegB16_Model">
+        <Mesh Ref="KJ_STARLINK_V3_SegB16" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Solar" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_SegB16_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_SegB17">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_SegB17_Model">
+        <Mesh Ref="KJ_STARLINK_V3_SegB17" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Solar" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_SegB17_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_SegB18">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_SegB18_Model">
+        <Mesh Ref="KJ_STARLINK_V3_SegB18" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Solar" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_SegB18_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_ArmB1">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_ArmB1_Model">
+        <Mesh Ref="KJ_STARLINK_V3_ArmB1" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Bus" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_ArmB1_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_DishB1">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_DishB1_Model">
+        <Mesh Ref="KJ_STARLINK_V3_DishB1" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Bus" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_DishB1_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_ArmB2">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_ArmB2_Model">
+        <Mesh Ref="KJ_STARLINK_V3_ArmB2" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Bus" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_ArmB2_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+  <SubPart Id="KJ_STARLINK_V3_DishB2">
+    <Components>
+      <PartModel Key="KJ_STARLINK_V3_DishB2_Model">
+        <Mesh Ref="KJ_STARLINK_V3_DishB2" />
+        <Material Ref="KJ_STARLINK_V3_Mat_Bus" />
+      </PartModel>
+      <MeshView>
+        <Mesh Ref="KJ_STARLINK_V3_DishB2_VM" />
+      </MeshView>
+    </Components>
+  </SubPart>
+</Assets>
