@@ -160,3 +160,13 @@ Include your log file: `Documents/My Games/Kitten Space Agency/mods/KittenJeb/lo
 ## License
 
 See [LICENSE](LICENSE).
+
+## Credits
+
+- Launch towers: inspired by F346's F3's GSE. The size of the towers and some of their details come from F346's build. The models in MLM were made from scratch for this mod.
+- Starbase site: map data © OpenStreetMap contributors; layout traced from NOAA aerial imagery (public domain).
+- Made by @LPATAN2.
+
+## Contributors
+
+- **F346**: GITHUB_LINK_HERE
