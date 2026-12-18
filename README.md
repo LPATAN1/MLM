@@ -169,4 +169,4 @@ See [LICENSE](LICENSE).
 
 ## Contributors
 
-- **F346**: GITHUB_LINK_HERE
+- **F346**: https://github.com/F346-KSP
