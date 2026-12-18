@@ -1,5 +1,7 @@
 # Making Life Multiplanetary (MLM)
 
+![Two Starship stacks lifting off from Starbase](images/cover.jpg)
+
 A Starship mod pack for Kitten Space Agency. Launch Starship from a full-scale Starbase, catch both stages with the tower,
 deploy Starlink, refuel in orbit and fly the HLS to the Moon and back. Every flight can run on its own autopilot.
 
