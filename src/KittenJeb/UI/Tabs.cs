@@ -153,15 +153,15 @@ internal static partial class MainWindow
         Gui.Toggle("Circularise at apoapsis", () => s.AutoCircularize, x => s.AutoCircularize = x);
 
         ImGui.SeparatorText(Lang.S("Booster recovery"));
-        bool rec = ap.Landing.RecoverBoosterOnSeparation;
+        bool rec = ap.Landing.RecoverArmed(v);
         if (ImGui.Checkbox(Lang.S("Auto-land the first stage after separation"), ref rec))
         {
-            ap.Landing.RecoverBoosterOnSeparation = rec;
+            ap.Landing.SetRecover(rec);
             if (rec && !LaunchSites.TryGet(v, out _) && KsaBridge.OnGround(v)) LaunchSites.Record(v);
         }
         Gui.TextColored(in Gui.Muted, "Otherwise at separation the upper stage keeps ASCENT and you fly it; the booster is released (engines off) - take it from 'Separated stages' in FLIGHT.");
         Gui.Tip("When a stage with engines separates, it flies LAND on its own (boostback, entry, landing burn) to the landing target set in the LANDING tab (launch site by default). The booster needs a command module / probe core.");
-        if (ap.Landing.RecoverBoosterOnSeparation)
+        if (rec)
         {
             Gui.TextColored(in Gui.Muted, $"Booster target: {ap.Landing.TargetMode}");
         }

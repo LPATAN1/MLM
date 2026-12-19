@@ -44,7 +44,7 @@ internal static class Separation
         Trailer.OnSplit(original, created);
         Autopilots.TryGet(original, out var parent);
         bool ascent = parent != null && parent.DriverKind == DriverKind.Ascent;
-        bool recover = parent != null && parent.Landing.RecoverArmed(original);
+        bool recover = parent != null && parent.Landing.RecoverArmed(original, created);   // both pieces: the hook runs after the split
         bool pilotFlew = Program.ControlledVehicle == original || Program.ControlledVehicle == created;
         if (!ascent && !recover) return;
 

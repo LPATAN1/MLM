@@ -118,7 +118,7 @@ internal sealed class LandingModule : AutopilotModule
     /// <summary>The pilot unticked the recovery on this vehicle: the default (RecoverBoosterByDefault) no longer applies.</summary>
     public bool RecoverOptOut { get; set; }
     /// <summary>What the recovery checkbox shows and what a separation does: the pilot's choice, or the default on a Starship stack.</summary>
-    public bool RecoverArmed(Vehicle v) => RecoverBoosterOnSeparation || (!RecoverOptOut && Config.Current.Starship.RecoverBoosterByDefault && StarshipControl.HasBoosterBelow(v));
+    public bool RecoverArmed(Vehicle v, Vehicle? splitFrom = null) => RecoverBoosterOnSeparation || (!RecoverOptOut && Config.Current.Starship.RecoverBoosterByDefault && StarshipControl.HasBoosterBelow(v, splitFrom));
     public void SetRecover(bool on) { RecoverBoosterOnSeparation = on; RecoverOptOut = !on; }
 
     /// <summary>Seconds after separation before the recovered booster starts its guidance.</summary>

@@ -118,18 +118,26 @@ internal static class StarshipControl
 
     /// <summary>A Super Heavy (booster core aboard).</summary>
     /// <summary>A whole stack: a Super Heavy with something above it (not the booster flying alone).</summary>
-    public static bool HasBoosterBelow(Vehicle v)
+    public static bool HasBoosterBelow(Vehicle v) => HasBoosterBelow(v, null);
+
+    /// <summary>Booster and ship parts across one vehicle or the two pieces of a split (12-19: the split hook runs AFTER the split,
+    /// when the ship alone has no booster below; judged on both pieces the default recovery holds for every launch path).</summary>
+    public static bool HasBoosterBelow(Vehicle v, Vehicle? other2)
     {
         bool booster = false, other = false;
-        try
+        foreach (var veh in new[] { v, other2 })
         {
-            foreach (Part p in v.Parts.Parts)
+            if (veh == null) continue;
+            try
             {
-                if (IsBoosterPart(p.Template.Id)) booster = true;
-                else if (p.Template.Id.StartsWith("KJV3_SHIP", StringComparison.Ordinal) || p.Template.Id.StartsWith("KJHLS", StringComparison.Ordinal) || p.Template.Id.StartsWith("KJ_DEPOT", StringComparison.Ordinal) || p.Template.Id.StartsWith("KJ_CARGO", StringComparison.Ordinal)) other = true;
+                foreach (Part p in veh.Parts.Parts)
+                {
+                    if (IsBoosterPart(p.Template.Id)) booster = true;
+                    else if (p.Template.Id.StartsWith("KJV3_SHIP", StringComparison.Ordinal) || p.Template.Id.StartsWith("KJHLS", StringComparison.Ordinal) || p.Template.Id.StartsWith("KJ_DEPOT", StringComparison.Ordinal) || p.Template.Id.StartsWith("KJ_CARGO", StringComparison.Ordinal)) other = true;
+                }
             }
+            catch { }
         }
-        catch { }
         return booster && other;
     }
 
