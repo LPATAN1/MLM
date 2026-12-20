@@ -1,4 +1,5 @@
 using System;
+using Brutal.Numerics;
 using HarmonyLib;
 using KittenJeb.Util;
 using KSA;
@@ -21,12 +22,42 @@ internal static class Ksa5707Fixes
             h.Patch(AccessTools.Method(typeof(Camera), nameof(Camera.TryGetSurfaceClampPositionEcl)), finalizer: new HarmonyMethod(typeof(Ksa5707Fixes), nameof(ClampFinalizer)));
             // the same divide, inlined into OnFrameCelestials: there the camera clamp's finalizer never sees it
             h.Patch(AccessTools.Method(typeof(Program), "OnFrameCelestials"), finalizer: new HarmonyMethod(typeof(Ksa5707Fixes), nameof(CelestialsFinalizer)));
-            Log.Info("KSA 5707 fixes: clutter pre-pass, camera clamp and celestials frame on");
+            h.Patch(AccessTools.Method(typeof(GroundClutterPlacementData), "PopulateLaunchPadExclusionZones"), prefix: new HarmonyMethod(typeof(Ksa5707Fixes), nameof(PadZonesPrefix)));
+            Log.Info("KSA 5707 fixes: clutter pre-pass, camera clamp, celestials frame and clutter pad zones on");
         }
         catch (Exception ex) { Log.Error("KSA 5707 fixes: hooking failed", ex); }
     }
 
     private static bool ClutterPrefix(PlanetRenderer __instance) => __instance.GroundClutterRenderer != null;
+
+    private static bool _padZonesLogged;
+
+    /// <summary>KSA 6067 GroundClutterPlacementData.PopulateLaunchPadExclusionZones throws "More launch sites than allocated for" as soon
+    /// as 6 pads are counted and ANY location follows them - Earth has exactly 6 stock pads and our 16 comms ground stations come after
+    /// them, so every player with ground clutter on crashed at start-up (player report 12-20; this install has clutter off). Same zones,
+    /// only real pads counted, extra pads beyond 6 skipped instead of thrown.</summary>
+    private static bool PadZonesPrefix(Celestial ____celestial, ref GroundClutterGpuResources.ExclusionZoneArray zones)
+    {
+        try
+        {
+            int i = 0, skipped = 0;
+            CelestialTemplate? body = ____celestial?.BodyTemplate;
+            if (body != null && ____celestial != null)
+                foreach (LocationReference location in body.Locations)
+                {
+                    if (location is not LandmarkReference { IsLaunchPad: not false } pad) continue;
+                    StaticObject? so = pad.GetStaticObject();
+                    if (so == null || so.FootprintRadius <= 0.0) continue;
+                    if (i >= 6) { skipped++; continue; }
+                    zones[i] = new float4(float3.Pack(pad.ForwardCcf), (float)((so.FootprintRadius + 50.0) / ____celestial.MeanRadius));
+                    i++;
+                }
+            for (; i < 6; i++) zones[i] = float4.Zero;
+            if (!_padZonesLogged || skipped > 0) { _padZonesLogged = true; Log.Info($"KSA fixes: clutter pad zones on {____celestial?.Id}{(skipped > 0 ? $", {skipped} pad(s) past the 6 KSA allows left without a clear circle" : "")}"); }
+            return false;
+        }
+        catch (Exception ex) { Log.Error("KSA fixes: clutter pad zones failed, KSA's own runs", ex); return true; }
+    }
 
     private static int _celestialDivides;
 
