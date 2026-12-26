@@ -54,6 +54,7 @@ internal static class OptimusCrate
     {
         if (IsCache.TryGetValue(v, out object? b)) return (bool)b;
         bool yes = false;
+        if (!CargoLift.IsSupply(v))              // the supply crate has this body too, but no robots (ColonyKit)
         foreach (Part p in v.Parts.Parts)
             if (p.Template.Id == G.Part) { yes = true; break; }
         IsCache.AddOrUpdate(v, yes);
@@ -63,7 +64,7 @@ internal static class OptimusCrate
     public static State Of(Vehicle v)
     {
         State s = States.GetOrCreateValue(v);
-        if (s.Number == 0)
+        if (s.Number == 0 && !CargoLift.IsSupply(v))
         {
             if (!Numbers.TryGetValue(v.Id, out int n))
             {
@@ -123,7 +124,9 @@ internal static class OptimusCrate
         _last = now;
         foreach (Vehicle v in Universe.CurrentSystem.All.OfType<Vehicle>())
         {
-            if (v is KittenEva || v.IsDisposed || !Is(v)) continue;
+            if (v is KittenEva || v.IsDisposed) continue;
+            if (CargoLift.IsSupply(v)) { State u = Of(v); if (!u.Found) Find(v, u); Pose(u); continue; }        // shut, no number
+            if (!Is(v)) continue;
             try { Step(v, Of(v), dt); }
             catch (Exception ex) { Log.Debug($"Optimus crate '{v.Id}': {ex.Message}"); }
         }
@@ -151,9 +154,7 @@ internal static class OptimusCrate
             if (s.PressureKpa <= 1e-6) { s.PressureCmd = 0; Log.Info($"{Name(v)}: vented, {s.GasKg:0} kg of gas in the bottles"); }
         }
         // the bank: the panels in, the loads out
-        bool dark = Dark(v);
-        double load = IdleW + (s.Doors > 0.05 ? DoorLightsW : 0) + (s.Tower >= 0.999 && dark ? SpotW : 0) + (dark ? SideLightsW : 0) + InLightsW;
-        s.BankJ = Math.Clamp(s.BankJ + (PanelWatts(v) - load) * dt, 0, BankCapJ);
+        s.BankJ = Math.Clamp(s.BankJ + (PanelWatts(v) + Base.CrateLink.GridW(v) - LoadW(v, s)) * dt, 0, BankCapJ);        // and the colony's grid (12-23)
         // the panels after the Sun, once the tower is up
         if (s.Tower > 0.75 && SunInCrate(v) is double3 sun)
         {
@@ -172,6 +173,13 @@ internal static class OptimusCrate
             s.Tilt = Toward(s.Tilt, 0, dt * 0.2);
         }
         Pose(s);
+    }
+
+    /// <summary>Its electronics, heaters and lights now (W).</summary>
+    public static double LoadW(Vehicle v, State s)
+    {
+        bool dark = Dark(v);
+        return IdleW + (s.Doors > 0.05 ? DoorLightsW : 0) + (s.Tower >= 0.999 && dark ? SpotW : 0) + (dark ? SideLightsW : 0) + InLightsW;
     }
 
     private static double AngleToward(double a, double goal, double rate)
@@ -306,7 +314,7 @@ internal static class OptimusCrate
             Set(s, $"Needle_{k}", Rt.Tr(at).Then(Rt.Rot(Z, sg > 0 ? 0 : Math.PI)).Then(Rt.Rot(Y, -cw)));
         }
         // the number: the digits it has shown, the others inside the wall
-        string digits = s.Number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        string digits = s.Number == 0 ? "" : s.Number.ToString(System.Globalization.CultureInfo.InvariantCulture);
         if (digits.Length > 2) digits = digits.Substring(digits.Length - 2);
         for (int slot = 0; slot < G.Slots.Length; slot++)
         {
@@ -399,6 +407,12 @@ internal static class OptimusCrate
             if (ImGui.Button("PRESSURIZE", new float2(110, 26))) _msg = Pressurize(c, true);
             ImGui.SameLine();
             if (ImGui.Button("VENT", new float2(70, 26))) _msg = Pressurize(c, false);
+            bool off = Base.CrateLink.Unplugged.Contains(c.Id);
+            if (ImGui.Button(off ? "PLUG INTO THE GRID" : "UNPLUG (TO MOVE IT)", new float2(180, 26)))
+            {
+                _msg = off ? Base.CrateLink.PlugIn(c) : Base.CrateLink.Unplug(c);
+                if (_msg.Length == 0) _msg = "nothing is joined to it: it can be moved";
+            }
             Optimus.DrawControls(c);
             ImGui.PopID();
         }

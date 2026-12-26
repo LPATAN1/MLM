@@ -25,6 +25,12 @@ namespace KittenJeb.Game;
 ///    them; same-shell links under 5,400 km are never hidden by the Earth, so a distance check is enough), ground stations
 ///    and real vehicles use KSA's own range + line-of-sight evaluator against everything else; and the graph is solved
 ///    once a second (the routes are kept between). Few satellites: KSA's own solver, every frame.
+///
+/// KSA 6121 (12-24): the network is a CommsSolveFrame, filled on the main thread (Gather) and solved on KSA's "CommsSolver" thread
+/// (CommsSolveFrame.Solve), two of them in turn; it is shown one frame later. So the nodes go into the frame Gather is given, what they are is
+/// kept per frame (Meta), and the solver calls are swapped inside CommsSolveFrame.Solve. KSA's new contact forecast (CommsForecastPass) takes every
+/// node for a station or a real vehicle and would throw on ours: it is given the stations, the vehicles and the three data relays, never the
+/// constellation. Without those two forecast hooks nothing is added to the network at all.
 /// </summary>
 internal static class VirtualComms
 {
@@ -37,41 +43,72 @@ internal static class VirtualComms
     /// <summary>A ground station or a real vehicle looks for satellites this far around it (m): ~horizon at 550 km.</summary>
     private const double SpecialReachM = 3_000_000;
 
-    private static AccessTools.FieldRef<CommsNode[]>? _nodes;
-    private static AccessTools.FieldRef<int>? _count;
-    private static AccessTools.FieldRef<Vehicle?[]>? _vehicleOf;
-    private static AccessTools.FieldRef<Antenna?[]>? _antennaOf;
-    private static Action<int>? _ensure;
+    // CommsSolveFrame is internal to KSA: its fields by reference
+    private static AccessTools.FieldRef<object, CommsNode[]> _fNodes = null!;
+    private static AccessTools.FieldRef<object, int> _fCount = null!;
+    private static AccessTools.FieldRef<object, Vehicle?[]> _fVehicle = null!;
+    private static AccessTools.FieldRef<object, CommsRoute[]> _fChosen = null!;
+    private static AccessTools.FieldRef<object, CommsRadioTable> _fRadios = null!;
+    private static AccessTools.FieldRef<object, bool> _fBudget = null!;
+    private static Action<object, int> _ensure = null!;
+    private static Func<object> _shown = null!;
+
+    /// <summary>What Gather put into one of KSA's two frames.</summary>
+    private sealed class Meta
+    {
+        public int FirstVirtual = -1, VirtualCount, RelayFirst = -1;
+        // node (minus the first virtual) -> the satellite and its place in _pos
+        public VirtualConstellation.VSat[] Sat = Array.Empty<VirtualConstellation.VSat>();
+        public int[] Pos = Array.Empty<int>();
+        public int Mesh = -1, MeshLength;        // the mesh whose routes this frame holds
+    }
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, Meta> Metas = new();
+    private static Meta MetaOf(object frame) => Metas.GetValue(frame, _ => new Meta());
     private static bool _failed, _logged, _solveLogged;
     private static double _solveLogAt;
 
-    // node index range of the virtual satellites in the last Gather
-    private static int _firstVirtual = -1, _virtualCount;
     // cached positions (round-robin refresh)
     private static double3[] _pos = Array.Empty<double3>();
     private static int _refreshAt;
     private static List<VirtualConstellation.VSat>? _posFor;
     private static int _posCount, _posAllCount;
-    // node (minus the first virtual) -> index in VirtualConstellation.All / _pos
-    private static int[] _nodeSat = Array.Empty<int>();
+    private static Meta _laserMeta = new();
     private static int[] _sampleIdx = Array.Empty<int>();
 
     public static void Apply(Harmony h)
     {
         try
         {
+            Type? frame = AccessTools.TypeByName("KSA.CommsSolveFrame"), pass = AccessTools.TypeByName("KSA.CommsForecastPass");
             var gather = AccessTools.Method(typeof(CommsNetwork), "Gather");
-            var ensure = AccessTools.Method(typeof(CommsNetwork), "EnsureNodeCapacity");
             var update = AccessTools.Method(typeof(CommsNetwork), nameof(CommsNetwork.Update));
-            if (gather == null || ensure == null || update == null) { Log.Info("virtual comms: CommsNetwork not found (no comms network in this KSA)"); return; }
-            _nodes = AccessTools.StaticFieldRefAccess<CommsNode[]>(AccessTools.Field(typeof(CommsNetwork), "_nodes"));
-            _count = AccessTools.StaticFieldRefAccess<int>(AccessTools.Field(typeof(CommsNetwork), "_nodeCount"));
-            _vehicleOf = AccessTools.StaticFieldRefAccess<Vehicle?[]>(AccessTools.Field(typeof(CommsNetwork), "_vehicleOf"));
-            _antennaOf = AccessTools.StaticFieldRefAccess<Antenna?[]>(AccessTools.Field(typeof(CommsNetwork), "_antennaOf"));
-            _ensure = (Action<int>)Delegate.CreateDelegate(typeof(Action<int>), ensure);
+            var shown = AccessTools.Field(typeof(CommsNetwork), "_shown");
+            var solve = frame == null ? null : AccessTools.Method(frame, "Solve");
+            var ensure = frame == null ? null : AccessTools.Method(frame, "EnsureCapacity");
+            var copy = pass == null ? null : AccessTools.Method(pass, "CopyNodes");
+            var source = pass == null ? null : AccessTools.Method(pass, "SourceOf");
+            if (gather == null || update == null || shown == null || solve == null || ensure == null || copy == null || source == null)
+            { Log.Warn("virtual comms: KSA's comms network has changed - the virtual Starlinks and the data relays are out of it"); return; }
+            _fNodes = AccessTools.FieldRefAccess<CommsNode[]>(frame, "Nodes");
+            _fCount = AccessTools.FieldRefAccess<int>(frame, "NodeCount");
+            _fVehicle = AccessTools.FieldRefAccess<Vehicle?[]>(frame, "VehicleOf");
+            _fChosen = AccessTools.FieldRefAccess<CommsRoute[]>(frame, "ChosenRoutes");
+            _fRadios = AccessTools.FieldRefAccess<CommsRadioTable>(frame, "Radios");
+            _fBudget = AccessTools.FieldRefAccess<bool>(frame, "LinkBudget");
+            var pf = System.Linq.Expressions.Expression.Parameter(typeof(object)); var pn = System.Linq.Expressions.Expression.Parameter(typeof(int));
+            _ensure = System.Linq.Expressions.Expression.Lambda<Action<object, int>>(System.Linq.Expressions.Expression.Call(System.Linq.Expressions.Expression.Convert(pf, frame!), ensure, pn), pf, pn).Compile();
+            _shown = System.Linq.Expressions.Expression.Lambda<Func<object>>(System.Linq.Expressions.Expression.Convert(System.Linq.Expressions.Expression.Field(null, shown), typeof(object))).Compile();
+            // the forecast first: with our nodes in the network and without these two it would throw every frame
+            _forecastCopies = 0;
+            h.Patch(copy, transpiler: new HarmonyMethod(typeof(VirtualComms), nameof(ForecastCopyTranspiler)));
+            if (_forecastCopies != 1) { Log.Warn($"virtual comms: the forecast's node copy has changed ({_forecastCopies}) - the virtual Starlinks and the data relays are out of the network"); return; }
+            h.Patch(source, prefix: new HarmonyMethod(typeof(VirtualComms), nameof(ForecastSourcePrefix)));
+            _solverCalls = 0;
+            h.Patch(solve, prefix: new HarmonyMethod(typeof(VirtualComms), nameof(FrameSolvePrefix)), transpiler: new HarmonyMethod(typeof(VirtualComms), nameof(FrameSolveTranspiler)));
+            if (_solverCalls != 5) Log.Warn($"virtual comms: expected 5 solver calls in CommsSolveFrame.Solve, replaced {_solverCalls}");
+            _satellites = _solverCalls == 5;
             h.Patch(gather, postfix: new HarmonyMethod(typeof(VirtualComms), nameof(GatherPostfix)));
-            h.Patch(update, transpiler: new HarmonyMethod(typeof(VirtualComms), nameof(UpdateTranspiler)),
-                prefix: new HarmonyMethod(typeof(VirtualComms), nameof(UpdateTimePre)), postfix: new HarmonyMethod(typeof(VirtualComms), nameof(UpdateTimePost)));
+            h.Patch(update, prefix: new HarmonyMethod(typeof(VirtualComms), nameof(UpdateTimePre)), postfix: new HarmonyMethod(typeof(VirtualComms), nameof(UpdateTimePost)));
             Log.Info("virtual comms: every virtual Starlink relays in KSA's comms network (neighbour mesh, solved once a second)");
         }
         catch (Exception ex) { Log.Error("virtual comms: hook failed", ex); }
@@ -81,19 +118,88 @@ internal static class VirtualComms
     private static void UpdateTimePre() => _updT0 = Stopwatch.GetTimestamp();
     private static void UpdateTimePost()
     {
+        // the lasers of the network KSA shows (its two frames take turns: the other one is being solved)
+        try
+        {
+            object f = _shown();
+            int n = _fCount(f);
+            Meta m = MetaOf(f);
+            if (n > 0) RecordLasers(_fNodes(f).AsSpan(0, n), _fChosen(f).AsSpan(0, n), m.FirstVirtual, m, _fVehicle(f));
+        }
+        catch (Exception ex) { Log.Debug($"lasers: {ex.Message}"); }
         double ms = (Stopwatch.GetTimestamp() - _updT0) * 1000.0 / Stopwatch.Frequency;
         if (ms >= 15 && Environment.TickCount64 / 1000.0 - _updLogAt > 5) { _updLogAt = Environment.TickCount64 / 1000.0; Log.Info($"SLOW comms.update (KSA, all of it): {ms:0.0} ms"); }
     }
     private static double _updLogAt;
+    private static int _forecastCopies, _solverCalls;
+    private static bool _satellites;
+
+    // ------------------------------------------------------------------ KSA's contact forecast (6121)
+
+    /// <summary>CommsForecastPass.CopyNodes: the network without the constellation (it has no vehicles behind it, and the forecast solves all pairs).</summary>
+    private static IEnumerable<CodeInstruction> ForecastCopyTranspiler(IEnumerable<CodeInstruction> code)
+    {
+        var get = AccessTools.PropertyGetter(typeof(CommsNetwork), "Nodes");
+        var ours = AccessTools.Method(typeof(VirtualComms), nameof(ForecastNodes));
+        foreach (var c in code)
+        {
+            if (get != null && c.Calls(get)) { c.operand = ours; _forecastCopies++; }
+            yield return c;
+        }
+    }
+
+    public static ReadOnlySpan<CommsNode> ForecastNodes()
+    {
+        object f = _shown();
+        Meta m = MetaOf(f);
+        int n = _fCount(f);
+        return _fNodes(f).AsSpan(0, m.FirstVirtual >= 0 ? Math.Min(n, m.FirstVirtual) : n);
+    }
+
+    private static System.Reflection.ConstructorInfo? _sourceCtor;
+    private static object? _landed;
+
+    /// <summary>A data relay stands still over the turning Earth: for the forecast, a "landed" node 35,800 km up.</summary>
+    private static bool ForecastSourcePrefix(int __0, ref object __result)
+    {
+        object f = _shown();
+        Meta m = MetaOf(f);
+        if (m.RelayFirst < 0 || __0 < m.RelayFirst || __0 >= m.RelayFirst + Relays.Length || _earth == null) return true;
+        if (_sourceCtor == null)
+        {
+            Type node = AccessTools.TypeByName("KSA.CommsForecastNode"), kind = AccessTools.TypeByName("KSA.CommsNodeSource");
+            _landed = Enum.Parse(kind, "Landed");
+            _sourceCtor = AccessTools.Constructor(node, new[] { kind, typeof(Vehicle), typeof(Celestial), typeof(double3) });
+        }
+        __result = _sourceCtor!.Invoke(new[] { _landed, null, _earth, RelayCcf(__0 - m.RelayFirst) });
+        return false;
+    }
+
+    private static double3 RelayCcf(int k)
+    {
+        double lon = Relays[k].LonDeg * Math.PI / 180;
+        return new double3(Math.Cos(lon), Math.Sin(lon), 0) * GeoRadiusM;
+    }
+
+    /// <summary>With KSA's Antenna Power & Gain rule on, a node needs a radio: one for all of ours of a kind, worked out from the range power.</summary>
+    private static (double power, int radio, int radios) RadioOf(object frame, CommsRules rules, double rangePowerM)
+    {
+        if (!_fBudget(frame)) return (rules.VehiclePower(rangePowerM), 0, 0);
+        CommsRadioTable t = _fRadios(frame);
+        int k = t.Add(CommsRadio.From(t.Bands, 0, new List<CommsBandGain>(), rangePowerM, CommsRadioKind.Antenna), rules.RangeScale);
+        return (t.UpperRangePower(k, 1), k, 1);
+    }
 
     // ------------------------------------------------------------------ nodes
 
-    private static void GatherPostfix(CelestialSystem system, UniverseTime now, CommsRules rules)
+    private static void GatherPostfix(object __0, CelestialSystem system, UniverseTime now, CommsRules rules)
     {
         using var __sw = new SlowWatch("comms.gather");
-        _firstVirtual = -1; _virtualCount = 0;
-        AddRelays(system, rules);
-        if (_failed) return;
+        object frame = __0;
+        Meta meta = MetaOf(frame);
+        meta.FirstVirtual = -1; meta.VirtualCount = 0;
+        AddRelays(frame, meta, system, rules);
+        if (_failed || !_satellites) return;
         var all = VirtualConstellation.All;
         int max = Config.Current.Starship.MaxVirtualCommsNodes;
         if (all.Count == 0 || max <= 0) return;
@@ -121,32 +227,34 @@ internal static class VirtualComms
             }
             _refreshAt = fullPos ? 0 : (_refreshAt + share) % nv;
             _posCount = nv; _posFor = all; _posAllCount = all.Count;
-            double power = rules.VehiclePower(StarlinkRangePowerM);
-            int n0 = _count!();
-            _ensure!(n0 + nv);
-            var nodes = _nodes!(); var veh = _vehicleOf!(); var ant = _antennaOf!();
+            var (power, radio, radios) = RadioOf(frame, rules, StarlinkRangePowerM);
+            int n0 = _fCount(frame);
+            _ensure(frame, n0 + nv);
+            var nodes = _fNodes(frame); var veh = _fVehicle(frame);
             int n = n0;
-            if (_nodeSat.Length < nv) Array.Resize(ref _nodeSat, Math.Max(nv, _nodeSat.Length * 2));
+            if (meta.Sat.Length < nv) { meta.Sat = new VirtualConstellation.VSat[Math.Max(nv, meta.Sat.Length * 2)]; meta.Pos = new int[meta.Sat.Length]; }
+            else if (nv < meta.VirtualCount) Array.Clear(meta.Sat);
             for (int i = 0; i < nv; i++)
             {
                 if (double.IsNaN(_pos[i].X)) continue;
-                nodes[n] = new CommsNode(_pos[i], power, CommsNodeType.Vehicle, CanRelay: true);
-                veh[n] = null; ant[n] = null;
-                _nodeSat[n - n0] = _sampleIdx[i];
+                nodes[n] = new CommsNode(_pos[i], power, CommsNodeType.Vehicle, CanRelay: true, FirstRadio: radio, RadioCount: radios);
+                veh[n] = null;
+                meta.Sat[n - n0] = all[_sampleIdx[i]];
+                meta.Pos[n - n0] = i;
                 n++;
             }
-            _count!() = n;
-            _firstVirtual = n0; _virtualCount = n - n0;
+            _fCount(frame) = n;
+            meta.FirstVirtual = n0; meta.VirtualCount = n - n0;
             if (!_logged)
             {
                 _logged = true;
-                Log.Info($"virtual comms: {_virtualCount} of {all.Count} virtual Starlinks in the comms network");
+                Log.Info($"virtual comms: {meta.VirtualCount} of {all.Count} virtual Starlinks in the comms network");
             }
         }
         catch (Exception ex)
         {
             _failed = true;
-            _firstVirtual = -1; _virtualCount = 0;
+            meta.FirstVirtual = -1; meta.VirtualCount = 0;
             Log.Error("virtual comms: adding the virtual satellites failed - left out of the network", ex);
         }
     }
@@ -159,17 +267,14 @@ internal static class VirtualComms
     private static readonly (string Name, double LonDeg)[] Relays = { ("TDRS East", -41), ("TDRS West", -174), ("TDRS Z", 85) };
     private const double GeoRadiusM = 42_164_000;
     private const double RelayRangePowerM = 1e11;   // a big dish: 100 million km of "range power" (KSA: range = sqrt(Pa Pb))
-    private static int _relayFirst = -1;
     private static Celestial? _earth;
     private static CelestialSystem? _earthFor;
     private static bool _relaysLogged;
 
-    public static bool IsRelayNode(int i) => _relayFirst >= 0 && i >= _relayFirst && i < _relayFirst + Relays.Length;
-
-    private static void AddRelays(CelestialSystem system, CommsRules rules)
+    private static void AddRelays(object frame, Meta meta, CelestialSystem system, CommsRules rules)
     {
-        _relayFirst = -1;
-        if (!Config.Current.Starship.GeoRelays || _nodes == null) return;
+        meta.RelayFirst = -1;
+        if (!Config.Current.Starship.GeoRelays) return;
         try
         {
             if (_earth == null || !ReferenceEquals(_earthFor, system))
@@ -178,109 +283,132 @@ internal static class VirtualComms
                 _earth = system.All.TryGet("Earth", out Astronomical? e) ? e as Celestial : null;
             }
             if (_earth == null) return;
-            int n0 = _count!();
-            _ensure!(n0 + Relays.Length);
-            var nodes = _nodes!(); var veh = _vehicleOf!(); var ant = _antennaOf!();
-            double power = rules.VehiclePower(RelayRangePowerM);
+            int n0 = _fCount(frame);
+            _ensure(frame, n0 + Relays.Length);
+            var nodes = _fNodes(frame); var veh = _fVehicle(frame);
+            var (power, radio, radios) = RadioOf(frame, rules, RelayRangePowerM);
             var ccf2cce = _earth.GetCcf2Cce();
             double3 c = _earth.GetPositionEcl();
             for (int k = 0; k < Relays.Length; k++)
             {
-                double lon = Relays[k].LonDeg * Math.PI / 180;
-                double3 pos = c + (new double3(Math.Cos(lon), Math.Sin(lon), 0) * GeoRadiusM).Transform(ccf2cce);
-                nodes[n0 + k] = new CommsNode(pos, power, CommsNodeType.Vehicle, CanRelay: true);
-                veh[n0 + k] = null; ant[n0 + k] = null;
+                nodes[n0 + k] = new CommsNode(c + RelayCcf(k).Transform(ccf2cce), power, CommsNodeType.Vehicle, CanRelay: true, FirstRadio: radio, RadioCount: radios);
+                veh[n0 + k] = null;
             }
-            _count!() = n0 + Relays.Length;
-            _relayFirst = n0;
+            _fCount(frame) = n0 + Relays.Length;
+            meta.RelayFirst = n0;
             if (!_relaysLogged) { _relaysLogged = true; Log.Info($"comms: {Relays.Length} geostationary data relays (TDRS East 41 W, West 174 W, Z 85 E) in the network"); }
         }
-        catch (Exception ex) { _relayFirst = -1; Log.Debug($"comms: relays: {ex.Message}"); }
+        catch (Exception ex) { meta.RelayFirst = -1; Log.Debug($"comms: relays: {ex.Message}"); }
     }
 
     // ------------------------------------------------------------------ solver
 
-    private static IEnumerable<CodeInstruction> UpdateTranspiler(IEnumerable<CodeInstruction> code)
+    // all of this runs on KSA's CommsSolver thread (one), except the mesh jobs
+    private static Meta _solving = new();
+    private static bool _meshed, _meshNew;
+
+    private static void FrameSolvePrefix(object __instance) => _solving = MetaOf(__instance);
+
+    private static IEnumerable<CodeInstruction> FrameSolveTranspiler(IEnumerable<CodeInstruction> code)
     {
-        var solve = AccessTools.Method(typeof(CommsGraph), nameof(CommsGraph.Solve));
-        var ours = AccessTools.Method(typeof(VirtualComms), nameof(SmartSolve));
-        int n = 0;
+        var swap = new Dictionary<System.Reflection.MethodInfo, System.Reflection.MethodInfo>();
+        foreach (var (theirs, ours) in new[] { (nameof(CommsGraph.Solve), nameof(SmartSolve)), (nameof(CommsGraph.SolveControlPoints), nameof(SmartControlPoints)),
+            (nameof(CommsGraph.SolveStrongest), nameof(SmartStrongest)), (nameof(CommsGraph.CopyControlRoutes), nameof(SmartCopyControl)), (nameof(CommsGraph.ChooseRoutes), nameof(SmartChoose)) })
+            if (AccessTools.Method(typeof(CommsGraph), theirs) is { } a && AccessTools.Method(typeof(VirtualComms), ours) is { } b) swap[a] = b;
         foreach (var c in code)
         {
-            if (c.Calls(solve)) { c.operand = ours; n++; }
+            if (c.operand is System.Reflection.MethodInfo m && swap.TryGetValue(m, out var to)) { c.operand = to; _solverCalls++; }
             yield return c;
         }
-        if (n != 1) Log.Warn($"virtual comms: expected 1 CommsGraph.Solve call in CommsNetwork.Update, replaced {n}");
+    }
+
+    // with the mesh: the vehicles with a crew that control probes, only among the real ones; the strongest route is the mesh's too; and nothing
+    // of it again until there is a new mesh (each of KSA's two frames keeps its own routes)
+    public static void SmartControlPoints(ReadOnlySpan<CommsNode> nodes, CommsOccluders occluders, ILinkEvaluator evaluator, Span<CommsRoute> routes, Span<double> lengths, Span<int> settled)
+    {
+        int n = _meshed ? _solving.FirstVirtual : nodes.Length;
+        if (!_meshed || _meshNew) CommsGraph.SolveControlPoints(nodes[..n], occluders, evaluator, routes[..n], lengths[..n], settled[..n]);
+        if (!_meshed || !_meshNew) return;
+        if (_fewest.Length < routes.Length) _fewest = new CommsRoute[routes.Length + 64];
+        routes.CopyTo(_fewest);
+    }
+    private static CommsRoute[] _fewest = Array.Empty<CommsRoute>();
+
+    public static void SmartStrongest(ReadOnlySpan<CommsNode> nodes, CommsOccluders occluders, ILinkEvaluator evaluator, Span<CommsRoute> routes, Span<double> costs, Span<int> heap, Span<int> heapIndex)
+    {
+        if (!_meshed) CommsGraph.SolveStrongest(nodes, occluders, evaluator, routes, costs, heap, heapIndex);
+        else if (_meshNew) _fewest.AsSpan(0, nodes.Length).CopyTo(routes);
+    }
+
+    public static void SmartCopyControl(ReadOnlySpan<CommsRoute> fewestHops, Span<CommsRoute> strongest)
+    {
+        if (!_meshed) CommsGraph.CopyControlRoutes(fewestHops, strongest);
+    }
+
+    public static void SmartChoose(ReadOnlySpan<CommsRoute> fewestHops, ReadOnlySpan<CommsRoute> strongest, ReadOnlySpan<CommsRouting> routing, Span<CommsRoute> chosen, Span<int> relayedThrough, Span<CommsLinkUse> linkUse)
+    {
+        if (!_meshed || _meshNew) CommsGraph.ChooseRoutes(fewestHops, strongest, routing, chosen, relayedThrough, linkUse);
     }
 
     private static readonly Stopwatch Clock = Stopwatch.StartNew();
     private static double _lastSolveS = double.NegativeInfinity;
-    private static int _lastSolvedCount = -1;
-    private static readonly Dictionary<(long, long, long), List<int>> Grid = new();
-    private static readonly Dictionary<(long, long, long), List<int>> CGrid = new();
-    private static readonly Stack<List<int>> Spare = new();
+    private static readonly Dictionary<(long, long, long), List<int>> Grid = new(), CGrid = new(), BgGrid = new(), BgCGrid = new();
+    private static readonly Stack<List<int>> SolveSpare = new(), BgSpare = new(), Spare = new();     // (Spare: the lasers', main thread)
+    private static readonly ILinkEvaluator RangeOnly = new RangeAndSightEvaluator();
 
-    /// <summary>Same signature as CommsGraph.Solve (the call is swapped in CommsNetwork.Update).</summary>
-    // the mesh is solved on a worker thread from a copy of the nodes (12-13: 120 ms on the main thread every second
-    // with a million satellites - 300 ms hitches); its routes are copied in when ready, for the same node layout
+    // the mesh is solved once a second on a worker from copies of the nodes and the bodies (12-13: 120 ms with a million satellites; KSA waits for
+    // its CommsSolver thread at the end of each frame); at once only when the nodes are others: a route may never lead to a node that is not there
     private static System.Threading.Tasks.Task<(CommsRoute[] Routes, double Link, int Cells, double Ms)>? _job;
-    private static int _jobLength, _jobFirst;
-    private static bool _haveRoutes;
-    private static readonly Dictionary<(long, long, long), List<int>> BgGrid = new(), BgCGrid = new();
-    private static readonly Stack<List<int>> BgSpare = new();
+    private static int _jobLength, _jobFirst, _meshLength = -1, _meshFirst, _meshId;
+    private static CommsRoute[] _mesh = Array.Empty<CommsRoute>();
 
-    /// <summary>Same signature as CommsGraph.Solve (the call is swapped in CommsNetwork.Update).</summary>
+    /// <summary>Same signature as CommsGraph.Solve (the call is swapped in CommsSolveFrame.Solve).</summary>
     public static void SmartSolve(ReadOnlySpan<CommsNode> nodes, CommsOccluders occluders, ILinkEvaluator evaluator, Span<CommsRoute> routes, Span<int> queue)
     {
-        using var __sw = new SlowWatch("comms.solve(main)");
-        int first = _firstVirtual, nv = _virtualCount;
-        if (nodes.Length <= SmartAbove || first < 0 || nv <= 0 || first + nv != nodes.Length)
+        Meta m = _solving;
+        int first = m.FirstVirtual, nv = m.VirtualCount;
+        _meshed = nodes.Length > SmartAbove && first >= 0 && nv > 0 && first + nv == nodes.Length;
+        if (!_meshed)
         {
+            m.Mesh = -1; _meshLength = -1;
             CommsGraph.Solve(nodes, occluders, evaluator, routes, queue);
-            _lastSolvedCount = -1; _haveRoutes = false;
-            RecordLasers(nodes, routes, first);
             return;
         }
         double t = Clock.Elapsed.TotalSeconds;
-        // a finished job for this layout: its routes in
+        if (evaluator is LinkBudgetEvaluator) evaluator = RangeOnly;       // (its radio table is the frame's, not for another thread; the range power says the same)
         if (_job != null && _job.IsCompleted)
         {
-            if (_job.Status == System.Threading.Tasks.TaskStatus.RanToCompletion && _jobLength == nodes.Length && _jobFirst == first)
-            {
-                var res = _job.Result;
-                res.Routes.AsSpan(0, nodes.Length).CopyTo(routes);
-                _haveRoutes = true; _lastSolvedCount = nodes.Length;
-                RecordLasers(nodes, routes, first);
-                if (!_solveLogged || t - _solveLogAt > 10)
-                {
-                    _solveLogged = true; _solveLogAt = t;
-                    int connected = 0;
-                    for (int i = first; i < nodes.Length; i++) if (routes[i].Status == SignalStatus.Connected) connected++;
-                    Log.Info($"virtual comms: mesh solved in {res.Ms:0.0} ms on a worker - {nv} satellites, links up to {res.Link / 1000:0} km, {connected} with a route home, {res.Cells} grid cells");
-                }
-            }
-            else if (_job.IsFaulted) Log.Warn($"virtual comms: mesh worker failed ({_job.Exception?.InnerException?.Message})");
+            if (_job.IsFaulted) Log.Warn($"virtual comms: mesh worker failed ({_job.Exception?.InnerException?.Message})");
+            else if (_jobLength == nodes.Length && _jobFirst == first) Take(_job.Result, t, "on a worker");
             _job = null;
         }
-        // the very first time (nothing to show yet): solve here once
-        if (!_haveRoutes)
+        if (_meshLength != nodes.Length || _meshFirst != first)
         {
-            var snap = nodes.ToArray();
-            var r = SolveMesh(snap, first, nv, occluders, evaluator, new CommsRoute[snap.Length], new int[snap.Length], Grid, CGrid, Spare);
-            r.Routes.AsSpan(0, nodes.Length).CopyTo(routes);
-            _haveRoutes = true; _lastSolvedCount = nodes.Length; _lastSolveS = t;
-            RecordLasers(nodes, routes, first);
-            return;
+            Take(SolveMesh(nodes.ToArray(), first, nv, occluders, evaluator, new CommsRoute[nodes.Length], new int[nodes.Length], Grid, CGrid, SolveSpare), t, "at once");
+            _lastSolveS = t;
         }
-        // once a second, a new job; meanwhile KSA keeps the routes it has
-        if (_job == null && t - _lastSolveS >= 1.0)
+        else if (_job == null && t - _lastSolveS >= 1.0)
         {
             _lastSolveS = t;
             var snap = nodes.ToArray();
+            var bodies = new CommsOccluder[occluders.Count];
+            for (int i = 0; i < bodies.Length; i++) bodies[i] = occluders[i];
             _jobLength = snap.Length; _jobFirst = first;
-            int f = first, n = nv;
+            int f = first, n = nv; var ev = evaluator;
             _job = System.Threading.Tasks.Task.Run(() =>
-                SolveMesh(snap, f, n, occluders, evaluator, new CommsRoute[snap.Length], new int[snap.Length], BgGrid, BgCGrid, BgSpare));
+                SolveMesh(snap, f, n, CommsOccluders.From(bodies), ev, new CommsRoute[snap.Length], new int[snap.Length], BgGrid, BgCGrid, BgSpare));
+        }
+        _meshNew = m.Mesh != _meshId || m.MeshLength != nodes.Length;
+        if (_meshNew) { _mesh.AsSpan(0, nodes.Length).CopyTo(routes); m.Mesh = _meshId; m.MeshLength = nodes.Length; }
+
+        void Take((CommsRoute[] Routes, double Link, int Cells, double Ms) r, double at, string how)
+        {
+            _mesh = r.Routes; _meshLength = r.Routes.Length; _meshFirst = first; _meshId++;
+            if (_solveLogged && at - _solveLogAt <= 10) return;
+            _solveLogged = true; _solveLogAt = at;
+            int connected = 0;
+            for (int i = first; i < r.Routes.Length; i++) if (r.Routes[i].Status == SignalStatus.Connected) connected++;
+            Log.Info($"virtual comms: mesh solved in {r.Ms:0.0} ms {how} - {nv} satellites, links up to {r.Link / 1000:0} km, {connected} with a route home, {r.Cells} grid cells");
         }
     }
 
@@ -323,7 +451,7 @@ internal static class VirtualComms
         int head = 0, tail = 0;
         for (int i = 0; i < nodes.Length; i++)
         {
-            if (nodes[i].Type == CommsNodeType.Station) { routes[i] = new CommsRoute(SignalStatus.Connected, -1, 0, i, -1); queue[tail++] = i; }
+            if (nodes[i].Type == CommsNodeType.Station) { routes[i] = new CommsRoute(SignalStatus.Connected, -1, 0, i, -1, -1, 1.0); queue[tail++] = i; }
             else routes[i] = CommsRoute.Lost;
         }
         int reach = (int)Math.Ceiling(SpecialReachM / Coarse);
@@ -338,7 +466,7 @@ internal static class VirtualComms
             {
                 if (routes[j].Status == SignalStatus.Connected) continue;
                 if (uSat && (nodes[j].PositionEcl - a.PositionEcl).LengthSquared() > SpecialReachM * SpecialReachM) continue;
-                if (evaluator.Evaluate(in a, in nodes[j], occluders).State == LinkState.Linked) LinkA(routes, queue, ref tail, u, j);
+                if (evaluator.Evaluate(in a, in nodes[j], occluders).State == LinkState.Linked) LinkA(nodes, routes, queue, ref tail, u, j);
             }
             // satellites around: a satellite's mesh neighbours (distance only), or what a station / vehicle can see
             var g = uSat ? grid : cgrid;
@@ -355,7 +483,7 @@ internal static class VirtualComms
                     bool ok = uSat
                         ? (nodes[j].PositionEcl - a.PositionEcl).LengthSquared() <= link2
                         : evaluator.Evaluate(in a, in nodes[j], occluders).State == LinkState.Linked;
-                    if (ok) LinkA(routes, queue, ref tail, u, j);
+                    if (ok) LinkA(nodes, routes, queue, ref tail, u, j);
                 }
             }
         }
@@ -363,9 +491,11 @@ internal static class VirtualComms
         return (routes, link, grid.Count, ms);
     }
 
-    private static void LinkA(CommsRoute[] routes, int[] queue, ref int tail, int from, int to)
+    private static void LinkA(CommsNode[] nodes, CommsRoute[] routes, int[] queue, ref int tail, int from, int to)
     {
-        routes[to] = new CommsRoute(SignalStatus.Connected, from, routes[from].Hops + 1, routes[from].Station, -1);
+        double d = double3.Distance(nodes[from].PositionEcl, nodes[to].PositionEcl);
+        double strength = routes[from].Strength * CommsGraph.LinkStrength(d, Math.Sqrt(nodes[from].RangePowerMeters * nodes[to].RangePowerMeters));
+        routes[to] = new CommsRoute(SignalStatus.Connected, from, routes[from].Hops + 1, routes[from].Station, -1, -1, strength, routes[from].PathLength + d);
         queue[tail++] = to;
     }
 
@@ -453,15 +583,15 @@ internal static class VirtualComms
 
     /// <summary>The laser mesh as the real one: every satellite (virtual or a real Starlink) to its 4 nearest neighbours
     /// within the link range (two in its plane, two in the planes beside it, in a real shell), once a second.</summary>
-    private static void RecordLasers(ReadOnlySpan<CommsNode> nodes, ReadOnlySpan<CommsRoute> routes, int first)
+    private static void RecordLasers(ReadOnlySpan<CommsNode> nodes, ReadOnlySpan<CommsRoute> routes, int first, Meta meta, Vehicle?[] veh)
     {
         using var __sw = new SlowWatch("lasers.record");
         if (!Config.Current.Starship.StarlinkLasers) { Lasers.Clear(); PartnerIndex.Clear(); return; }
         double t = Clock.Elapsed.TotalSeconds;
         if (nodes.Length == _lasersFor && t - _lasersAt < 1.0) return;
         _lasersAt = t; _lasersFor = nodes.Length;
+        _laserMeta = meta;
         Lasers.Clear(); SatNodes.Clear(); LPairs.Clear();
-        var veh = _vehicleOf!();
         // only the satellites near the camera: no other beam is ever drawn (100,000 every second was a hitch, 12-13)
         double3 camEcl = default; bool haveCam = false;
         try { camEcl = Program.MainViewport.GetCamera().PositionEcl; haveCam = true; } catch { }
@@ -594,9 +724,7 @@ internal static class VirtualComms
         if (first >= 0 && node >= first)
         {
             int k = node - first;
-            if (k >= _nodeSat.Length) return false;
-            int idx = _nodeSat[k];
-            return idx >= 0 && idx < VirtualConstellation.All.Count;
+            return k < _laserMeta.VirtualCount && _laserMeta.Sat[k] != null;
         }
         Vehicle? v = node < veh.Length ? veh[node] : null;
         return v != null && !v.IsDisposed && SatelliteControl.IsSatellite(v);
@@ -607,10 +735,7 @@ internal static class VirtualComms
         if (first >= 0 && node >= first)
         {
             int k = node - first;
-            if (k >= _nodeSat.Length) return null;
-            int idx = _nodeSat[k];
-            var all = VirtualConstellation.All;
-            return idx >= 0 && idx < all.Count ? new End(all[idx], idx, null) : null;
+            return k < _laserMeta.VirtualCount && _laserMeta.Sat[k] is { } sat ? new End(sat, _laserMeta.Pos[k], null) : null;
         }
         Vehicle? v = node < veh.Length ? veh[node] : null;
         return v != null && !v.IsDisposed && SatelliteControl.IsSatellite(v) ? new End(null, -1, v) : null;

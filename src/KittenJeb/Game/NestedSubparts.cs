@@ -6,13 +6,6 @@ using KSA;
 
 namespace KittenJeb.Game;
 
-/// <summary>
-/// KSA builds a subpart's own subparts (a SubPart template may hold SubPart instances), but a part tree only registers
-/// the modules of each part and of its FIRST-level subparts (PartTree.TransferPart, AddModulesAndStaticParts,
-/// CreateFromNewSinglePart). Anything deeper had no model drawn, no collider, no animation: the the old tower parts Mechazilla's
-/// chopstick arms hang from its trolley (part -> trolley -> arms) and were simply not there. This registers the deeper
-/// levels the same way. Removal needs nothing: a transfer removes from the old tree whatever the new one holds.
-/// </summary>
 internal static class NestedSubparts
 {
     private static FieldInfo? _noPrevious;

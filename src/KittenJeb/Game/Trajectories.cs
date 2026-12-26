@@ -11,13 +11,6 @@ using KSA;
 
 namespace KittenJeb.Game;
 
-/// <summary>
-/// Trajectories (as the the old part format mod): the controlled vehicle's path through the atmosphere, with drag, predicted a few
-/// times per second and drawn over the flight and map views, the impact point marked on the ground, and an optional
-/// target to compare it with. Same integrator as LAND (gravity, drag against the rotating atmosphere, terrain), with
-/// the drag of the chosen descent profile: engines first (retrograde), nose first (prograde), the current attitude,
-/// or - while LAND flies - the drag LAND has measured in flight.
-/// </summary>
 internal static class Trajectories
 {
     internal enum Profile { Auto, Retrograde, Prograde, CurrentAttitude, NoDrag }

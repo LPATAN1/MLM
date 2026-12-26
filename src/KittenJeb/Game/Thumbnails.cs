@@ -8,13 +8,6 @@ using KSA.Rendering.Thumbnails;
 
 namespace KittenJeb.Game;
 
-/// <summary>
-/// Editor part icons of the converted the old part format parts. KSA's thumbnail builds one entry per subpart and keeps ONE static and
-/// ONE dynamic model of it (the last of each); stock subparts have a single model, but a converted the old part format subpart has one
-/// per material (M0, M1, M2...): the icon showed a fragment of the part, framed on that fragment. Nested subparts
-/// (the tower sections) were left out too. After KSA's AddPart, every other model is added as an entry of its own at
-/// the subpart's place (at the root, so it also counts for the framing), and nested subparts under their parent.
-/// </summary>
 internal static class Thumbnails
 {
     public static bool Install(Harmony h)

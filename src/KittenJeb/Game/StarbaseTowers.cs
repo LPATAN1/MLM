@@ -110,12 +110,12 @@ internal static class StarbaseTowers
 
     /// <summary>A saved build stood on this pad, tanks full as the editor set them, no control or camera change (the mission menu).
     /// Its id: idBase, or idBase_2, _3... (RendezvousLaunch.CraftKey drops that number, the ascent learnt for the build still applies).</summary>
-    public static Vehicle? SpawnOn(int pad, string craft, string idBase, Action<PartTree>? complete = null)
+    public static Vehicle? SpawnOn(int pad, string craft, string idBase, Action<PartTree>? complete = null, Func<PartTree?>? load = null)
     {
         if (!Universe.CurrentSystem!.All.TryGet("Earth", out Astronomical? ea) || ea is not Celestial earth) return null;
         var saves = AccessTools.Property(typeof(VehicleSaves), "Saves")?.GetValue(null) as LookupCollection<VehicleSave>;
         if (saves == null || !saves.TryGet(craft, out VehicleSave save)) { Log.Warn($"starbase towers: craft '{craft}' not saved"); return null; }
-        PartTree? tree = save.Load(Program.MainViewport);
+        PartTree? tree = load != null ? load() : save.Load(Program.MainViewport);
         if (tree == null) { Log.Warn($"starbase towers: craft '{craft}' did not load"); return null; }
         complete?.Invoke(tree);
         tree.ApplyTankAssignments();

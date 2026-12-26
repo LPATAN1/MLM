@@ -37,7 +37,8 @@ internal static class StarAntSave
 
     private sealed class File
     {
-        public CargoLift.SavedLift Lift { get; set; } = new();
+        public CargoLift.SavedLift Lift { get; set; } = new();                  // the first ship's: all there was before 12-24
+        public List<CargoLift.SavedLift>? Lifts { get; set; }                     // every cargo ship's
         public List<AntRow> Ants { get; set; } = new();
         public List<Dictionary<string, JsonElement>> Jobs { get; set; } = new();
         public List<DownRow> Down { get; set; } = new();
@@ -45,6 +46,8 @@ internal static class StarAntSave
         public List<Optimus.Saved> Robots { get; set; } = new();
         public global::KittenJeb.Game.Base.BaseWorld.Saved? Base { get; set; }
         public global::KittenJeb.Game.Sci.SciWorld.Saved? Sci { get; set; }
+        /// <summary>The company's money (Econ.Money.Saved), written apart: whatever goes wrong with it, the colony is saved.</summary>
+        public JsonElement? Econ { get; set; }
     }
 
     private static readonly HashSet<string> KnownIds = new();
@@ -75,7 +78,8 @@ internal static class StarAntSave
     {
         try
         {
-            var f = new File { Lift = CargoLift.SaveState(), Crates = OptimusCrate.SaveAll(), Robots = Optimus.SaveAll(), Base = global::KittenJeb.Game.Base.BaseWorld.Save(), Sci = global::KittenJeb.Game.Sci.SciWorld.Save() };
+            var lifts = CargoLift.SaveAll();
+            var f = new File { Lift = lifts.FirstOrDefault() ?? new(), Lifts = lifts, Crates = OptimusCrate.SaveAll(), Robots = Optimus.SaveAll(), Base = global::KittenJeb.Game.Base.BaseWorld.Save(), Sci = global::KittenJeb.Game.Sci.SciWorld.Save() };
             if (Universe.CurrentSystem != null)
                 foreach (Vehicle u in Universe.CurrentSystem.All.OfType<Vehicle>())
                 {
@@ -85,8 +89,9 @@ internal static class StarAntSave
             foreach (StarAntCarry.Job j in StarAntCarry.Jobs) f.Jobs.Add(Pack(j));
             foreach (var (crate, d) in StarAntCarry.SetDownAt)
                 if (!crate.IsDisposed) f.Down.Add(new DownRow { Crate = crate.Id, At = A(d.at), Up = A(d.up), Y = A(d.y) });
+            try { f.Econ = JsonSerializer.SerializeToElement(Econ.Money.S); } catch (Exception ex) { Log.Error("money: not saved", ex); }
             System.IO.File.WriteAllText(System.IO.Path.Combine(directory.FullName, SaveFile), JsonSerializer.Serialize(f));
-            Log.Info($"StarAnt save: {f.Ants.Count} unit(s), {f.Jobs.Count} team(s), {f.Down.Count} crate(s) set down, {f.Lift.Aboard} aboard");
+            Log.Info($"StarAnt save: {f.Ants.Count} unit(s), {f.Jobs.Count} team(s), {f.Down.Count} crate(s) set down, {lifts.Count} cargo ship(s), aboard {string.Join(", ", lifts.Select(l => $"{2 - l.Out} crate(s) + {l.Aboard} units"))}");
         }
         catch (Exception ex) { Log.Error("StarAnt save: writing failed", ex); }
     }
@@ -116,9 +121,15 @@ internal static class StarAntSave
     }
 
     // ------------------------------------------------------------------ loading
+    /// <summary>With the vehicle editor open the game refuses to load (UncompressedSave.Load): then nothing of ours may change either (12-25).</summary>
+    internal static bool Refused(bool editorOpen) { _refused = editorOpen; return editorOpen; }
+    private static bool _refused;
+
     private static void LoadPrefix()
     {
+        if (Refused(Program.IsEditorOpen)) { Log.Info("StarAnt save: not loaded, the vehicle editor is open"); return; }
         _pending = null;
+        Econ.Money.BeginLoad();
         KnownIds.Clear();
         StarAntCarry.Jobs.Clear();
         StarAntCarry.SetDownAt.Clear();
@@ -132,12 +143,15 @@ internal static class StarAntSave
 
     private static void LoadPostfix(UncompressedSave __instance)
     {
+        if (_refused) return;
         try
         {
             string path = System.IO.Path.Combine(__instance.Directory.FullName, SaveFile);
             if (!System.IO.File.Exists(path)) return;
             _pending = JsonSerializer.Deserialize<File>(System.IO.File.ReadAllText(path));
             _waitFrames = 0;
+            // at once: which crate is which (Cargo.IsSupply) is asked from the vehicles' first frame
+            try { if (_pending?.Econ is { ValueKind: JsonValueKind.Object } e) Econ.Money.Load(e.Deserialize<Econ.Money.Saved>()); } catch (Exception ex) { Log.Error("money: not read, starting again", ex); Econ.Money.BeginLoad(); }
             if (_pending != null) foreach (AntRow a in _pending.Ants) KnownIds.Add(a.Id);
             Log.Info($"StarAnt save: read ({_pending?.Ants.Count} unit(s), {_pending?.Jobs.Count} team(s)), applied once the vehicles are there");
         }
@@ -152,15 +166,15 @@ internal static class StarAntSave
         var all = new Dictionary<string, Vehicle>();
         foreach (Vehicle k in Universe.CurrentSystem.All.OfType<Vehicle>()) if (!k.IsDisposed) all[k.Id] = k;
         Vehicle? ById(string id) => all.TryGetValue(id, out Vehicle? v) ? v : null;
-        bool allThere = f.Ants.All(a => all.ContainsKey(a.Id)) && f.Down.All(d => all.ContainsKey(d.Crate)) && (f.Lift.Ship == null || all.ContainsKey(f.Lift.Ship));
+        bool allThere = f.Ants.All(a => all.ContainsKey(a.Id)) && f.Down.All(d => all.ContainsKey(d.Crate)) && (f.Lift.Ship == null || all.ContainsKey(f.Lift.Ship)) && (f.Lifts == null || f.Lifts.All(l => l.Id == null || all.ContainsKey(l.Id)));
         if (!allThere && ++_waitFrames < 600) return;
         _pending = null;
         try
         {
-            CargoLift.LoadState(f.Lift, ById);
             OptimusCrate.LoadAll(f.Crates, ById);
             Optimus.LoadAll(f.Robots, ById);
             Base.BaseWorld.Load(f.Base);
+            CargoLift.LoadAll(f.Lifts, f.Lift, ById);            // after the sites: the supply container is one
             Sci.SciWorld.Load(f.Sci);
             foreach (AntRow a in f.Ants)
             {
@@ -173,7 +187,7 @@ internal static class StarAntSave
             int teams = 0;
             foreach (var row in f.Jobs)
                 if (Unpack(row, ById) is StarAntCarry.Job j) { StarAntCarry.Jobs.Add(j); teams++; }
-            Log.Info($"StarAnt save: back as saved: {f.Ants.Count(a => all.ContainsKey(a.Id))} unit(s), {teams} of {f.Jobs.Count} team(s), {f.Down.Count} crate(s) set down, {CargoLift.AntsAboard} aboard{(allThere ? "" : " (some vehicles missing)")}");
+            Log.Info($"StarAnt save: back as saved: {f.Ants.Count(a => all.ContainsKey(a.Id))} unit(s), {teams} of {f.Jobs.Count} team(s), {f.Down.Count} crate(s) set down, cargo ships: {string.Join(", ", CargoLift.Ships().Select(s => $"'{s.Id}' {2 - CargoLift.CratesOut(s)} crate(s) + {CargoLift.AntsAboard(s)} units aboard"))}{(allThere ? "" : " (some vehicles missing)")}");
         }
         catch (Exception ex) { Log.Error("StarAnt save: putting it back failed", ex); }
     }

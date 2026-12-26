@@ -110,6 +110,30 @@ internal static partial class Film
             Stand("tower 1 low", 15, "pad1", dist: 260, az: 40, height: 3, look: "ship1", fov: 45),
             Around("drone round the caught ships", 25, "mid", radius: 700, h0: 250, h1: 300, deg0: 200, degPerSec: 4, look: "mid", lookUp: 90, fov: 40),
         },
+        // trailer=dock: the HLS meets the depot, outside only, lit by the Sun (user 12-18). Pair frame: x from the HLS to the depot,
+        // y towards the Sun, z the rest; d = their distance
+        "tr.dockfar" => new[]
+        {
+            Pair("wide, the Sun behind us", 25, (t, d) => (-20 + 1.0 * t, 350, 60), "mid", 42),
+            Pair("behind the HLS, the depot ahead", 15, (t, d) => (-d / 2 - 90, 25, 18), "depot", 40),
+            Pair("round both of them", 25, (t, d) => (0, 240 * Math.Cos(t * 0.06), 240 * Math.Sin(t * 0.06)), "mid", 45),
+            Pair("long lens, the Earth below", 15, (t, d) => (100, 1300, -350), "mid", 12),
+            Pair("from the depot, the HLS coming", 15, (t, d) => (d / 2 + 70, 35, 30), "hls", 45),
+            Pair("against the Sun", 15, (t, d) => (40, -300, 50), "mid", 40),
+        },
+        "tr.docknear" => new[]
+        {
+            Pair("side on, the gap closing", 30, (t, d) => (0, 150, 12), "mid", 38),
+            Pair("close along the hulls", 15, (t, d) => (-10, 45, 25), "mid", 62),
+            Pair("from above", 15, (t, d) => (0, 40, 170), "mid", 45),
+            Pair("side on, the other way", 30, (t, d) => (0, 150, -20), "mid", 38),
+        },
+        "tr.docked" => new[]
+        {
+            Pair("round the joined ships", 30, (t, d) => (60 * Math.Sin(t * 0.04), 200 * Math.Cos(t * 0.05), 200 * Math.Sin(t * 0.05)), "mid", 42),
+            Pair("pulling back", 30, (t, d) => (0, 90 + 20 * t, 20 + 6 * t), "mid", 45),
+            Pair("against the Sun, together", 20, (t, d) => (30, -260, 40), "mid", 40),
+        },
         _ => Array.Empty<Shot>(),
     };
 
@@ -126,7 +150,7 @@ internal static partial class Film
         return f(name);
     }
 
-    private static Vehicle? TargetVehicle(string name) => TargetObj(name) is Vehicle v && !v.IsDisposed ? v : null;
+    private static Vehicle? TargetVehicle(string name) => name == "me" ? Program.ControlledVehicle : TargetObj(name) is Vehicle v && !v.IsDisposed ? v : null;
 
     /// <summary>A named point (Ecl) for the camera to look at: a vehicle's centre of mass or a pad.</summary>
     private static double3? TargetPoint(string name) => TargetObj(name) switch
@@ -183,6 +207,30 @@ internal static partial class Film
             double3 pos = o - f * 180 + u * 30;
             return (pos, Frames.Normalize(o - pos), u, 45f);
         }), false)) { Follow = () => TargetVehicle(who) };
+
+    private static double3 _pairX = new(1, 0, 0);
+
+    /// <summary>Riding with the HLS and the depot: offsets (along HLS->depot, towards the Sun, the rest) from their midpoint against
+    /// real seconds and their distance, looking at "mid", "hls" or "depot"; the Earth's up as the picture's up.</summary>
+    private static Shot Pair(string name, double secs, Func<double, double, (double a, double b, double c)> at, string look, float fov)
+        => new(name, secs, v => (Pose((vv, t) =>
+        {
+            IParentBody body = Frames.Body(vv)!;
+            Vehicle h = TargetVehicle("hls") ?? vv;
+            Vehicle dp = TargetVehicle("depot") ?? h;
+            double3 ph = Frames.LookPoint(h, true), pd = Frames.LookPoint(dp, true);
+            double d = (pd - ph).Length();
+            if (d > 1) _pairX = Frames.Normalize(pd - ph);
+            else if (TargetObj("axis") is double3 ax && ax.LengthSquared() > 0.5) _pairX = ax;
+            double3 mid = (ph + pd) * 0.5;
+            double3 sun = TargetPoint("sun") is double3 sp ? Frames.Normalize(sp - mid) : Frames.Up(body, mid);
+            double3 y = Frames.PerpendicularTo(sun, _pairX);
+            double3 z = Frames.Normalize(double3.Cross(_pairX, y));
+            var (a, b, c) = at(t, d);
+            double3 pos = mid + _pairX * a + y * b + z * c;
+            double3 tgt = look == "hls" ? ph : look == "depot" ? pd : mid;
+            return (pos, Frames.Normalize(tgt - pos), Frames.PerpendicularTo(Frames.Up(body, mid), Frames.Normalize(tgt - pos)), fov);
+        }), false)) { Follow = () => TargetVehicle("hls") };
 
     private static (double3 pos, double3 fwd, double3 up, float fov) LookFrom(IParentBody b, double3 pos, double3 target, double lookUp, float fov)
     {

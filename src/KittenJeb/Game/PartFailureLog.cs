@@ -6,11 +6,6 @@ using KSA;
 
 namespace KittenJeb.Game;
 
-/// <summary>
-/// KSA breaks a part whose accumulated contact pressure reaches its CrashTolerance (PartFailure.Detect) and logs nothing:
-/// the the old tower set tower split in 3 at the booster catch (10-11 flights) and the log could not say which part went or how hard it
-/// was pressed. Each failure is logged here with every contact part's pressure against its tolerance.
-/// </summary>
 internal static class PartFailureLog
 {
     public static void Apply(Harmony harmony)

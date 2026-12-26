@@ -28,12 +28,12 @@ internal static class BaseDraw
         h.Patch(AccessTools.Method(typeof(CelestialSystem), nameof(CelestialSystem.UpdateRenderData), new[] { typeof(IViewport), typeof(int) }),
             postfix: new HarmonyMethod(typeof(BaseDraw), nameof(DrawPostfix)));
         var lights = AccessTools.Method(typeof(Vehicle), nameof(Vehicle.UpdateExhaustLights));
+        BaseLights.Apply(h);
         if (lights != null) h.Patch(lights, postfix: new HarmonyMethod(typeof(BaseDraw), nameof(LightsPostfix)));
     }
 
     // ------------------------------------------------------------------ the habitats' lights (user 11-10: "no funcionan las luces"): real point lights, when powered and switched on
     private static readonly float3 Warm = new(1.0f, 0.93f, 0.82f);
-    private static readonly float3 Sodium = new(1.0f, 0.62f, 0.22f);           // low-pressure sodium: 589 nm, deep warm orange
 
     private static void LightsPostfix(Vehicle __instance, Camera camera, IViewport viewport)
     {
@@ -44,7 +44,7 @@ internal static class BaseDraw
             {
                 if (s.Hab is not Hab h || !s.Complete || !h.Powered || !h.Lights || BodyOf(s) is not Celestial body) continue;
                 if (SiteToEgo(camera, s, body) is not double4x4 w) continue;
-                if (new double3(w.M41, w.M42, w.M43).Length() > 40) continue;                                  // near the camera only
+                if (new double3(w.M41, w.M42, w.M43).Length() > 90) continue;                                  // near the camera only (12-24: 40 m)
                 void L(double3 local, float range, float power)
                 {
                     double3 ego = double3.Transform(local, w);
@@ -57,16 +57,7 @@ internal static class BaseDraw
             }
             Sci.SciLamp.Lights(camera, viewport);                                                        // the kittens' work lights (12-16)
             PlantFx.Lights(camera, viewport);                                                            // the plant's and the chargers' lights
-            // the light masts (11-15): two sodium lamps each, warm orange, while the grid powers them (near the camera)
-            foreach (Site s in Sites)
-            {
-                if (s.Bp.Id != "lamp" || !s.Complete || MiningWorld.SupplyOf(s) < 0.5 || BodyOf(s) is not Celestial lb) continue;
-                if (SiteToEgo(camera, s, lb) is not double4x4 lw) continue;
-                if (new double3(lw.M41, lw.M42, lw.M43).Length() > 220) continue;
-                foreach (int sy in new[] { -1, 1 })
-                    Program.LightSystem.CreateLightInstance(Light.CreatePointLight(double3.Transform(new double3(0, sy * 1.6, 7.0), lw), 28f, Sodium, 60f,
-                        ELightFlags.CastsShadows | ELightFlags.SoftShadows), viewport);
-            }
+            BaseLights.Draw(camera, viewport);                                                         // the light masts and the machines' work lights (12-24)
         }
         catch { }
     }
@@ -98,7 +89,9 @@ internal static class BaseDraw
     }
 
     /// <summary>For the mining's drawing (MiningDraw): a model, a local transform, a frame on the ground.</summary>
-    internal static void PutModel(int model, double4x4 m, IViewport vp, int frame) => Put(model, m, vp, frame);
+    /// <summary>The benches look at what would be drawn (tools/StoreCheck FXDUMP=1); null in the game.</summary>
+    internal static Action<int, double4x4>? Tap;
+    internal static void PutModel(int model, double4x4 m, IViewport vp, int frame) { if (Tap != null) Tap(model, m); else Put(model, m, vp, frame); }
     internal static double4x4 Local(double3 at, doubleQuat rot, double3 scale) => M(at, rot, scale);
 
     /// <summary>Any frame on the ground (its CCF origin, its local-to-CCF turn) to the camera's ego frame; null: too far (SiteToEgo's rule).</summary>
@@ -225,13 +218,13 @@ internal static class BaseDraw
     // ------------------------------------------------------------------ the frame: a site's local frame to the camera's ego frame
     private static Vehicle? _ref;
 
-    internal static double4x4? SiteToEgo(Camera cam, Site s, Celestial body, double lift = 0)
+    internal static double4x4? SiteToEgo(Camera cam, Site s, Celestial body, double lift = 0, double cull = CullM)
     {
         if (_ref == null || _ref.IsDisposed || _ref.Parent != body) _ref = BaseWorld.Vehicles().FirstOrDefault(v => !v.IsDisposed && v.Parent == body);
         if (_ref == null) return null;
         doubleQuat ccf2Cce = body.GetCcf2Cce();
         double3 ego = cam.GetPositionEgo(_ref) + (s.Origin + s.Up * lift - Optimus.CcfOf(_ref)).Transform(ccf2Cce);
-        if (ego.Length() > CullM) return null;
+        if (ego.Length() > cull) return null;
         doubleQuat q = doubleQuat.Concatenate(s.Rot, ccf2Cce);
         return double4x4.CreateFromQuaternion(q) * double4x4.CreateTranslation(ego);
     }
@@ -324,6 +317,9 @@ internal static class BaseDraw
     {
         // a pipeline (11-17): its trenches, buried sections and markers along its route
         if (s.Kind == "pipe") { BaseFluids.DrawLine(s, body, w, vp, frame); return; }
+        // a machine being put together (12-23): all its pieces in the machine's own frame, on the ground's slope as it will stand
+        bool asm = BaseCatalog.IsAsm(s.Bp.Id);
+        if (asm) w = Local(double3.Zero, doubleQuat.Concatenate(MiningMachines.AsmRot(s, body), doubleQuat.Inverse(s.Rot)), One) * w;
         if (s.Bp.Ports.Count > 0) BaseFluids.DrawPorts(s, body, w, vp, frame, at => GroundZ(s, body, at));
         // the pad: its top at the level reached so far (the site's floor is the finished pad top)
         if (s.Bp.HasPad && s.PadProgress > 0)
@@ -360,11 +356,11 @@ internal static class BaseDraw
                 if (e.Temporary)
                 {
                     // the tripod: only while its stage lasts; a building's stakes until its ground is done
-                    if (e.Model == G.ToolTripod && si < s.Stage) continue;
+                    if (e.Model is G.ToolTripod or G.ToolStand or G.ToolStandHigh && si < s.Stage) continue;
                     if (e.Model == G.ToolStake && s.Kind != "zone" && (groundStage < 0 ? s.Stage > si + 1 : s.Stage > groundStage)) continue;
                 }
                 double3 at = e.At;
-                if (s.Kind == "zone" || !s.Bp.HasPad || si <= groundStage) at.Z += GroundZ(s, body, e.At);
+                if (!asm && (s.Kind == "zone" || !s.Bp.HasPad || si <= groundStage)) at.Z += GroundZ(s, body, e.At);
                 if (e.Model == G.ToolStake) at.Z -= 0.15;
                 // being worked: it comes into place (a little above, settling) - the airlock doors open per the habitat
                 if (working) at.Z += 0.15 * (1 - Math.Min(1, (BaseJobs.Of(els[i].By!)?.T ?? 0) / Math.Max(1, e.Seconds)));
@@ -407,7 +403,8 @@ internal static class BaseDraw
             }
             foreach (Slot sl in s.Slots) DrawSlot(s, body, sl, w, vp, frame);
         }
-        if (s.Bp.Id is "plant" or "printer" or "refinery_t2" or "fuel_plant" or "nuke_t4" or ColonyKit.BpId) foreach (Slot sl in s.Slots) DrawSlot(s, body, sl, w, vp, frame);
+        if (s.Bp.Id is "plant" or "printer" or "refinery_t2" or "drill_t1" or "drill_t2" or "splitter" or "fuel_plant" or "nuke_t4" or ColonyKit.BpId) foreach (Slot sl in s.Slots) if (!sl.Yard) DrawSlot(s, body, sl, w, vp, frame);
+        if (s.Demolish && s.Kind != "zone") foreach (Slot sl in s.Slots) if (sl.Yard) DrawSlot(s, body, sl, w, vp, frame);      // the parts taken off, beside it
         if (s.Bp.Id == "warehouse") DrawStoreLift(s, body, w, vp, frame);      // the machines' output racks
     }
 
@@ -547,7 +544,7 @@ internal static class BaseDraw
     /// <summary>The natural ground's height at a local point, against the site's floor (zones and padless sites follow the ground). Cached per point.</summary>
     private static readonly Dictionary<(int, long, long), double> GroundCache = new();
 
-    private static double GroundZ(Site s, Celestial body, double3 local)
+    internal static double GroundZ(Site s, Celestial body, double3 local)
     {
         var key = (s.Id, (long)Math.Round(local.X * 20), (long)Math.Round(local.Y * 20));
         if (GroundCache.TryGetValue(key, out double z)) return z;
@@ -696,6 +693,26 @@ internal static class BaseDraw
         }
     }
 
+    /// <summary>A pallet of a light material on the jack's forks (12-23): as many as it carries, stacked as in the stockpiles.</summary>
+    private static void JackLoad(Optimus.Bot b, double4x4 r2e, IViewport vp, int frame)
+    {
+        ItemDef d = BaseCatalog.Of(b.Carry);
+        int n = Math.Clamp(BaseJobs.Of(b)?.N ?? 1, 1, d.PerSlot);
+        doubleQuat turn = doubleQuat.CreateFromAxisAngle(new double3(0, 0, 1), Math.PI / 2);
+        double k75 = b.Carry is Item.KitInterior or Item.KitSolar ? 0.6 : 0.8;
+        for (int k = 0; k < n; k++)
+        {
+            double3 at;
+            doubleQuat r = doubleQuat.Identity;
+            if (Works.IsIngot(b.Carry)) { bool t = k / 3 % 2 == 1; double o = (k % 3 - 1) * 0.26; at = t ? new double3(o, 0, k / 3 * 0.095) : new double3(0, o, k / 3 * 0.095); if (t) r = turn; }
+            else if (b.Carry == Item.Beam) at = new double3(-0.33 + k % 4 * 0.22, 0, k / 4 * 0.125);
+            else if (b.Carry == Item.Plate) at = new double3(0, 0, k * 0.115);
+            else if (b.Carry is Item.O2Bottle or Item.H2Bottle or Item.WaterBottle) at = new double3(0, (k % 3 - 1) * 0.31, k / 3 * 0.30);
+            else { at = new double3(0, n == 1 ? 0 : k % 2 == 0 ? -0.32 : 0.32, k / 2 * 0.36); r = turn; }
+            Put(d.Model, M(new double3(0.15, -1.32, 0.07) + at * k75, r, new double3(k75, k75, k75)) * r2e, vp, frame);
+        }
+    }
+
     // ------------------------------------------------------------------ what a robot holds (Optimus.DrawCratesPostfix calls this with its robot-to-ego matrix)
     public static void Held(Optimus.Bot b, float4x4 robot2Ego, IViewport vp, int frame)
     {
@@ -742,8 +759,9 @@ internal static class BaseDraw
                 else
                 {
                     Put(G.ToolJack, M(new double3(0.15, -0.85, 0), doubleQuat.Identity, js) * r2e, vp, frame);                // pulled by its tiller
-                    onJack = b.Carry != Item.None && BaseCatalog.Heavy(b.Carry);
-                    if (onJack)
+                    onJack = b.Carry != Item.None;
+                    if (onJack && !BaseCatalog.Heavy(b.Carry)) JackLoad(b, r2e, vp, frame);
+                    else if (onJack)
                     {
                         ItemDef hd = BaseCatalog.Of(b.Carry);
                         double ks = b.Carry == Item.Footing ? 0.85 : 0.75;

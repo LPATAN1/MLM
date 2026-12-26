@@ -7,13 +7,6 @@ using KSA;
 
 namespace KittenJeb.Game;
 
-/// <summary>
-/// KeyframeAnimationModule.ApplyAnimationTransforms poses the subparts its clip animates and puts EVERY other subpart
-/// of its parent back to its rest pose. With two clips on one parent (the old tower parts Mechazilla: left and right chopstick both
-/// on the trolley) each one undid the other on every step: the arms jumped back and forth ("a trompicones"). Here a
-/// subpart that another clip of the same parent animates is left alone. Parents with a single clip, and the solar
-/// tracking case (supplemental rotation), run KSA's own code.
-/// </summary>
 internal static class AnimationSiblings
 {
     public static void Apply(Harmony harmony)

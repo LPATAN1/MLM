@@ -18,13 +18,16 @@ namespace KittenIce;
 /// (KSA update) or a compile error falls back to the original shader: no ice, nothing broken.
 ///
 /// Per-part data: KSA gives each dynamic part model a Temperature and a TfiThickness; KittenIce writes there
-/// -(2 + A) and B, two exact 24-bit integers (see <see cref="Pack"/>), which the vertex shader unpacks into flat
+/// A and B, two 24-bit integers (see <see cref="Pack"/>), which the vertex shader unpacks into flat
 /// varyings: two tank bands (bottom, top of the frost along the hull axis), the frost cover and the axis.
 /// </summary>
 internal static class IceShader
 {
     private const string VertId = "MeshIndirectVert";
     private const string FragId = "MeshIndirectFrag";
+    /// <summary>12-23: the MAIN view's parts are lit here since 6067 (deferred, from the pre-pass g-buffer: Program.RenderGame's fixed "flag = true");
+    /// MeshIndirectFrag only draws the secondary views now, so every light fix made there never reached the player's picture.</summary>
+    private const string DeferredId = "PbrMaterialFrag";
     // KSA 6067: a g-buffer pre-pass (normals, PBR, albedo for SSAO and the pre-pass lights) draws every part first with
     // MeshNormalIndirect.frag and our vertex shader. Unpatched it read the packed ice data as wetness / thin film / cold
     // (values in the millions): the ice parts' g-buffer went to garbage and the tanks drew black, without our frost.
@@ -36,7 +39,7 @@ internal static class IceShader
     [ThreadStatic] private static string? _swappedFor;
 
     /// <summary>Last compile result per stage, for the window and the log.</summary>
-    public static string VertStatus = "not compiled yet", FragStatus = "not compiled yet", PrePassStatus = "not compiled yet";
+    public static string VertStatus = "not compiled yet", FragStatus = "not compiled yet", PrePassStatus = "not compiled yet", DeferredStatus = "not compiled yet";
     public static bool FragActive, VertActive, PrePassActive;
     public static bool Active => FragActive && VertActive;
 
@@ -59,6 +62,7 @@ internal static class IceShader
         if (id == VertId) return "vert";
         if (id == FragId) return "frag";
         if (id == PrePassId) return "prepass";
+        if (id == DeferredId && (Settings.Current.SteelGain > 0 || Settings.Current.SteelMirror > 0)) return "deferred";
         return null;
     }
 
@@ -95,6 +99,7 @@ internal static class IceShader
         {
             if (kind == "vert") { VertActive = true; VertStatus = "KittenIce vertex shader in use"; }
             else if (kind == "prepass") { PrePassActive = true; PrePassStatus = "KittenIce pre-pass shader in use"; }
+            else if (kind == "deferred") DeferredStatus = "KittenIce main view light in use";
             else { FragActive = true; FragStatus = "KittenIce fragment shader in use"; }
             Log.Info($"{kind} shader compiled and in use");
             return null;
@@ -104,6 +109,7 @@ internal static class IceShader
         Log.Error($"KittenIce {kind} shader failed to compile, using KSA's own: {msg}");
         if (kind == "vert") { VertActive = false; VertStatus = "compile error (see KittenIce.log)"; }
         else if (kind == "prepass") { PrePassActive = false; PrePassStatus = "compile error (see KittenIce.log)"; }
+        else if (kind == "deferred") DeferredStatus = "compile error (see KittenIce.log)";
         else { FragActive = false; FragStatus = "compile error (see KittenIce.log)"; }
         foreach (var key in new List<string>(Generated.Keys)) if (Generated[key] != null && Generated[key]!.EndsWith(FileName(kind), StringComparison.OrdinalIgnoreCase)) Generated[key] = null;
         _bypass = true;
@@ -123,7 +129,7 @@ internal static class IceShader
     }
 
     /// <summary>The generated file; its extension tells KSA the stage.</summary>
-    private static string FileName(string kind) => kind == "prepass" ? "MeshNormalIndirect_KittenIce.frag" : "MeshIndirect_KittenIce." + kind;
+    private static string FileName(string kind) => kind == "prepass" ? "MeshNormalIndirect_KittenIce.frag" : kind == "deferred" ? "PbrMaterial_KittenIce.frag" : "MeshIndirect_KittenIce." + kind;
 
     private static string? GetGenerated(string orig, string kind)
     {
@@ -131,7 +137,7 @@ internal static class IceShader
         try
         {
             string src = Inline(orig, 0);
-            string patched = kind == "vert" ? PatchVert(src) : kind == "prepass" ? PatchPrePass(src) : PatchFrag(src);
+            string patched = kind == "vert" ? PatchVert(src) : kind == "prepass" ? PatchPrePass(src) : kind == "deferred" ? PatchDeferred(src) : PatchFrag(src);
             string dir = Path.Combine(Log.Folder, "Shaders");
             Directory.CreateDirectory(dir);
             string path = Path.Combine(dir, FileName(kind));
@@ -143,7 +149,7 @@ internal static class IceShader
         catch (Exception ex)
         {
             Log.Error($"{kind} shader not generated (KSA's own is used, no ice)", ex);
-            if (kind == "vert") VertStatus = "not generated: " + ex.Message; else if (kind == "prepass") PrePassStatus = "not generated: " + ex.Message; else FragStatus = "not generated: " + ex.Message;
+            if (kind == "vert") VertStatus = "not generated: " + ex.Message; else if (kind == "prepass") PrePassStatus = "not generated: " + ex.Message; else if (kind == "deferred") DeferredStatus = "not generated: " + ex.Message; else FragStatus = "not generated: " + ex.Message;
             Generated[orig] = null;
             return null;
         }
@@ -174,6 +180,9 @@ internal static class IceShader
         return s.Substring(0, i) + with + s.Substring(i + anchor.Length);
     }
 
+    /// <summary>The re-entry wear's functions, only in the variant that carries the data.</summary>
+    private static string WearText => "\n#ifdef KITTENICE" + WearShader.Numbers + WearShader.Decl + "#endif\n";
+
     public static string PatchVert(string s)
     {
         // the dynamic models' instance data always has Wetness (80-byte stride): KittenIce reads it even without KSA's wetness
@@ -189,7 +198,7 @@ internal static class IceShader
     public static string PatchFrag(string s)
     {
         const string a1 = "layout (location = 10) in vec3 inLocalNormal;\n#endif\n";
-        s = ReplaceOnce(s, a1, a1 + FragDecl, "fragment inputs");
+        s = ReplaceOnce(s, a1, a1 + FragDecl + WearText, "fragment inputs");
         const string a2 = "if (drawData.tfiTextureIndex >= 0) {";
         s = ReplaceOnce(s, a2, "if (drawData.tfiTextureIndex >= 0 && !KI_ICE_PART) {", "thin film");
         const string a3 = "    if (inTemperature < 0)\n    {\n        const float maxFrostStrength";
@@ -199,23 +208,81 @@ internal static class IceShader
         const string a5 = "    if (planetShine) {\n        rough = mix(rough, rough * 0.65f, inWetness);";
         s = ReplaceOnce(s, a5, "    if (planetShine && !KI_ICE_PART) {\n        rough = mix(rough, rough * 0.65f, inWetness);", "wetness");
         const string a4 = "        worldNormal = getNormalFromMap_ShaderX(sampledNormal, inNormal, -inWorldPosition, inUv);\n    }\n    #endif\n";
-        s = ReplaceOnce(s, a4, a4 + FragIce + MetalFinish(), "after KSA frost");
+        s = ReplaceOnce(s, a4, a4 + FragWear + FragIce + MetalFinish(), "after KSA frost");
         if (Settings.Current.OctoberLighting)
         {
             const string a6 = "\nvec3 getLightColor(";
-            s = ReplaceOnce(s, a6, "\n" + OctoberAmbient + a6, "before getLightColor");
+            s = ReplaceOnce(s, a6, "\n" + CloudFlags() + (Settings.Current.SteelDebug ? DebugView : "\n#define KI_DBG(x)\n") + OctoberAmbient + DeckLight + a6, "before getLightColor");
             const string a7 = "    lightColor += getPBRLightingAmbient(";
-            s = ReplaceOnce(s, a7, "    lightColor += kiOctoberAmbient(", "ambient call");
+            s = ReplaceOnce(s, a7, "    KI_DBG(kiDbg[0].x = kiBad(lightColor);)\n    if (planetShine) lightColor += kiDeckLight(inWorldPosition, N, V, L, dotNV, F0, sampledColor, metallic, rough, ao);\n    float kiSatin = planetShine ? kiSteel(inWorldPosition, metallic) : 0.0;\n    if (kiSatin < 1.0) lightColor += (1.0 - kiSatin) * kiOctoberAmbient(", "ambient call");
         }
+        if (Settings.Current.SteelDebug)
+            s = ReplaceOnce(s, "    outColor = preColor;\n", "    outColor = kiDbg[6].y > 0.5 ? vec4(kiDebug(preColor.rgb), 1.0) : preColor;\n", "debug view");
         return UseSafeNormals(s);
     }
+
+    /// <summary>The main view's light: bare metal in the air gets the satin steel light (kiDeckLight) in place of KSA's ambient, whose reflection
+    /// is black under the horizon; all else (frost, paint, interiors, the editor, space) keeps KSA's.</summary>
+    public static string PatchDeferred(string s)
+    {
+        s = ReplaceOnce(s, "\nvoid main()\n", "\n" + CloudFlags() + (Settings.Current.SteelDebug ? DebugView : "\n#define KI_DBG(x)\n") + DeferredFrag + DeckLight + "\nvoid main()\n", "deferred main");
+        s = ReplaceOnce(s, MirrorAnchor, MirrorAnchor + MirrorSetup, "deferred mirror");
+        s = ReplaceOnce(s, "    lightColor += getPBRLightingAmbient(", DeferredCall, "deferred ambient call");
+        if (Settings.Current.SteelDebug)
+            s = ReplaceOnce(s, "    outColor = preColor;\n", "    outColor = kiDbg[6].y > 0.5 ? vec4(kiDebug(preColor.rgb), 1.0) : preColor;\n", "deferred debug view");
+        return s;
+    }
+
+    // (the full-screen quad's own depth is not the surface's: the cloud shadow's upscaling needs that one, as in KSA's shadow pre-pass)
+    private const string DeferredFrag = @"
+vec4 kiFrag = vec4(0.0);
+#define KI_FRAGCOORD kiFrag
+
+// ---- KittenIce: polished steel (12-23, user: 'casi espejo, casi cromado'). KSA films the surroundings of the followed vessel into a cube (ground,
+// clouds, sky, tower, other vessels; not itself) but only its secondary views use it. Bright bare metal only: dark machinery stays as it is.
+float kiMirrorShare(vec3 albedo, float metallic)
+{
+    if (KI_MIRROR <= 0.0 || !ReflectionProbeAvailable()) return 0.0;
+    return KI_MIRROR * smoothstep(0.5, 0.9, metallic) * smoothstep(0.30, 0.55, dot(albedo, vec3(0.2126, 0.7152, 0.0722)));
+}
+
+// the cube has 128 texels a side: five taps over a texel hide its squares on a big hull
+vec3 kiProbe(vec3 R, float roughness)
+{
+    vec3 a = normalize(abs(R.y) < 0.9 ? cross(R, vec3(0.0, 1.0, 0.0)) : cross(R, vec3(1.0, 0.0, 0.0))) * 0.007;
+    vec3 b = cross(R, a);
+    vec3 c = ReflectionProbeSpecular(R, roughness) * 2.0 + ReflectionProbeSpecular(normalize(R + a + b), roughness) + ReflectionProbeSpecular(normalize(R + a - b), roughness)
+        + ReflectionProbeSpecular(normalize(R - a + b), roughness) + ReflectionProbeSpecular(normalize(R - a - b), roughness);
+    return clamp(c / 6.0, vec3(0.0), vec3(8.0));
+}
+";
+
+    private const string MirrorAnchor = "    vec3 F0 = mix(vec3(0.04), sampledColor, metallic);\n";
+    // (the sun's highlight tightens with the polish, less than the reflection: the normal map would sparkle)
+    private const string MirrorSetup = @"    float kiRough = rough;
+    float kiMirror = planetShine && celestialShadow ? kiMirrorShare(sampledColor, metallic) : 0.0;
+    rough = mix(rough, max(rough * 0.7, 0.12), kiMirror);
+";
+
+    private const string DeferredCall = @"    kiFrag = vec4(gl_FragCoord.xy, depth, gl_FragCoord.w);
+    rough = kiRough;
+    KI_DBG(kiDbg[0].x = kiBad(lightColor);)
+    if (kiMirror > 0.0)
+    {
+        float kiR = rough * KI_MIRROR_ROUGH;
+        vec2 kiBrdf = texture(BRDF_SAMPLER, vec2(dotNV, kiR)).rg;
+        lightColor += kiMirror * 1.2 * kiProbe(reflect(-V, N), kiR) * (F0 * kiBrdf.r + kiBrdf.g) * ao;
+    }
+    float kiSatin = planetShine && celestialShadow ? kiSteel(worldPos, metallic) : 0.0;
+    if (kiSatin > 0.0) lightColor += (1.0 - kiMirror) * kiSatin * kiDeckLight(worldPos, N, V, L, dotNV, F0, sampledColor, metallic, rough, ao);
+    if (kiSatin < 1.0) lightColor += (1.0 - kiMirror) * (1.0 - kiSatin) * getPBRLightingAmbient(";
 
     /// <summary>The 6067 g-buffer pre-pass: KSA's wetness, thin film and frost off on ice parts (they read our packed
     /// values), our ice drawn into the same normal / PBR / albedo the forward pass uses.</summary>
     public static string PatchPrePass(string s)
     {
         const string a1 = "layout(location = 10) in vec3 inLocalNormal;\n#endif\n";
-        s = ReplaceOnce(s, a1, a1 + FragDecl, "pre-pass inputs");
+        s = ReplaceOnce(s, a1, a1 + FragDecl + WearText, "pre-pass inputs");
         const string a2 = "if (drawData.tfiTextureIndex >= 0) {";
         s = ReplaceOnce(s, a2, "if (drawData.tfiTextureIndex >= 0 && !KI_ICE_PART) {", "pre-pass thin film");
         const string a3 = "    if (inTemperature < 0)\n    {\n        const float maxFrostStrength";
@@ -223,7 +290,7 @@ internal static class IceShader
         const string a5 = "    if (planetShine) {\n        rough = mix(rough, rough * 0.65f, inWetness);";
         s = ReplaceOnce(s, a5, "    if (planetShine && !KI_ICE_PART) {\n        rough = mix(rough, rough * 0.65f, inWetness);", "pre-pass wetness");
         const string a4 = "        worldNormal = getNormalFromMap_ShaderX(sampledNormal, inNormal, -inWorldPosition, inUv);\n    }\n    #endif\n";
-        s = ReplaceOnce(s, a4, a4 + FragIce + MetalFinish(), "pre-pass after KSA frost");
+        s = ReplaceOnce(s, a4, a4 + FragWear + FragIce + MetalFinish(), "pre-pass after KSA frost");
         return UseSafeNormals(s);
     }
 
@@ -403,8 +470,15 @@ vec3 kiOctoberAmbient(
     inscatterR = mix(inscatterR, inscatterN, roughness);
     
     // Final composition    
-    vec3 diffuse = (starsDiff * starsMultiplier * transmittanceN + inscatterN) * albedo;
+    vec3 skyDiffuse = starsDiff * starsMultiplier * transmittanceN + inscatterN;
     vec3 prefilteredColor = starsSpec * starsMultiplier * transmittanceR + inscatterR;
+#if KI_CLOUD_LIGHT
+    // 12-23: the clouds' own light (6067), which this October term never had: under an overcast sky the sun is shadowed by the clouds and
+    // nothing took its place - the steel went black (user: 'cuando hay nubes se ve muy apagado y muy negro')
+    if (atmosphereReflections != 0u)
+        ApplyCloudLighting(worldPos, N, R, global.lighting.sunColor.rgb, skyDiffuse, prefilteredColor);
+#endif
+    vec3 diffuse = skyDiffuse * albedo;
 
     vec3 specular = vec3(0.0);
     
@@ -419,10 +493,117 @@ vec3 kiOctoberAmbient(
 }
 ";
 
-    /// <summary>Normal-map normal that survives zero-area UV triangles: converted meshes are full of them (12-13: the the old tower set
-    /// chopsticks 100 %, the the old ship parts PEZ body 58 %, ship hull 7-16 %; 1.6 M triangles). There KSA's cotangent_frame divides by
-    /// zero, the normal is NaN and the pixel draws black depending on the view (the HLS black hull, 10-25). Falls back to
-    /// the mesh normal where the UV has no area or the result is not finite.</summary>
+    private static string CloudFlags()
+    {
+        var st = Settings.Current;
+        string deck = Math.Clamp(st.GroundLight, 0, 3).ToString("0.0##", System.Globalization.CultureInfo.InvariantCulture);
+        return "#define KI_CLOUD_LIGHT " + (st.CloudLight ? "1" : "0") + "\n#define KI_GROUND_LIGHT " + deck
+            + "\n#define KI_STEEL_GAIN " + F(st.SteelGain, 3) + "\n#define KI_STEEL_WIDE " + F(st.SteelWide, 1)
+            + "\n#define KI_MIRROR " + F(st.SteelMirror, 1) + "\n#define KI_MIRROR_ROUGH " + F(st.SteelMirrorRough, 1) + "\n";
+        static string F(float v, float max) => Math.Clamp(v, 0, max).ToString("0.0##", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>What a polished hull sees below the horizon (12-23): KSA counts it as black (its sky and stars hold
+    /// no ground; its reflection probe does, see kiProbe), so the steel's lower half mirrored nothing. Here: the lit ground near it, the bright cloud deck once above it, as a wide
+    /// source filling the cap under the horizon - its reflection for the metal, its bounce for the rest. Dark at night.</summary>
+    /// <summary>SteelDebug: every metal pixel in stripes of 16 px, 9 a cycle, the first one white: 1 not-a-number in the sun's light (red), in the steel's
+    /// (green), in the sum (blue); 2 the BRDF table; 3 all it mirrors; 4 the sky's light on it; 5 the ground's light; 6 the metal's colour; 7 roughness,
+    /// steel share, cos of the view; 8 the sum (red where negative).</summary>
+    private const string DebugView = @"
+vec3 kiDbg[7] = vec3[7](vec3(0.0), vec3(0.0), vec3(0.0), vec3(0.0), vec3(0.0), vec3(0.0), vec3(0.0));
+float kiBad(vec3 v) { return any(isnan(v)) || any(isinf(v)) ? 1.0 : 0.0; }
+vec3 kiDebug(vec3 sum)
+{
+    int k = int(gl_FragCoord.x / 16.0) % 9;
+    if (k == 0) return vec3(1.0);
+    if (k == 1) return vec3(kiDbg[0].x, kiDbg[0].y, kiBad(sum));
+    if (k == 8) return kiBad(sum) > 0.0 ? vec3(1.0, 0.0, 1.0) : any(lessThan(sum, vec3(-1e-6))) ? vec3(1.0, 0.0, 0.0) : sum;
+    vec3 v = kiDbg[k - 1];
+    return kiBad(v) > 0.0 ? vec3(1.0, 0.0, 1.0) : v;
+}
+#define KI_DBG(x) x
+";
+
+    private const string DeckLight = @"
+#ifndef KI_FRAGCOORD
+#define KI_FRAGCOORD gl_FragCoord
+#endif
+
+// ---- KittenIce: light from the ground / the cloud deck below
+vec3 kiAmbientLut(vec3 worldPos, vec3 L)
+{
+    return GetAmbient(worldPos, global.lighting.planetPosition.xyz, L, global.lighting.planetRadius,
+        global.lighting.planetRadius + global.lighting.atmosphereHeight, AMBIENT_LUT_TEXTURE, GLOBAL_CLAMP_SAMPLER,
+        float(global.lighting.atmosphereLutLayer)) * global.lighting.sunColor.rgb;
+}
+
+// how much of a surface is lit as satin steel (kiDeckLight): metal, in the air
+float kiSteel(vec3 worldPos, float metallic)
+{
+    if (KI_STEEL_GAIN <= 0.0 || global.lighting.atmosphereHeight <= 0.0 || KI_GROUND_LIGHT <= 0.0 || SHOW_ATMOS == 0u) return 0.0;
+    return smoothstep(0.5, 0.9, metallic) * (1.0 - atmosDistFactor(worldPos));
+}
+
+vec3 kiDeckLight(vec3 worldPos, vec3 N, vec3 V, vec3 L, float dotNV, vec3 F0, vec3 albedo, float metallic, float roughness, float ao)
+{
+    if (global.lighting.atmosphereHeight <= 0.0 || KI_GROUND_LIGHT <= 0.0 || SHOW_ATMOS == 0u) return vec3(0.0);
+    vec3 rel = worldPos - global.lighting.planetPosition.xyz;
+    float r = length(rel);
+    vec3 zen = rel / r;
+    float alt = max(r - global.lighting.planetRadius, 0.0);
+    float ratio = clamp(global.lighting.planetRadius / r, 0.0, 1.0);
+    float horizon = -sqrt(max(1.0 - ratio * ratio, 0.0));
+    float above = smoothstep(3000.0, 13000.0, alt);      // over the clouds
+    float space = atmosDistFactor(worldPos);
+    // the sun on it, softened over the terminator; near the ground it stands in the same cloud shadow as the vessel
+    float sunUp = dot(zen, L);
+    float mu = max(sunUp, 0.0) * 0.96 + 0.04 * smoothstep(-0.10, 0.06, sunUp);
+    vec3 sun = global.lighting.sunColor.rgb * global.lighting.occlusionColor.rgb;
+    vec3 E = sun * mu / PI * mix(GetScreenCloudShadows(KI_FRAGCOORD), 1.0, above);
+    vec3 ambientLut = kiAmbientLut(worldPos, L);
+    if (above < 1.0)
+    {
+        // and the sky's and the clouds' light on it, by KSA's own terrain formula: with less, what the steel mirrors is dimmer than the
+        // ground beside it and the tone curve's toe sinks it to black
+        vec3 sky, unused;
+        GetPresampledSkyLighting(worldPos, zen, 1.0, ambientLut, 1.0, sky, unused);
+        E += sky * (1.0 - above);
+    }
+    vec3 deck = E * mix(vec3(0.24, 0.235, 0.21), vec3(0.56, 0.58, 0.61), above) * KI_GROUND_LIGHT;
+    vec3 R = reflect(-V, N);
+    float w = 0.08 + 0.45 * roughness;
+    float seen = 1.0 - smoothstep(horizon - w, horizon + w, dot(R, zen));
+    vec2 brdf = texture(BRDF_SAMPLER, vec2(dotNV, roughness)).rg;
+    vec3 spec = deck * seen * (F0 * brdf.r + brdf.g);
+    // (in space KSA adds the planet's diffuse shine itself)
+    vec3 diff = deck * albedo * (1.0 - F_SchlickR(dotNV, F0, roughness)) * (1.0 - metallic) * (0.5 - 0.5 * dot(N, zen)) * ratio * ratio * (1.0 - space);
+    // satin steel: a wide lobe, so it always holds some of the sky and some of the ground - no jump from white to black as the camera goes round
+    float steel = kiSteel(worldPos, metallic);
+    KI_DBG(kiDbg[1] = vec3(brdf, 0.0); kiDbg[4] = deck; kiDbg[5] = F0; kiDbg[6] = vec3(roughness, steel, dotNV);)
+    if (steel > 0.0)
+    {
+        vec3 Rs = normalize(R + zen * max(0.03 - dot(R, zen), 0.0));     // KSA's sky is black under the horizon: that half is the ground's
+        vec3 skyN, skyR;
+        GetAmbientLutSurfaceLighting(worldPos, N, Rs, ambientLut, skyN, skyR);
+        float nearCam = PrefilteredSkyWeight(worldPos);
+        if (nearCam > 0.0)
+        {
+            vec3 d, s;
+            GetPrefilteredSkyLighting(worldPos, N, Rs, roughness, d, s);
+            skyN = mix(skyN, d, nearCam);
+            skyR = mix(skyR, s, nearCam);
+        }
+        ApplyCloudLighting(worldPos, N, Rs, global.lighting.sunColor.rgb, skyN, skyR);
+        vec3 wide = skyN + deck * (0.5 - 0.5 * dot(N, zen));
+        vec3 env = mix(mix(skyR, deck, seen), wide, KI_STEEL_WIDE);
+        KI_DBG(kiDbg[2] = env; kiDbg[3] = skyN;)
+        spec = mix(spec, env * (F0 * brdf.r + brdf.g) * KI_STEEL_GAIN, steel);
+    }
+    KI_DBG(kiDbg[0].y = kiBad((spec + diff) * ao);)
+    return (spec + diff) * ao;
+}
+";
+
     private const string SafeNormal = @"
 // ---- KittenIce: normal map normal, safe on zero-area UV triangles
 vec3 kiSafeNormal(vec3 normalMap, vec3 N, vec3 V, vec2 uv)
@@ -477,6 +658,7 @@ layout (location = 13) out vec3 outIceLocal;
 layout (location = 14) out vec3 outIceLocalNormal;
 layout (location = 15) out flat float outIceRMax;   // frost only inside this radius (tank wall, not chines)
 layout (location = 16) out flat vec4 outIceRes;     // top of the leftover patches above band A, B; what is left there
+layout (location = 17) out flat vec4 outWear;       // re-entry wear 0..1, the ship's own number, 1 tiles / 2 steel, which piece
 #endif
 ";
 
@@ -488,6 +670,7 @@ layout (location = 16) out flat vec4 outIceRes;     // top of the leftover patch
     outIceLocalNormal = localNormal;
     outIceRMax = 1e6;
     outIceRes = vec4(-1e6, -1e6, 0.0, 0.0);
+    outWear = vec4(0.0);
     if (instanceData.Temperature < -1.5)
     {
         // exact integers in floats (24 bits each), heights over -40..40 m along the hull axis - what moves, finely:
@@ -495,9 +678,11 @@ layout (location = 16) out flat vec4 outIceRes;     // top of the leftover patch
         // what stays put rides in the free high bits of the state flags: [loA 7][loB 7][rmax 3][axis 2] from bit 12
         // hi = frost line (5 mm), res = top of the leftovers (2 cm), left = share of them still there at res, lo = band
         // bottom (0.63 m)
-        uint a = uint(-instanceData.Temperature - 2.0);
-        uint b = uint(max(instanceData.TfiThickness, 0.0));
-        uint cw = uint(max(instanceData.Wetness, 0.0));
+        // the three are the low 24 bits of the floats; over them, wear: piece and surface, dose, the ship's number (IceShader.Bits)
+        uint wt = floatBitsToUint(instanceData.Temperature), wf = floatBitsToUint(instanceData.TfiThickness), ww = floatBitsToUint(instanceData.Wetness);
+        uint a = wt & 0xFFFFFFu, b = wf & 0xFFFFFFu, cw = ww & 0xFFFFFFu;
+        uint what = ((wt >> 24u) & 0x7Fu) - 64u;
+        outWear = vec4(float(((wf >> 24u) & 0x7Fu) - 32u + ((wf >> 31u) << 6u)) / 127.0, float(((ww >> 24u) & 0x7Fu) - 32u + ((ww >> 31u) << 6u)), float(what & 3u), float(what >> 2u));
         // bit 13 is KSA 6067's receives-the-reflection-probe flag (ORed in after us): ours sit at bit 12 and from bit 14
         uint hl = uint(instanceData.Highlighted);
         uint fl = ((hl >> 12u) & 1u) | ((hl >> 14u) << 1u);
@@ -528,6 +713,7 @@ layout (location = 13) in vec3 inIceLocal;
 layout (location = 14) in vec3 inIceLocalNormal;
 layout (location = 15) in flat float inIceRMax;
 layout (location = 16) in flat vec4 inIceRes;
+layout (location = 17) in flat vec4 inWear;
 #define KI_ICE_PART (inIceParams.z > 0.5)
 
 float kiHash(vec3 p)
@@ -588,6 +774,15 @@ float kiBand(float h, float lo, float hi, float wobble)
 #endif
 ";
 
+    // (before the ice, which lies on top; it still tells tiles from steel by the clean colour)
+    private const string FragWear = @"
+    #ifdef KITTENICE
+    float kiLum = dot(sampledColor, vec3(0.2126, 0.7152, 0.0722));
+    if (KI_ICE_PART && inWear.x > 0.001 && inWear.z > 0.5)
+        kiWear(int(inWear.z + 0.5), int(inWear.w + 0.5), inIceLocal, inIceLocalNormal, inUv, inWear.x, int(inWear.y + 0.5), sampledColor, rough, metallic);
+    #endif
+";
+
     private const string FragIce = @"
     #ifdef KITTENICE
     if (KI_ICE_PART && planetShine)
@@ -631,8 +826,7 @@ float kiBand(float h, float lo, float hi, float wobble)
             // thinner right at the frost line
             float edge = max(smoothstep(0.0, 0.6, inBand), res);
             // no frost on the black heat-shield tiles, only on bare steel
-            float lum = dot(sampledColor, vec3(0.2126, 0.7152, 0.0722));
-            float tiles = smoothstep(0.05, 0.12, lum);
+            float tiles = smoothstep(0.05, 0.12, kiLum);
             float amount = frost * wall * keep * tiles;
             // thin frost lets the steel (welds, rings) show through; thick frost hides it
             float opacity = amount * mix(0.5, 0.97, smoothstep(0.2, 0.75, thick * edge));
@@ -671,8 +865,8 @@ float kiBand(float h, float lo, float hi, float wobble)
     private static uint QhFloor(double x, int bits, uint max) => (uint)Math.Clamp(Math.Floor((x + 40.0) * (1 << bits) / 80.0), 0, max);
 
     /// <summary>
-    /// The three values written into the part's Temperature, TfiThickness and Wetness: -(2 + A), B and C, each below 2^24
-    /// so the floats hold them exactly. Bands with top &lt;= bottom draw nothing. leftA/B: share of the leftover patches
+    /// The three values written into the part's Temperature, TfiThickness and Wetness: A, B and C, 24 bits each, in the
+    /// low bits of the floats (<see cref="Bits"/>). Bands with top &lt;= bottom draw nothing. leftA/B: share of the leftover patches
     /// still on the wall at resA/B. maxRadius: frost only inside it (4.4..5.0 m in 0.1 m steps; 0 = no limit).
     /// </summary>
     public static (float temperature, float tfi, float wetness, int flags) Pack(double loA, double hiA, double loB, double hiB, double resA, double resB,
@@ -692,6 +886,18 @@ float kiBand(float h, float lo, float hi, float wobble)
         // 6067: bit 13 belongs to KSA (reflection probe, ORed in after us): bit 0 of ours at bit 12, the rest from bit 14
         uint fBits = f >> 12;
         uint placed = ((fBits & 1u) << 12) | ((fBits >> 1) << 14);
-        return (-(2f + a), b, w, unchecked((int)placed));
+        return (Bits(a, 64, true), Bits(b, 32, false), Bits(w, 32, false), unchecked((int)placed));
+    }
+
+    /// <summary>24 bits in the low bits of a float that is always an ordinary number: the exponent's upper seven bits start at 64 (with the minus: at or
+    /// below -2, what marks an ice part) or 32 and leave room for 5 and 6 more bits, the sign of the second kind for one more.</summary>
+    private static float Bits(uint v, uint high, bool minus) => BitConverter.UInt32BitsToSingle((v & 0xFFFFFFu) | (high << 24) | (minus ? 0x80000000u : 0));
+
+    /// <summary>The wear laid over what <see cref="Pack"/> made: surf 1 tiles, 2 steel; kind the piece (WearShader); dose and seed 0..127.</summary>
+    public static (float temperature, float tfi, float wetness) WithWear(float temperature, float tfi, float wetness, int surf, int kind, int dose, int seed)
+    {
+        uint Up(float f, int extra) => (BitConverter.SingleToUInt32Bits(f) & 0xFFFFFFu) | ((32u + ((uint)extra & 63u)) << 24) | (((uint)extra >> 6 & 1u) << 31);
+        uint t = (BitConverter.SingleToUInt32Bits(temperature) & 0xFFFFFFu) | ((64u + ((uint)surf & 3u | ((uint)kind & 7u) << 2)) << 24) | 0x80000000u;
+        return (BitConverter.UInt32BitsToSingle(t), BitConverter.UInt32BitsToSingle(Up(tfi, dose)), BitConverter.UInt32BitsToSingle(Up(wetness, seed)));
     }
 }

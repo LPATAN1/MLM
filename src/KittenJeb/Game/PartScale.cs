@@ -14,24 +14,6 @@ using KSA;
 
 namespace KittenJeb.Game;
 
-/// <summary>
-/// PartScale for KSA: resize any part in the VAB (and only there) from its right-click window, as old PartScale
-/// does - stack parts by diameter along the scale list (0.625 m, 1.25 m, 2.5 m ...), surface parts by factor, free
-/// parts by percent, with old "&lt;" / "&gt;" steps and the fine slider between them. Symmetry counterparts follow,
-/// attached parts optionally too (chain scaling).
-///
-/// KSA already has a uniform part scale (Part.Scale, saved with the vehicle, the VAB "SCALE" gizmo) and rescales
-/// geometry, colliders, attach nodes, tank volume (s^3), dry mass (s^3), nozzle areas (thrust s^2) and decoupler
-/// force (s^2). This class drives that scale and adds what PartScale does on top:
-///  * the old part format PartScale exponents per part: mass (3, engines 2.5, decouplers/"square" types 2), resources (3),
-///    engine and RCS thrust (2.5, SRB 3), decoupler force (2.5), solar output (2), generators (3), batteries (3);
-///  * the per-part scale type, default size and size list from the user's the old part format PartScale patches
-///    (tools/ksp2ksa/tweakscale.py -> mods/KittenJebParts/tweakscale.json; any mod can ship a tweakscale.json);
-///  * parts no patch covers (KSA stock, other mods) are detected from their attach nodes: stack parts by their
-///    diameter, radial parts by factor - so every part can be scaled;
-///  * KittenJeb's own systems (leg suspension, grid fins) read <see cref="Of"/>.
-/// Everything is derived from Part.Scale, so it survives save/load and needs nothing extra in the craft file.
-/// </summary>
 internal static class PartScale
 {
     // ------------------------------------------------------------------------------------------------ definitions
@@ -90,9 +72,7 @@ internal static class PartScale
     internal sealed class Def
     {
         public ScaleType Type = new();
-        /// <summary>The part's own (unscaled) size in the type's units (the old part format metres for stack, 100 for %, 1 for surface).</summary>
         public double Default = 1.25;
-        /// <summary>the old part format metres -> KSA metres for "m" types (converted packs are resized to real scale).</summary>
         public double Unit = 1;
         public string Source = "auto";
 
@@ -110,8 +90,6 @@ internal static class PartScale
         }
     }
 
-    // PartScale's stock scale types (PartScale/patches/010_ScaleTypes.cfg); replaced by what tweakscale.json
-    // carries from the user's the old part format (PartScaleUnlimited, companions ...) when available.
     private static readonly Dictionary<string, ScaleType> Types = new(StringComparer.OrdinalIgnoreCase)
     {
         ["stack"] = new ScaleType
@@ -567,7 +545,6 @@ internal static class PartScale
         _menuEditor = null;
     }
 
-    /// <summary>First widget-style push inside the part window = top of its body, where the old part format shows PartScale.</summary>
     private static void PushWidgetStylePostfix()
     {
         if (_menuPart == null || _menuDrawn) return;
@@ -602,7 +579,6 @@ internal static class PartScale
 
         double[] fs = d.Type.Factors;
         double want = value;
-        // "<" and ">" jump along the scale list (the old part format PartScale's buttons)
         if (ImGui.ArrowButton("##prev", ImGuiDir.Left))
         {
             double prev = double.NaN;
@@ -668,7 +644,6 @@ internal static class PartScale
             Gui.TextColored(Gui.Muted, "Scale can only be changed in the VAB before launch.");
         }
 
-        // what the scale does to this part (PartScale shows the same in old part menu)
         var e = d.Type.Exp;
         Gui.TextColored(Gui.Muted, $"{d.Format(value)} of {d.Format(d.Default)}  ({d.Type.Name}, {d.Source})");
         if (Math.Abs(s - 1) > 1e-6)

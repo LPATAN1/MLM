@@ -21,16 +21,17 @@ namespace KittenJeb.Game;
 /// while parked), so it FELL: 3.3 m in 3 s, at the Moon's gravity, onto its hull. Now a watchdog: still in full physics a moment after
 /// parking, or the ship losing height, ends the parking at once and the legs take it again; with company it stays off after that.
 /// </summary>
-internal static class HlsPark
+internal static partial class HlsPark
 {
-    private sealed class Mark { public bool On, Unit; }
+    private sealed class Mark { public bool On, Unit; public double Radar; }   // Radar: a ship's own height when it was parked
 
     private const double SettleSeconds = 1.5, MaxDrop = 0.25;
 
     private static readonly ConditionalWeakTable<Vehicle, Mark> Marks = new();
-    private static double _lastCheck, _parkedAtWall, _radarAtPark, _retryAt;
+    private static double _lastCheck, _parkedAtWall, _retryAt;
     private static volatile bool _anyOn;
     private static volatile string? _failure;
+    private static volatile Vehicle? _failed;       // the ship _failure is about
     private static bool _companyBlocked, _stepLogged;
     private static int _companyTries;
     private const int MaxCompanyTries = 4;
@@ -55,6 +56,22 @@ internal static class HlsPark
     // without their springs they fell onto the hull and stayed there). No ship needed, any number of them. With everything in the bubble parked, the cheap path: warp costs nothing.
     private static int _units;
     private static double _unitsAt, _unitCheck;
+    // how long the full steps go on after a unit is parked: a StarAnt needs them. A robot or its crate does not: on rails already when marked (12-23: its 0.1 s
+    // of full steps was one frame of 12 game hours at x2592000 - the game stood still for 87 s each time a robot came out of its crate)
+    private static double _unitsFor = 0.4;
+    // the present run of full physics with the ship parked: when it began, its last step
+    private static double _fullSince, _fullLast = double.NegativeInfinity;
+
+    /// <summary>A robot made on rails under warp (out of its crate): marked at the next look, not up to a quarter second later.</summary>
+    public static void LookNow() => _unitCheck = 0;
+
+    /// <summary>The robots go back to physics (warp at x10 or less): the ships with them, at once and in order, not failed by the watchdog.</summary>
+    public static void ReleaseShips()
+    {
+        if (!_anyOn || Universe.CurrentSystem == null) return;
+        foreach (Vehicle hls in Universe.CurrentSystem.All.OfType<Vehicle>())
+            if (hls is not KittenEva && StarshipControl.IsHls(hls) && IsParked(hls)) SetAll(hls, false);
+    }
 
     private static bool _warpUnits;
 
@@ -77,11 +94,13 @@ internal static class HlsPark
 
     private static void UpdateUnits(double speed, double wall)
     {
+        NoteStanding(wall);
         if (speed > 1.5)
         {
             if (wall - _unitCheck < 0.25) return;
             _unitCheck = wall;
             _warpUnits = true;
+            LookWhoRests(speed);
             bool rail = StarAntRail.Wanted;
             foreach (Vehicle k in Universe.CurrentSystem!.All.OfType<Vehicle>())
             {
@@ -94,18 +113,17 @@ internal static class HlsPark
                     if (cm.On) continue;
                     cm.On = cm.Unit = true;
                     _units++;
-                    _unitsAt = wall;
                     continue;
                 }
                 if (k is KittenEva ke)
                 {
+                    if (!Optimus.Is(ke) || Program.ControlledVehicle == ke) { RestUnit(ke); continue; }
                     // a frozen Optimus (11-11): once KSA has it on rails, a unit like a parked StarAnt (everything parked: the cheap path)
                     if (!Optimus.Is(ke) || !Optimus.FrozenNow(ke) || !k.Situation.IsOnRails()) continue;
                     var om = Marks.GetOrCreateValue(k);
                     if (om.On) continue;
                     om.On = om.Unit = true;
                     _units++;
-                    _unitsAt = wall;
                     continue;
                 }
                 if (rail && (StarAnt.Is(k) || CargoLift.IsCrate(k)))
@@ -116,7 +134,7 @@ internal static class HlsPark
                     if (rm.On) continue;
                     rm.On = rm.Unit = true;
                     _units++;
-                    _unitsAt = wall;
+                    _unitsAt = wall; _unitsFor = 0.4;
                     continue;
                 }
                 if (!StarAnt.Is(k) || StarAntCarry.OfAnt(k) != null) continue;
@@ -132,7 +150,7 @@ internal static class HlsPark
                 if (m.On) continue;
                 m.On = m.Unit = true;
                 _units++;
-                _unitsAt = wall;
+                _unitsAt = wall; _unitsFor = 0.4;
             }
             return;
         }
@@ -142,6 +160,7 @@ internal static class HlsPark
             foreach (Vehicle k in Universe.CurrentSystem!.All.OfType<Vehicle>())
                 if (k.Situation.IsOnRails() && StarAnt.Is(k)) k.TakeOffRails();
         if (!_warpUnits) return;
+        _resting = NoOne;
         foreach (Vehicle k in Universe.CurrentSystem!.All.OfType<Vehicle>())
             if (Marks.TryGetValue(k, out var m) && m.Unit)
             {
@@ -161,6 +180,11 @@ internal static class HlsPark
             _single = AccessTools.Method(typeof(PhysicsBubble), "ApplySingleVehicleMotion");
             var step = AccessTools.Method(typeof(PhysicsBubble), nameof(PhysicsBubble.StepFrameTo));
             h.Patch(step, prefix: new HarmonyMethod(typeof(HlsPark), nameof(StepFramePrefix)));
+            var pick = AccessTools.Method(typeof(Universe), nameof(Universe.GetJobSimStep));
+            _worker = AccessTools.Field(typeof(Vehicle), "_threadWorkerUpdateState");
+            _lastStep = AccessTools.Field(typeof(Universe), "_lastSimStep");
+            if (pick != null && _worker != null && _lastStep != null) h.Patch(pick, prefix: new HarmonyMethod(typeof(HlsPark), nameof(PickStepPrefix)));
+            else Log.Warn("HLS park: no guard on the length of a full step (Universe.GetJobSimStep or its fields not found)");
             var created = AccessTools.Method(typeof(SolarPanel), nameof(SolarPanel.OnFullPartCreated));
             h.Patch(created, postfix: new HarmonyMethod(typeof(HlsPark), nameof(SolarCreatedPostfix)));
             Log.Info($"HLS park: hooks on (states {_states != null}, single {_single != null}, step time {_setStepTime != null})");
@@ -186,21 +210,80 @@ internal static class HlsPark
     public static void NoteFullPhysics(Vehicle v)
     {
         if (Marks.TryGetValue(v, out var u) && u.Unit) return;   // kept still by the caller, full physics or not: nothing to give up
-        if (Environment.TickCount64 / 1000.0 - _parkedAtWall > SettleSeconds) Fail(v, "still in full physics after parking");
+        // 12-23: counted from the start of THIS run of full steps. It was counted from the parking: once parked for 1.5 s, a single full step - a robot
+        // coming out of its crate - gave the parking up, and the whole colony ran in full physics (some x600, whatever was asked) for 30 s
+        double now = Environment.TickCount64 / 1000.0;
+        if (now - _fullLast > 0.5) _fullSince = now;
+        _fullLast = now;
+        if (now - Math.Max(_fullSince, _parkedAtWall) > SettleSeconds) Fail(v, $"'{v.Id}' still in full physics after parking ({LastFullReason})");
     }
 
     private static void Fail(Vehicle v, string why)
     {
         if (Marks.TryGetValue(v, out var m)) m.On = false;
-        _failure ??= why;
+        if (_failure != null) return;
+        _failed = v;
+        _failure = why;
+    }
+
+    // the first steps in full physics: they are what makes a StarAnt Landed and asleep
+    private static bool JustParked => _units > 0 && Environment.TickCount64 / 1000.0 - _unitsAt < _unitsFor && !StarAntRail.Engaged;
+
+    /// <summary>The first vehicle of a bubble that keeps it from the cheap step, or null. A colony robot (or its crate) made on rails a moment ago is
+    /// as good as parked: its mark comes at the next look.</summary>
+    private static string? NotParked(IList list)
+    {
+        foreach (object o in list)
+        {
+            if (o is VehicleUpdateState vs && vs.ReadOnlyVehicle is Vehicle v
+                && (IsParked(v) || vs.GetReadOnlyProps().Situation.IsOnRails() && (Tower.IsParked(v) || Rests(v) || Optimus.Frozen && (v is KittenEva k ? Optimus.FrozenNow(k) && Optimus.Is(k) : OptimusCrate.Is(v))))) continue;
+            return (o as VehicleUpdateState)?.ReadOnlyVehicle?.Id ?? "?";
+        }
+        return null;
+    }
+
+    // ------------------------------------------------------------------ the length of a full step (12-23, user: "creo que me ha crasheado ... a full el warp")
+    // KSA picks a frame's game time from what the LAST step cost: after cheap ones that is hours, and if this one turns out to be full physics (somebody
+    // not parked) it is computed in 1/60 s pieces: 87 s of a frozen screen. The first full step after cheap ones: FirstFullS at most; KSA measures it and goes on
+    public const double FirstFullS = 20;
+    private static FieldInfo? _worker, _lastStep;
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<PhysicsBubble, bool> _fullRan = new();      // the bubbles stepped in full this frame (workers write it)
+    private static readonly System.Collections.Generic.HashSet<PhysicsBubble> _looked = new(), _measured = new();
+
+    private static void PickStepPrefix()
+    {
+        try
+        {
+            _measured.Clear();
+            foreach (PhysicsBubble b in _fullRan.Keys) _measured.Add(b);
+            _fullRan.Clear();
+            if (_states == null || Universe.CurrentSystem == null || Universe.GetSimulationSpeed() < 600) return;
+            _looked.Clear();
+            foreach (Vehicle v in Universe.CurrentSystem.All.OfType<Vehicle>())
+            {
+                if (v.IsDisposed || !v.HasPhysicsBubble || (_worker!.GetValue(v) as VehicleUpdateState)?.Bubble is not PhysicsBubble bub || !_looked.Add(bub)) continue;
+                if (_measured.Contains(bub)) continue;                                   // full last frame too: KSA has its cost
+                if (bub.NumVehicles < 2 || !v.Situation.HasAnyContact() || _states.GetValue(bub) is not IList list) continue;     // on the ground, in company
+                if (!JustParked && (_anyOn || _units > 0 || Tower.AnyParked) && NotParked(list) == null) continue;
+                Universe.LimitNextStep(((SimStep)_lastStep!.GetValue(null)!).NextTime + FirstFullS);
+                return;
+            }
+        }
+        catch (Exception ex) { Log.Debug($"HLS park guard: {ex.Message}"); }
     }
 
     /// <summary>With more than one vehicle KSA runs full physics whatever they do: all parked, each through the cheap path.</summary>
     private static bool StepFramePrefix(PhysicsBubble __instance, UniverseTime targetTime)
     {
-        if ((!_anyOn && _units == 0) || _states == null || _single == null || _setStepTime == null) return Full("nothing parked");
-        // the first steps in full physics: they are what makes a StarAnt Landed and asleep
-        if (_units > 0 && Environment.TickCount64 / 1000.0 - _unitsAt < 0.4 && !StarAntRail.Engaged) return Full("units just parked");
+        bool full = StepFrame(__instance, targetTime);
+        if (full && __instance.NumVehicles > 1) _fullRan[__instance] = true;
+        return full;
+    }
+
+    private static bool StepFrame(PhysicsBubble __instance, UniverseTime targetTime)
+    {
+        if ((!_anyOn && _units == 0 && !Tower.AnyParked) || _states == null || _single == null || _setStepTime == null) return Full("nothing parked");
+        if (JustParked) return Full("units just parked");
         if (!_anyOn && Universe.GetSimulationSpeed() <= 1.5 && !StarAntRail.Wanted) return true;   // asleep at x1: the others still run in full
         try
         {
@@ -212,18 +295,18 @@ internal static class HlsPark
                 if (!_stepLogged && list.Count == 1 && list[0] is VehicleUpdateState one) { _stepLogged = true; Log.Warn($"HLS park: bubble of one, '{one.ReadOnlyVehicle?.Id}', situation {one.ReadOnlyVehicle?.Situation}, parked {(one.ReadOnlyVehicle is Vehicle ov && IsParked(ov))}"); }
                 return true;
             }
-            foreach (object o in list)
-                if (o is not VehicleUpdateState vs || vs.ReadOnlyVehicle is not Vehicle v || !IsParked(v))
-                {
-                    if (!_stepLogged) { _stepLogged = true; Log.Warn($"HLS park: another vehicle in the bubble is not parked ({(o as VehicleUpdateState)?.ReadOnlyVehicle?.Id})"); }
-                    return Full($"'{(o as VehicleUpdateState)?.ReadOnlyVehicle?.Id}' not parked");
-                }
+            if (NotParked(list) is string who)
+            {
+                if (!_stepLogged) { _stepLogged = true; Log.Warn($"HLS park: another vehicle in the bubble is not parked ({who})"); }
+                return Full($"'{who}' not parked");
+            }
             UniverseTime from = __instance.StepTime;
             if (targetTime <= from) return false;
             object window = new SimStep { PreviousTime = from, NextTime = targetTime, DeltaTime = (targetTime - from).Seconds() };
             foreach (object o in list) _single.Invoke(__instance, new[] { o, window });
             _setStepTime.Invoke(__instance, new object[] { targetTime });
             _cheapAt = Environment.TickCount64 / 1000.0;
+            if (_anyOn) foreach (object o in list) if (o is VehicleUpdateState cs && cs.ReadOnlyVehicle is Vehicle cv && StarshipControl.IsHls(cv)) { _fullLast = double.NegativeInfinity; break; }
             return false;
         }
         catch (Exception ex)
@@ -240,6 +323,7 @@ internal static class HlsPark
         WarpPilot.Tick();
         StarbaseTowers.Tick();
         MissionMenu.Tick();
+        try { Econ.Money.Tick(); } catch (Exception ex) { Log.Debug($"money: {ex.Message}"); }
         PadQuality.Tick();
         StarAntRail.Tick();
         double wall = Environment.TickCount64 / 1000.0;
@@ -254,13 +338,15 @@ internal static class HlsPark
         foreach (Vehicle hls in Universe.CurrentSystem.All.OfType<Vehicle>())
         {
             if (hls is KittenEva || !StarshipControl.IsHls(hls)) continue;
-            string? failed = _failure;
-            if (failed == null && _anyOn && IsParked(hls) && hls.GetRadarAltitude() < _radarAtPark - MaxDrop) failed = $"the ship lost height ({_radarAtPark:0.00} -> {hls.GetRadarAltitude():0.00} m)";
+            // each ship against its own height: with two on the ground the second one's was kept for both, the lower one "lost" 0.57 m the moment they
+            // were parked, and the colony ran in full physics (x143 of x7776000 asked) for good (12-24, user: "porque no puedo hacer warp tocho?")
+            string? failed = _failure != null && _failed == hls ? _failure : null;
+            if (failed != null) { _failure = null; _failed = null; }
+            else if (_anyOn && IsParked(hls) && Marks.TryGetValue(hls, out var hm) && hls.GetRadarAltitude() < hm.Radar - MaxDrop) failed = $"'{hls.Id}' lost height ({hm.Radar:0.00} -> {hls.GetRadarAltitude():0.00} m)";
             if (failed != null)
             {
-                _failure = null;
                 SetAll(hls, false);
-                _retryAt = wall + 30;
+                _retryAt = wall + (failed.Contains("lost height") ? 30 : 5);
                 if (HasCompany(hls)) { _companyBlocked = true; _companyTries++; }
                 Log.Warn($"HLS park: given up: {failed}{(_companyBlocked ? "; with the cage or a kitten out it stays in full physics now" : "")}");
                 continue;
@@ -272,6 +358,7 @@ internal static class HlsPark
             if (_companyBlocked && wall >= _retryAt && _companyTries < MaxCompanyTries) _companyBlocked = false;
             SetAll(hls, warp && wall >= _retryAt && CanPark(hls));
         }
+        if (_failed is { IsDisposed: true }) { _failure = null; _failed = null; }
     }
 
     private static bool Still(Vehicle v)
@@ -308,8 +395,13 @@ internal static class HlsPark
         if (Autopilots.TryGet(hls, out var ap) && ap != null && ap.DriverKind != DriverKind.None) return false;
         if (HlsSolar.Has(hls) && HlsSolar.State(hls).moving) return false;
         if (HlsElevator.Moving(hls)) return false;
-        if (CargoLift.Has(hls) && (CargoLift.Moving(hls) || CargoLift.Fetching)) return false;   // a moving clip keeps it in physics: parking then fails for good
+        if (CargoLift.Has(hls) && (CargoLift.Moving(hls) || CargoLift.Fetching(hls))) return false;   // a moving clip keeps it in physics: parking then fails for good
         if (!Still(hls)) return false;
+        // the colony's robots: in physics (x10 or less) the bubble is in full physics whatever the ship does: it stays on its legs. Under warp it is
+        // parked once they are all on rails, not before (parked before, it was given up 1.5 s later)
+        if (!IsParked(hls))
+            foreach (Vehicle k in Universe.CurrentSystem!.All.OfType<Vehicle>())
+                if (!k.IsDisposed && Optimus.Is(k) && Near(k, hls) && (!Optimus.Frozen || !k.Situation.IsOnRails())) return false;
         if (!HasCompany(hls)) return true;
         if (_companyBlocked || HlsRope.IsPending(hls)) return false;
         // the cage at rest: on its way it needs its ropes' physics (HlsElevator.Moving above)
@@ -366,16 +458,27 @@ internal static class HlsPark
         bool changed = Set(hls, on);
         if (HlsRope.Pod(hls) is Vehicle pod) changed |= Set(pod, on);
         foreach (Vehicle k in Universe.CurrentSystem!.All.OfType<Vehicle>())
+        {
+            // (a unit - a frozen Optimus or its crate, a StarAnt - is parked and let go by UpdateUnits, not with the ship: 12-23, the
+            // Colony Cargo's Optimus crate was taken off the rails here every quarter second, put back by UpdateUnits, and the bubble never
+            // left full physics - 'units just parked' for ever, the warp key up and the clock at some x90, the Optimus stopped)
+            if (Marks.TryGetValue(k, out var um) && um.Unit) continue;
             if ((k is KittenEva || CargoLift.IsCrate(k)) && Near(k, hls)) changed |= Set(k, on);
+        }
         if (!changed) return;
         if (on)
         {
             _parkedAtWall = Environment.TickCount64 / 1000.0;
-            _radarAtPark = hls.GetRadarAltitude();
+            Marks.GetOrCreateValue(hls).Radar = hls.GetRadarAltitude();
             _stepLogged = false;
         }
-        _anyOn = on;
-        Log.Info($"HLS park: {(on ? "parked on the ground for time warp" : "back to physics")}{(on && HasCompany(hls) ? ", with company" : "")}");
+        // one ship let go: the others may still be parked (they were forgotten then, and never let go)
+        bool any = on;
+        if (!any)
+            foreach (Vehicle k in Universe.CurrentSystem.All.OfType<Vehicle>())
+                if (k is not KittenEva && !k.IsDisposed && Marks.TryGetValue(k, out var am) && am.On && !am.Unit && StarshipControl.IsHls(k)) { any = true; break; }
+        _anyOn = any;
+        Log.Info($"HLS park: '{hls.Id}' {(on ? "parked on the ground for time warp" : "back to physics")}{(on && HasCompany(hls) ? ", with company" : "")}");
     }
 
     private static bool Set(Vehicle v, bool on)

@@ -35,6 +35,7 @@ internal static class BaseWorld
         public Item Item { get => _item; set { if (_item != value) { _item = value; SlotVersion++; } } }
         public int Count { get => _count; set { if (_count != value) { _count = value; SlotVersion++; } } }
         public int Reserved;             // reserved: robots on their way to take one
+        public bool Yard;                // beside a building being taken apart (Dismantle)
         public bool Lifted;              // the colony store's lift brought it up (Warehouse): not sent down again until taken
         public int Incoming;             // robots on their way to put one here
     }
@@ -65,6 +66,8 @@ internal static class BaseWorld
         public int Stage;
         public int Priority = 3;         // 1 (first) .. 5 (last)
         public bool Paused;
+        /// <summary>Being taken apart by the robots (Dismantle, user 12-24): the stage goes backwards.</summary>
+        public bool Demolish;
         public List<Element[]> Elements = new();
         public Blueprint Bp = null!;
         // the pad
@@ -84,8 +87,10 @@ internal static class BaseWorld
         public string PadName = "";
 
         public bool Complete => Stage >= Bp.Stages.Count;
+        /// <summary>Going up: it asks for parts and hands (not one being taken apart).</summary>
+        public bool Building => !Complete && !Demolish;
         public StageDef? Current => Complete ? null : Bp.Stages[Stage];
-        public string Name => Kind == "zone" ? $"{Zone} stockpile {Id}" : PadName.Length > 0 ? PadName : $"{Bp.Name.Split(' ')[0]} {Id}";
+        public string Name => Kind == "zone" ? $"{Zone} stockpile {Id}" : PadName.Length > 0 ? PadName : Kind == CrateLink.BpId ? $"Crate power link {Id}" : Kind == "drill_t1" ? $"Drill T1 {Id}" : Kind == "drill_t2" ? $"Drill T2 {Id}" : Kind == "splitter" ? $"Splitter {Id}" : Kind == "farm" ? $"Hydroponic farm {Id}" : Kind == "fridge" ? $"Cold store {Id}" : Kind == "robot_factory" ? $"Robot factory {Id}" : Kind == RobotChargers.BpId ? $"Robot charger {Id}" : BaseCatalog.IsAsm(Kind) ? $"{Bp.Name[..Bp.Name.IndexOf(" (")]} (site {Id})" : $"{Bp.Name.Split(' ')[0]} {Id}";
         public double3 Up => double3.Normalize(Origin);
         public double3 Right => double3.Normalize(double3.Cross(Fwd, Up));
         public double3 ToCcf(double3 l) => Origin + Right * l.X + Fwd * l.Y + Up * l.Z;
@@ -209,6 +214,9 @@ internal static class BaseWorld
         _terrainDirty = true;
     }
 
+    /// <summary>A site changed shape: the ground and the obstacles are looked at again.</summary>
+    public static void Touch() => _terrainDirty = true;
+
     // ------------------------------------------------------------------ stockpiles
     public const double ZoneMaxHalf = 75;
     public static bool ZoneReady(Site s) => s.Kind == "zone" && s.Complete;
@@ -253,6 +261,13 @@ internal static class BaseWorld
             }
         }
     }
+
+    /// <summary>The stacks of an item (stockpiles and the lift's deck), and the items there are.</summary>
+    public static IReadOnlyList<(Site z, Slot sl)> Stacks(Item item) { Index(); return ByItem.TryGetValue(item, out var l) ? l : Array.Empty<(Site, Slot)>(); }
+    public static List<Item> StackedItems() { Index(); return ItemCount.Where(kv => kv.Value > 0).Select(kv => kv.Key).ToList(); }
+
+    /// <summary>There is one, stacked or in the colony store (for the cards and bars: it asks the lift for nothing, FindItem does).</summary>
+    public static bool InStock(Item item) => Stored(item) > 0 || Stacks(item).Any(x => x.sl.Count - x.sl.Reserved > 0);
 
     /// <summary>The nearest stockpile slot holding one free item of this kind (not reserved).</summary>
     public static (Site zone, Slot slot)? FindItem(Item item, double3 near)
@@ -302,7 +317,7 @@ internal static class BaseWorld
         // the colony store's lift deck while it is up (any item; a little behind a stack of the same item)
         foreach (Site w in Sites)
         {
-            if (!Warehouse.IsStore(w) || !Warehouse.Open(w)) continue;
+            if (!Warehouse.IsStore(w) || !Warehouse.Open(w) || Warehouse.Of(w).Requests.Count > 0) continue;     // asked for something: that goes first
             foreach (Slot sl in w.Slots)
             {
                 bool fits = !sl.Lifted && (sl.Item == item && sl.Count + sl.Incoming < d.PerSlot || sl.Item == Item.None && sl.Count == 0 && sl.Incoming == 0);
@@ -376,7 +391,7 @@ internal static class BaseWorld
     /// <summary>An element done: the stage moves on when all of its are; the pad rises with its lanes.</summary>
     public static void Finish(Site s, int stage, int idx)
     {
-        if (stage != s.Stage || s.Complete) return;
+        if (stage != s.Stage || s.Complete || s.Demolish) return;
         Element[] els = s.Elements[stage];
         els[idx].Done = true;
         els[idx].By = null;
@@ -414,6 +429,7 @@ internal static class BaseWorld
     /// <summary>The element of the current stage free to be worked: not done, nobody on it, every element of a lower order done.</summary>
     public static IEnumerable<int> Open(Site s)
     {
+        if (s.Demolish) { foreach (int i in Dismantle.Open(s)) yield return i; yield break; }
         if (s.Complete || s.Paused) yield break;
         StageDef st = s.Current!;
         Element[] els = s.Elements[s.Stage];
@@ -424,20 +440,20 @@ internal static class BaseWorld
     }
 
     // ------------------------------------------------------------------ every frame
-    private static double _last = double.NaN, _lastSave;
+    private static readonly GameClock Clock = new();
+    private static double _lastSave;
 
     public static void FrameUpdate()
     {
         if (Universe.CurrentSystem == null) return;
-        double now = KsaBridge.Now;
-        double gap = double.IsNaN(_last) ? 0 : now - _last;
-        double dt = Math.Clamp(gap, 0, 30);
-        _last = now;
+        double now = KsaBridge.Now, clock = Clock.Step(), dt = Math.Min(clock, 30);
         LevelReport();
         using (Perf.T("base.habs"))
             foreach (Site s in Sites)
-                if (s.Hab != null && s.Complete) HabStep(s, dt);
-        _bigWarp = gap > 3600;
+                if (s.Hab != null && s.Complete) HabStep(s, dt, clock);
+        _bigWarp = clock > 3600;
+        try { Dismantle.Update(); } catch (Exception ex) { Log.Debug($"dismantle: {ex.Message}"); }
+        try { CrateLink.Update(); } catch (Exception ex) { Log.Debug($"crate link: {ex.Message}"); }
         using (Perf.T("base.power")) BasePower.Step(dt, SunPower);
         using (Perf.T("base.habs"))
             foreach (Site s in Sites)
@@ -449,13 +465,17 @@ internal static class BaseWorld
         using (Perf.T("base.pads")) BasePads.Update();
         using (Perf.T("base.store")) Warehouse.Update(dt);
         ColonyKit.Update();
+        using (Perf.T("base.solids")) Solids.Update();
     }
 
     // ------------------------------------------------------------------ the habitat working (user 11-10: "despues quedaria como 1 casa sola funcional")
     private const double CycleS = 12, ScrubW = 300, LightW = 180, HeatW = 600, BaseW = 120;
     private const double O2PerKittenKgS = 0.84 / 86400, Co2PerKittenPpmS = 6.0 / 3600;      // a crew member: 0.84 kg O2 a day; CO2 rises ~6 ppm/h each in this volume unscrubbed
 
-    private static void HabStep(Site s, double dt)
+    /// <summary>A game saved with the ten years' CO2 (302 and 303): nobody can have breathed that out, it starts clean.</summary>
+    internal static double SaneCo2(double ppm) => ppm > 100000 || !double.IsFinite(ppm) ? 400 : ppm;
+
+    private static void HabStep(Site s, double dt, double clock)
     {
         Hab h = s.Hab!;
         // power: the solar arrays within 60 m share their output among the habitats they reach; the battery takes the difference
@@ -469,11 +489,12 @@ internal static class BaseWorld
         // air: the crew breathes, the scrubber (powered) holds CO2 down, the bottles top the oxygen up
         if (pressed)
         {
-            h.O2Kg = Math.Max(0, h.O2Kg - h.Crew * O2PerKittenKgS * dt);
-            h.Co2Ppm += h.Crew * Co2PerKittenPpmS * dt;
-            if (powered && h.ScrubberOn) h.Co2Ppm += (400 - h.Co2Ppm) * Math.Min(1, dt / 600);
+            // on the game's clock, also under warp (dt stops at 30 s a frame: a month there cost them next to nothing, 12-25)
+            h.O2Kg = Math.Max(0, h.O2Kg - h.Crew * O2PerKittenKgS * clock);
+            h.Co2Ppm += h.Crew * Co2PerKittenPpmS * clock;
+            if (powered && h.ScrubberOn) h.Co2Ppm += (400 - h.Co2Ppm) * Math.Min(1, clock / 600);
             double want = 0.3 * 70e3 / 101.3e3 * 1.3 * 95;          // ~25 kg of O2 in 95 m3 at 70 kPa, 30 %
-            if (h.O2Kg < want && h.O2StoreKg > 0) { double add = Math.Min(Math.Min(want - h.O2Kg, h.O2StoreKg), 0.01 * dt); h.O2Kg += add; h.O2StoreKg -= add; }
+            if (h.O2Kg < want && h.O2StoreKg > 0) { double add = Math.Min(Math.Min(want - h.O2Kg, h.O2StoreKg), 0.01 * clock); h.O2Kg += add; h.O2StoreKg -= add; }
         }
         h.TempC += ((powered && h.HeaterOn && pressed ? 21 : sun > 0.05 ? 40 : -60) - h.TempC) * Math.Min(1, dt / 3600);
         // the airlock: open to one side at a time; a cycle pumps down or up
@@ -722,6 +743,7 @@ internal static class BaseWorld
                     kb.Awake = true;
                 }
             }
+            Solids.Constrain(__instance);        // every other wall, and the floors (12-23)
         }
         catch { }
     }
@@ -785,7 +807,7 @@ internal static class BaseWorld
         {
             h.Patch(AccessTools.Method(typeof(Celestial), nameof(Celestial.GetTerrainHeightFromDirCcf)), postfix: new HarmonyMethod(typeof(BaseWorld), nameof(TerrainPostfix)));
             h.Patch(AccessTools.Method(typeof(PhysicsBubble), "BeginBubbleTerrainStep"), prefix: new HarmonyMethod(typeof(BaseWorld), nameof(TerrainStepPrefix)));
-            h.Patch(AccessTools.Method(typeof(ConstraintSim), "Simulate"), prefix: new HarmonyMethod(typeof(BaseWorld), nameof(SimulatePrefix)));
+            h.Patch(AccessTools.Method(typeof(ConstraintSim), "Simulate"), prefix: new HarmonyMethod(typeof(BaseWorld), nameof(SimulatePrefix)), postfix: new HarmonyMethod(typeof(Solids), nameof(Solids.SimulatePostfix)));
             BaseDraw.Apply(h);
             HabScreens.Apply(h);
         }
@@ -803,6 +825,7 @@ internal static class BaseWorld
         public int Stage { get; set; }
         public int Priority { get; set; }
         public bool Paused { get; set; }
+        public bool Demolish { get; set; }
         public List<bool[]> Done { get; set; } = new();
         public double PadTop { get; set; }
         public double PadLow { get; set; }
@@ -826,9 +849,13 @@ internal static class BaseWorld
         public bool AutoDeploy { get; set; } = true;
         public int NextId { get; set; } = 1;
         public List<BasePower.SavedCable> Cables { get; set; } = new();
+        public double? CableSpareM { get; set; }
         public MiningWorld.Saved? Mining { get; set; }
         public BaseFluids.Saved? Fluids { get; set; }
         public Dictionary<int, int> Store { get; set; } = new();
+        public int Stow { get; set; }
+        /// <summary>The crates kept off the grid, about to be moved (CrateLink).</summary>
+        public List<string>? Unplugged { get; set; }
     }
 
     private static double[] A(double3 v) => new[] { v.X, v.Y, v.Z };
@@ -836,12 +863,15 @@ internal static class BaseWorld
 
     public static Saved Save()
     {
-        var f = new Saved { Racks = new Dictionary<string, int[]>(Racks), DebugFree = DebugFree, DebugInstant = DebugInstant, AutoDeploy = AutoDeploy, NextId = NextId, Cables = BasePower.Save(), Mining = MiningWorld.Save(), Fluids = BaseFluids.Save(), Store = Store.Where(kv => kv.Value > 0).ToDictionary(kv => (int)kv.Key, kv => kv.Value) };
+        var f = new Saved { Racks = new Dictionary<string, int[]>(Racks), DebugFree = DebugFree, DebugInstant = DebugInstant, AutoDeploy = AutoDeploy, NextId = NextId, Cables = BasePower.Save(), CableSpareM = BasePower.SpareM + BaseJobs.Jobs.Sum(j => j.RestLeft), Mining = MiningWorld.Save(), Fluids = BaseFluids.Save(), Store = Store.Where(kv => kv.Value > 0).ToDictionary(kv => (int)kv.Key, kv => kv.Value) };
+        f.Stow = (int)Warehouse.Mode;
+        f.Unplugged = CrateLink.Unplugged.ToList();
+        foreach (var (it, n) in BaseJobs.InHand()) f.Store[(int)it] = f.Store.GetValueOrDefault((int)it) + n;
         foreach (Site s in Sites)
         {
             var r = new SavedSite
             {
-                Id = s.Id, Kind = s.Kind, Body = s.Body, Origin = A(s.Origin), Fwd = A(s.Fwd), Stage = s.Stage, Priority = s.Priority, Paused = s.Paused,
+                Id = s.Id, Kind = s.Kind, Body = s.Body, Origin = A(s.Origin), Fwd = A(s.Fwd), Stage = s.Stage, Priority = s.Priority, Paused = s.Paused, Demolish = s.Demolish,
                 Done = s.Elements.Select(e => e.Select(x => x.Done).ToArray()).ToList(), PadTop = s.PadTop, PadLow = s.PadLow, PadProgress = s.PadProgress,
                 Zone = (int)s.Zone, ZoneHx = s.ZoneHx, ZoneHy = s.ZoneHy, Slots = s.Slots.Select(x => new[] { (int)x.Item, x.Count }).ToList(), StoredJ = s.StoredJ, PadName = s.PadName,
                 Kit = s.Kit?.Where(kv => kv.Value > 0).ToDictionary(kv => (int)kv.Key, kv => kv.Value),
@@ -854,6 +884,9 @@ internal static class BaseWorld
 
     public static void ResetForLoad()
     {
+        Clock.Reset();
+        CabinAir.Reset();
+        HlsLights.ResetClock();
         BaseJobs.Reset();
         BasePower.Reset();
         MiningWorld.Reset();
@@ -862,27 +895,34 @@ internal static class BaseWorld
         Racks.Clear();
         Store.Clear();
         Warehouse.Forget();
+        CrateLink.Reset();
+        Solids.Reset();
+        Tutorial.Reset();
         NextId = 1;
         _terrainDirty = true;
     }
 
     public static void Load(Saved? f)
     {
+        Clock.Reset(); CabinAir.Reset(); HlsLights.ResetClock();         // the clocks start here (MiningWorld's too, in its Reset): the jump to this game's date is not time gone by
         if (f == null) return;
         DebugFree = f.DebugFree; DebugInstant = f.DebugInstant; AutoDeploy = f.AutoDeploy; NextId = f.NextId;
         MiningWorld.Load(f.Mining);
         BaseFluids.Load(f.Fluids, id => Universe.CurrentSystem != null && Universe.CurrentSystem.All.TryGet(id, out Astronomical? ab) ? ab as Celestial : null,
             sid => f.Sites.FirstOrDefault(x => x.Id == sid)?.Body ?? "");
-        foreach (var (k, v) in f.Racks) Racks[k] = v;
+        // a robot comes back from a save with empty hands (Optimus.LoadAll): every tool is on its rack again. Taken as saved, what the robots held was lost at each
+        // load: base5 came back with 0 of 6 welders and 1 of 8 drivers, and the robot factory waited for "no free E-beam welder" for ever (12-25)
+        foreach (string k in f.Racks.Keys) Racks[k] = BaseCatalog.Tools.Select(t => t.PerCrate).ToArray();
         Store.Clear();
         if (f.Store != null) foreach (var (k, v) in f.Store) Store[(Item)k] = v;
+        Warehouse.Mode = (Warehouse.Stow)Math.Clamp(f.Stow, 0, 2);
         foreach (SavedSite r in f.Sites)
         {
             Blueprint? bp = r.Kind == "zone" ? BaseCatalog.Zone(r.ZoneHx, r.ZoneHy) : r.Kind == "pipe" ? BaseFluids.PipeBlueprint(r.Id) : BaseCatalog.Blueprints.GetValueOrDefault(r.Kind);
             if (bp == null) continue;
             var s = new Site
             {
-                Id = r.Id, Kind = r.Kind, Body = r.Body, Origin = V(r.Origin), Fwd = V(r.Fwd), Stage = r.Stage, Priority = r.Priority, Paused = r.Paused, Bp = bp,
+                Id = r.Id, Kind = r.Kind, Body = r.Body, Origin = V(r.Origin), Fwd = V(r.Fwd), Stage = r.Stage, Priority = r.Priority, Paused = r.Paused, Demolish = r.Demolish, Bp = bp,
                 PadTop = r.PadTop, PadLow = r.PadLow, PadProgress = r.PadProgress, Zone = (ZoneKind)r.Zone, ZoneHx = r.ZoneHx, ZoneHy = r.ZoneHy, StoredJ = r.StoredJ, PadName = r.PadName ?? "",
             };
             // a charging pad saved before it had its Ground stage (11-12: Survey, Pad): the Ground stage put in as done, the stage after it moved on one
@@ -905,17 +945,24 @@ internal static class BaseWorld
                 ColonyKit.MakeSlots(s);
                 for (int i = 0; i < s.Slots.Count && i < r.Slots.Count; i++) { s.Slots[i].Item = (Item)r.Slots[i][0]; s.Slots[i].Count = r.Slots[i][1]; }
             }
-            if (s.Kind is "zone" or "plant" or "printer" or "refinery_t2" or "fuel_plant" or "nuke_t4")
+            if (s.Kind is "zone" or "plant" or "printer" or "refinery_t2" or "drill_t1" or "drill_t2" or "splitter" or "fuel_plant" or "nuke_t4" or "fridge")
             {
                 if (s.Kind == "zone") MakeSlots(s); else MiningWorld.MakeSlotsFor(s);
                 for (int i = 0; i < s.Slots.Count && i < r.Slots.Count; i++) { s.Slots[i].Item = (Item)r.Slots[i][0]; s.Slots[i].Count = r.Slots[i][1]; }
+            }
+            if (r.Demolish)
+            {
+                // the yard with the parts taken off so far
+                int had = s.Slots.Count;
+                Dismantle.AddYard(s);
+                for (int i = had; i < s.Slots.Count && i < r.Slots.Count; i++) { s.Slots[i].Item = (Item)r.Slots[i][0]; s.Slots[i].Count = r.Slots[i][1]; }
             }
             if (bp.Habitat)
             {
                 var h = new Hab();
                 if (r.Hab is { Length: >= 10 } a)
                 {
-                    h.Kpa = a[0]; h.O2Kg = a[1]; h.Co2Ppm = a[2]; h.TempC = a[3]; h.O2StoreKg = a[4]; h.BatteryJ = a[5]; h.Airlock = (int)a[6];
+                    h.Kpa = a[0]; h.O2Kg = a[1]; h.Co2Ppm = SaneCo2(a[2]); h.TempC = a[3]; h.O2StoreKg = a[4]; h.BatteryJ = a[5]; h.Airlock = (int)a[6];
                     h.Lights = a[7] > 0; h.ScrubberOn = a[8] > 0; h.HeaterOn = a[9] > 0;
                     h.OuterOpen = h.Airlock == 0 ? 1 : 0; h.InnerOpen = h.Airlock == 2 ? 1 : 0;
                 }
@@ -924,7 +971,8 @@ internal static class BaseWorld
             Sites.Add(s);
         }
         _terrainDirty = true;
-        BasePower.Load(f.Cables);
+        BasePower.Load(f.Cables, f.CableSpareM);
+        foreach (string id in f.Unplugged ?? new()) CrateLink.Unplugged.Add(id);
         Log.Info($"Base: {Sites.Count} site(s) back as saved, {BasePower.Cables.Count} cable(s)");
         _levelAt = Environment.TickCount64 + 4000;
     }

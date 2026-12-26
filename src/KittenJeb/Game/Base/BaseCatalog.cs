@@ -6,7 +6,7 @@ using G = KittenJeb.Game.Base.BaseGeo;
 namespace KittenJeb.Game.Base;
 
 /// <summary>What a stockpile holds (docs/BASE_BUILDING.md). Phase 1-3 uses the parts; the sacks are there for mining and smelting (phase 4).</summary>
-internal enum Item { None, Beam, Plate, Footing, KitAirlock, KitSystems, KitInterior, KitSolar, SackRegolith, SackIron, Battery, Cable, PadTiles, IronCrate, TiO2Crate, AnorthiteCrate, O2Bottle, H2Bottle, WaterBottle, IngotFe, IngotAl, IngotTi, IngotSi, FeedCrate, PvModule, BatteryT2, IngotAlSi, SodiumLamp, PipeSection, Refractory, AnodeSet, PvCassette, FuelCanister, BatteryT3, MiniReactor }
+internal enum Item { None, Beam, Plate, Footing, KitAirlock, KitSystems, KitInterior, KitSolar, SackRegolith, SackIron, Battery, Cable, PadTiles, IronCrate, TiO2Crate, AnorthiteCrate, O2Bottle, H2Bottle, WaterBottle, IngotFe, IngotAl, IngotTi, IngotSi, FeedCrate, PvModule, BatteryT2, IngotAlSi, SodiumLamp, PipeSection, Refractory, AnodeSet, PvCassette, FuelCanister, BatteryT3, MiniReactor, Hauler, FoodCrate }
 
 /// <summary>The Optimus' tools, kept on the racks of their crates (user 11-10).</summary>
 internal enum Tool { None, Surveyor, Mallet, Compactor, Driver, Welder, Pick, Shovel, PalletJack }
@@ -92,8 +92,8 @@ internal static partial class BaseCatalog
         new(Item.Beam, "Beam (lunar iron)", G.ItemBeam, 28, ZoneKind.Parts, 12, true, "lunar: iron (with a little meteoritic nickel) from ilmenite and the tailings' FeO"),
         new(Item.Plate, "Shell plate", G.ItemPlate, 42, ZoneKind.Parts, 8, false, "lunar: cast basalt from the refinery's tailings"),
         new(Item.Footing, "Basalt footing", G.ItemFooting, 120, ZoneKind.Parts, 8, false, "lunar: sintered regolith, smelter T1"),
-        new(Item.KitAirlock, "Airlock kit", G.KitAirlock, 160, ZoneKind.Parts, 2, false, "Earth (seals, actuators) + lunar frame"),
-        new(Item.KitSystems, "Systems kit", G.KitSystems, 90, ZoneKind.Parts, 2, false, "Earth (chips) + lunar cells and wiring"),
+        new(Item.KitAirlock, "Airlock kit", G.KitAirlock, 160, ZoneKind.Parts, 2, false, "lunar: iron frame and hatches, aluminium actuators, soft-metal seals in place of rubber - printer"),
+        new(Item.KitSystems, "Systems kit", G.KitSystems, 90, ZoneKind.Parts, 2, false, "lunar: silicon power electronics (coarse chips), aluminium wiring, iron cores - printer"),
         new(Item.KitInterior, "Interior kit", G.KitInterior, 60, ZoneKind.Parts, 2, false, "lunar: aluminium, glass fibre"),
         new(Item.KitSolar, "Solar kit", G.KitSolar, 70, ZoneKind.Parts, 2, false, "lunar: silicon cells under tailings glass, aluminium conductors"),
         new(Item.SackRegolith, "Regolith (bag)", G.SackRaw, 900, ZoneKind.Raw, 1, false, "dug"),
@@ -132,6 +132,10 @@ internal static partial class BaseCatalog
         // T3 (11-20): the reserve hall's rack cassettes - 480 kg is the pallet jack's game limit (a real 1 MWh rack would be several tonnes)
         new(Item.BatteryT3, "Battery rack T3 (Na-ion, 1 MWh)", G.ItemBatteryT3, 480, ZoneKind.Parts, 1, false, "lunar: sodium, iron, aluminium and silicon - printer (pallet jack)"),
         new(Item.MiniReactor, "Mini reactor (fission, 175 kWe)", G.NmPacked, 6000, ZoneKind.Parts, 1, false, "Earth: assembled and fuelled for ten years"),
+        // the mini haul truck, folded on its pallet (user 12-23: "un pequeño rover que también se podrá construir en la impresora 3D")
+        new(Item.Hauler, "Mini hauler (300 kg, folded)", G.ItemHauler, 150, ZoneKind.Parts, 1, false, "lunar: iron frame and wheels, aluminium bed, a small sodium battery - printer (pallet jack)"),
+        // the hydroponic farm's harvest (user 12-25): the Optimus take it to the cold stores
+        new(Item.FoodCrate, "Sealed food case (60 meals)", G.ItemFood, 20, ZoneKind.Processed, 8, false, "lunar: vegetables and wheat in a pressure case with its own air - hydroponic farm"),
     };
 
     public static ItemDef Of(Item i) => Items[(int)i];
@@ -185,7 +189,19 @@ internal static partial class BaseCatalog
         Blueprints["lab_science"] = LabScience();
         Blueprints["warehouse"] = Warehouse();
         Blueprints["nuke_mini"] = NukeMini();
+        Blueprints["drill_t1"] = DrillT1();
+        Blueprints["drill_t2"] = DrillT2();
+        Blueprints["splitter"] = SplitterBp();
+        Blueprints["farm"] = FarmBp();
+        Blueprints["fridge"] = FridgeBp();
+        Blueprints["robot_factory"] = RobotFactoryBp();
+        Blueprints[RobotChargers.BpId] = RobotChargerBp();
+        Blueprints["asm_prospector"] = AsmProspector();
+        Blueprints["asm_excavator"] = AsmExcavator();
+        Blueprints["asm_truck"] = AsmTruck();
+        Blueprints["asm_bwe"] = AsmBwe();
         Blueprints[ColonyKit.BpId] = ColonyKit.Bp();
+        Blueprints[CrateLink.BpId] = CrateLink.Bp();
         // the pipe ports of the buildings that were there before the pipes (11-17): the habitat's oxygen inlet, the T1 refinery's LOX outlet
         Blueprints["habitat"].Ports.Add(new PortDef("oxygen inlet", new double3(-(AlW / 2 + 0.9), AlY - 0.8, 0), Math.PI, Fluid.LOX, PortDir.In, "Systems"));
         Blueprints["plant"].Ports.Add(new PortDef("LOX outlet", new double3(8.3, 3.7, 0), 0, Fluid.LOX, PortDir.Out, "Reduction"));

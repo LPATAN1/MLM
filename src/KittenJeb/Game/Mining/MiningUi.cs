@@ -128,7 +128,7 @@ internal static class MiningUi
         ImGui.Text("1. PROSPECTING - map what the ground holds before digging");
         if (ImGui.Button("Mark a prospecting area")) { place("area:prospect"); Say("drag out the prospecting area in the RTS view"); }
         ImGui.SameLine();
-        if (ImGui.Button("Unload a prospector rover")) Say(Deliver("prospector"));
+        if (ImGui.Button("DEBUG: a prospector rover")) Say(Deliver("prospector"));
         Gui.TextColored(in Gui.Muted, "The rover sweeps the area in lanes 4 m apart (neutron spectrometer: ice; radar: regolith depth, stones; LIBS/XRF: Fe, Ti, Al, Si), then drills cores.");
         // the map
         bool sm = ShowMap;
@@ -142,7 +142,14 @@ internal static class MiningUi
         ImGui.Separator();
         // 2. machines
         ImGui.Text("2. MACHINES");
-        if (ImGui.Button("Unload a drum excavator")) Say(Deliver("excavator"));
+        if (ImGui.Button("DEBUG: a drum excavator")) Say(Deliver("excavator"));
+        ImGui.SameLine();
+        if (ImGui.Button("DEBUG: a haul truck")) Say(Deliver("truck"));
+        ImGui.SameLine();
+        if (ImGui.Button("DEBUG: a bucket-wheel excavator")) Say(Deliver("bwe"));
+        if (ImGui.Button("DEBUG: core hole (studied)")) { place("area:core"); Say("click where the drill will stand"); }
+        ImGui.SameLine();
+        if (ImGui.Button("DEBUG: 1 mini hauler in stock")) Say(Drills.DebugHauler());
         foreach (Machine m in All)
         {
             ImGui.PushID(m.Id);
@@ -172,10 +179,7 @@ internal static class MiningUi
                 // the area becomes a mine zone, exactly as it is (its map stays: the map is of the ground, not of the area)
                 if (ImGui.SmallButton("TURN INTO MINE ZONE"))
                 {
-                    Area mz = MineFrom(a);
-                    Areas.Remove(a);
-                    foreach (Machine m in All) if (m.AreaId == a.Id) m.AreaId = 0;
-                    Say($"{a.Name} is now {mz.Name}: the excavators dig it, lane by lane");
+                    Say(TurnIntoMine(a));
                     ImGui.PopID();
                     continue;
                 }
@@ -205,7 +209,9 @@ internal static class MiningUi
             ImGui.Text("   cells:"); ImGui.SameLine();
             if (ImGui.RadioButton($"balanced##cm{s.Id}", p.CellMode == 0)) p.CellMode = 0; ImGui.SameLine();
             if (ImGui.RadioButton($"iron first##cm{s.Id}", p.CellMode == 1)) p.CellMode = 1; ImGui.SameLine();
-            if (ImGui.RadioButton($"aluminium / silicon first##cm{s.Id}", p.CellMode == 2)) p.CellMode = 2;
+            if (ImGui.RadioButton($"aluminium / silicon first##cm{s.Id}", p.CellMode == 2)) p.CellMode = 2; ImGui.SameLine();
+            if (ImGui.RadioButton($"sinter feedstock first##cm{s.Id}", p.CellMode == MiningWorld.FeedFirst)) p.CellMode = MiningWorld.FeedFirst; ImGui.SameLine();
+            if (ImGui.RadioButton($"plagioclase first##cm{s.Id}", p.CellMode == MiningWorld.PlagFirst)) p.CellMode = MiningWorld.PlagFirst;
             Gui.TextColored(in Gui.Muted, $"   pools waiting: Fe {p.PoolFe:0.0} kg, Al {p.PoolAl:0.0} kg, Si {p.PoolSi:0.0} kg, Ti {p.PoolTi:0.0} kg; bath: plagioclase {p.CellAn:0} kg, TiO2 {p.CellTiO2:0} kg");
             Gui.TextColored(in Gui.Muted, $"   iron from the tailings' FeO: {p.TailFeOKg + p.CellSilFeO:0.0} kg FeO waiting ({p.CellSilKg:0} kg silicate in the cells' bath), iron pool {p.PoolFe:0.0} / {FeIngotKg:0} kg");
             if (!BasePower.JunctionUp(s)) Gui.TextColored(in Gui.Red, "   NO POWER: its junction is not built yet (Receiving stage)");

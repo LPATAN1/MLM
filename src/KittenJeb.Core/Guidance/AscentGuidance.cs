@@ -37,17 +37,13 @@ public sealed class AscentSettings
     /// <summary>Propellant margin (share of the last stage) the ascent planner wants left in orbit.</summary>
     public double PlanMargin { get; set; } = 0.05;
 
-    /// <summary>the classic autopilot's classic ascent (default) or KittenJeb's closed-loop guidance.</summary>
     public AscentMode Mode { get; set; } = AscentMode.Classic;
 
-    /// <summary>the classic autopilot "automatic altitude turn": start/end from the atmosphere height (5 % / 85 %), start speed 98.9 m/s.</summary>
     public bool MjAutoPath { get; set; } = true;
     public double MjTurnStartAltitude { get; set; } = 500;
     public double MjTurnStartVelocity { get; set; } = 50;
     public double MjTurnEndAltitude { get; set; } = 60_000;
-    /// <summary>the classic autopilot turnShapeExponent (default 0.4).</summary>
     public double MjTurnShapeExponent { get; set; } = 0.4;
-    /// <summary>the classic autopilot turnEndAngle (default 0).</summary>
     public double MjTurnEndAngle { get; set; } = 0;
 
     /// <summary>Balanced (default), Lofted (steeper: leaves the dense air sooner) or Shallow.</summary>
@@ -122,20 +118,6 @@ public struct AscentDiagnostics
     public double CircularizeDv;
 }
 
-/// <summary>
-/// Launch guidance as flown by real launchers:
-/// 1. vertical rise until the turn-start speed;
-/// 2. atmospheric gravity turn: the vehicle flies close to its air-relative velocity (small angle of attack, so it
-///    stays aerodynamically stable), steering the flight-path angle onto a reference profile that goes from 90 deg
-///    to <see cref="AscentSettings.TurnEndAngle"/> at the turn-end altitude. The angle of attack is only ever used to
-///    pull the path towards that profile, limited by q*alpha - never to chase a velocity vector that is falling over
-///    (that runaway laid a low-thrust booster flat at 5 km);
-/// 3. closed-loop insertion once the air is thin: the pitch that makes the altitude reach the target exactly when
-///    the horizontal speed reaches orbital speed (vertical speed brought linearly to zero over the time-to-go),
-///    i.e. direct injection into the target orbit, as a second stage flies it. Staging gaps are flown through.
-/// Max-Q throttling and the g limit apply throughout. Without auto-circularisation the engines cut when the
-/// apoapsis reaches the target and the vehicle coasts (the classic autopilot classic).
-/// </summary>
 public sealed partial class AscentGuidance
 {
     public AscentSettings Settings { get; set; }

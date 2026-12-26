@@ -49,10 +49,10 @@ internal static partial class MainWindow
                 Log.InGame = inGameLog;
                 Config.Save();
             }
-            bool noHud = Config.Current.ShowWithoutHud;
+            bool noHud = Config.Current.KeepWindowsOnF2;
             if (ImGui.MenuItem(Lang.S("Keep KittenJeb visible when the HUD is hidden (F2)"), "", ref noHud))
             {
-                Config.Current.ShowWithoutHud = noHud;
+                Config.Current.KeepWindowsOnF2 = noHud;
                 Config.Save();
             }
             if (ImGui.MenuItem(Lang.S("Release all autopilots")))
@@ -91,7 +91,7 @@ internal static partial class MainWindow
 
         ImGui.SetNextWindowSize(new float2(470, 640), ImGuiCond.FirstUseEver);
         bool open = true;
-        if (ImGui.Begin("KittenJeb Flight Computer", ref open))
+        if (ImGui.Begin("KittenJeb Flight Computer", ref open) & WinSize.Keep("kj"))
         {
             Lang.Begin();
             try

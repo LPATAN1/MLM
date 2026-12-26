@@ -10,24 +10,6 @@ using KSA;
 
 namespace KittenJeb.Game;
 
-/// <summary>
-/// EXPERIMENTAL the old part format-style part aerodynamics for KSA (off by default: Config.Aero.Enabled).
-///
-/// KSA models one drag force per vehicle, at the centre of mass, from its bounding box: no lift, no
-/// aerodynamic stability (a rocket without fins does not flip, fins do nothing). the old part format computes aero per PART:
-/// drag cubes (six faces, occluded by the parts attached to them), body lift, lifting surfaces and a transonic
-/// drag rise, each applied at the part - so the vehicle has a centre of pressure, fins stabilise, wings lift.
-///
-/// This does the same with KSA's physics (real atmosphere, real-scale planet):
-///  * every part gets a "drag cube": the box of its meshes in its own frame; faces touching another part are
-///    occluded (area covered by that part removed), like the old part format;
-///  * windward faces feel Newtonian pressure q*C*A*cos^2 along their inward normal (drag + lift of inclined
-///    bodies), thin parts (fins, wings, panels) use a plate normal-force model (lift ~ sin alpha, stall);
-///  * skin friction on the exposed area; transonic drag rise with Mach;
-///  * forces at each face's centre -> torques -> centre of pressure;
-///  * KSA's own atmospheric drag force is removed while this is on (its rotation damping is kept).
-/// Forces go into KSA's force sum (PhysicsStates.ComputeDerivatives), like the grid fins.
-/// </summary>
 internal static class AeroCubes
 {
     internal struct Face
@@ -220,7 +202,6 @@ internal static class AeroCubes
                     double area = Get(ext, u) * Get(ext, w);
                     if (!(area > 1e-4)) continue;
                     double plane = sgn > 0 ? Get(b.Max, axis) : Get(b.Min, axis);
-                    // occlusion by any other part touching this face (the old part format removes the covered drag-cube area)
                     double covered = 0;
                     double tol = System.Math.Max(0.05, 0.03 * lmax);
                     foreach (var o in boxes)
@@ -247,8 +228,6 @@ internal static class AeroCubes
                     if (covered > 0.05 * area) occl++;
                     if (exposed < 1e-4) continue;
                     wetted += exposed;
-                    // pressure coefficients (subsonic, the old part format-like magnitudes): flat plate ~1.2, the round side of a
-                    // tank ~0.6 per box face, the end of a tank (rounded shoulder) ~0.7
                     double ru = Get(ext, u), rw = Get(ext, w);
                     double c0 = thin && Get(ext, axis) == lmin ? 1.2 : (axis == 0 ? 0.7 : 0.6);
                     // converted parts know how much of each face they fill (nose tips ~0.1, tank sides ~0.45)
@@ -284,7 +263,6 @@ internal static class AeroCubes
     // Physics thread
     // --------------------------------------------------------------------------------------------
 
-    /// <summary>the old part format-like transonic drag rise.</summary>
     private static double MachFactor(double m)
     {
         if (m < 0.8) return 1.0;
@@ -300,7 +278,6 @@ internal static class AeroCubes
         double3 total = double3.Zero, torque = double3.Zero;
         foreach (ref readonly var f in snap.Faces.AsSpan())
         {
-            // local flow at the face includes the rotation (gives pitch damping, as in the old part format)
             double3 vFace = vDirBody * speed + double3.Cross(omegaBody, f.CenterBody);
             double vf2 = vFace.LengthSquared();
             if (vf2 < 1e-6) continue;
@@ -395,14 +372,12 @@ internal static class AeroCubes
                 __result.AddForceBody(double3.Zero, vDirBody * fk);          // cancels KSA's -fk * vDir
             }
 
-            // 2. the old part format-style part aerodynamics
             double p = environment.AtmosphericPressure;
             double a = p > 0 ? System.Math.Sqrt(1.4 * p / rho) : 340;
             double mach = speed / System.Math.Max(a, 50);
             double mf = MachFactor(mach);
             double q = 0.5 * rho * v2;
             var (total, torque) = FaceForces(snap, vDirBody, speed, omegaBody, rho, mf);
-            // skin friction over the exposed surface (the old part format: small, speed-dependent)
             double cf = mach < 1 ? 0.003 : 0.0025;
             double3 friction = -vDirBody * (q * cf * snap.WettedArea);
             total += friction;

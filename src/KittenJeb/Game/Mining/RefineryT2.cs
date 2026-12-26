@@ -196,7 +196,8 @@ internal sealed class RefineryT2 : Works
     public double Demand(Site s)
     {
         bool rec = MiningWorld.StageBuilt(s, "Receiving"), oxy = MiningWorld.StageBuilt(s, "Oxygen"), metal = MiningWorld.StageBuilt(s, "Metal and slag");
-        AuxWant = (rec && RawKg > 50 ? ElevW : 0) + (rec && RomKg > 1 && BunkerRoom > 1 ? RomReclaimW : 0) + (oxy ? Math.Max(30000, O2RateKgH * LiqKWhPerKgO2 * 1000) : 0) + (metal && Refiner == 1 ? RefinerW : 0)
+        // (12-25, base5: the elevator and the liquefier took 120 kW day and night with the cells cold and nothing to lift, in a base short of power)
+        AuxWant = (rec && RawKg > 50 && FeedKgH > 1 ? ElevW : 0) + (rec && RomKg > 1 && BunkerRoom > 1 ? RomReclaimW : 0) + (oxy && (O2RateKgH > 0.1 || LoxKg > 1) ? Math.Max(30000, O2RateKgH * LiqKWhPerKgO2 * 1000) : 0) + (metal && Refiner == 1 ? RefinerW : 0)
                   + MiningMachines.BweLoadW(s);
         FlexWant = 0;
         if (MiningWorld.StageBuilt(s, "Cells"))

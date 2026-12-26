@@ -29,6 +29,9 @@ internal static class BasePower
 
     public const double ReelM = 25;          // one reel of cable lays 25 m
     public static readonly List<Cable> Cables = new();
+    /// <summary>What is left on the used reels (m), for the next cables (12-23: every cable threw its last reel's rest away; the starter cargo's 12 ran out
+    /// with the printer - the one that makes more - not yet cabled).</summary>
+    public static double SpareM;
     public static int NextCable = 1;
 
     // ------------------------------------------------------------------ power buildings and their junctions
@@ -43,6 +46,9 @@ internal static class BasePower
         return null;
     }
 
+    /// <summary>To be wound up: one of its ends is being taken apart (Dismantle).</summary>
+    public static bool TakeUp(Cable c) => Sites.Any(s => s.Demolish && (s.Id == c.A || s.Id == c.B));
+
     public static bool JunctionUp(Site s) => Junction(s) is (int st, int ix) && (s.Stage > st || s.Elements[st][ix].Done);
 
     public static double3 JunctionCcf(Site s) => Junction(s) is (int st, int ix) ? s.ToCcf(s.Bp.Stages[st].Elements[ix].At) : s.Origin;
@@ -54,7 +60,7 @@ internal static class BasePower
     public static void Replan()
     {
         Cables.RemoveAll(c => Sites.All(s => s.Id != c.A) || Sites.All(s => s.Id != c.B));
-        var nodes = Sites.Where(s => IsPower(s) && JunctionUp(s)).ToList();
+        var nodes = Sites.Where(s => IsPower(s) && JunctionUp(s) && !s.Demolish).ToList();
         if (nodes.Count < 2) return;
         var inTree = new HashSet<int> { 0 };
         while (inTree.Count < nodes.Count)
@@ -171,13 +177,13 @@ internal static class BasePower
     public static void Step(double dt, Func<Site, double> sun)
     {
         if (Sites.Count == 0) { Nets.Clear(); return; }
-        int junctionsUp = Sites.Count(s => IsPower(s) && JunctionUp(s));
+        int junctionsUp = Sites.Count(s => IsPower(s) && JunctionUp(s) && !s.Demolish);
         if (junctionsUp != _plannedFor) { _plannedFor = junctionsUp; Replan(); }
         // the networks: sites joined by finished cables (each power site on its own otherwise)
         var parent = new Dictionary<int, int>();
         int Find(int x) { while (parent[x] != x) x = parent[x] = parent[parent[x]]; return x; }
         foreach (Site s in Sites.Where(IsPower)) parent[s.Id] = s.Id;
-        foreach (Cable c in Cables.Where(c => c.Done))
+        foreach (Cable c in Cables.Where(c => c.Done && !TakeUp(c)))
             if (parent.ContainsKey(c.A) && parent.ContainsKey(c.B)) parent[Find(c.A)] = Find(c.B);
         Nets.Clear();
         foreach (var grp in Sites.Where(IsPower).GroupBy(s => Find(s.Id)))
@@ -192,7 +198,7 @@ internal static class BasePower
                     double d = MiningWorld.DemandW(s);
                     // 11-20 (user: the reactor's salt "congelado"): the reactor's heaters, pumps and controls are critical too - on a short network they
                     // fell under 30 % with the refineries and the salt froze back in its tank; now they come first, like the cryocoolers
-                    bool crit = s.Bp.Id == "tank_sphere" || s.Bp.Nuclear;
+                    bool crit = s.Bp.Id is "tank_sphere" or CrateLink.BpId || s.Bp.Nuclear;       // (the robots' charge too: without them nothing is ever repaired)
                     if (s.Bp.Flexible) { flex += d; n.Parts.Add((s.Bp.Name, d, 3)); }
                     else { n.Load += d; if (crit) n.Crit += d; n.Parts.Add((s.Bp.Name, d, crit ? 1 : 2)); }
                     if (s.Bp.FlexPart) { double fd = MiningWorld.FlexDemandW(s); flex += fd; n.Parts.Add((s.Bp.Name + " - cells", fd, 3)); }
@@ -270,11 +276,35 @@ internal static class BasePower
             foreach (Site s in n.Sites)
                 if (s.Bp.Consumer)
                 {
-                    MiningWorld.SetSupply(s, JunctionUp(s) ? (s.Bp.Flexible ? flexRatio : s.Bp.Id == "tank_sphere" || s.Bp.Nuclear ? critRatio : ratio) : 0);
+                    MiningWorld.SetSupply(s, JunctionUp(s) ? (s.Bp.Flexible ? flexRatio : s.Bp.Id is "tank_sphere" or CrateLink.BpId || s.Bp.Nuclear ? critRatio : ratio) : 0);
                     if (s.Bp.FlexPart) MiningWorld.SetFlexSupply(s, JunctionUp(s) ? flexRatio : 0);
                 }
             Nets.Add(n);
         }
+        Diary();
+    }
+
+    private static long _diaryAt;
+    /// <summary>For the log, once a minute: what the biggest network makes, uses and has stored, and by whom (12-25: a base at 43 % and no way to see why).</summary>
+    private static void Diary()
+    {
+        if (Environment.TickCount64 < _diaryAt || Nets.OrderByDescending(x => x.Sites.Count).FirstOrDefault() is not Net n || n.Sites.Count < 2) return;
+        _diaryAt = Environment.TickCount64 + 60000;
+        string By(bool gen) => string.Join(", ", n.Parts.Where(p => p.kind == 0 == gen && p.w > 50).GroupBy(p => p.name).Select(g => (g.Key, g.Count(), g.Sum(p => p.w))).OrderByDescending(g => g.Item3).Take(6)
+            .Select(g => FormattableString.Invariant($"{(g.Item2 > 1 ? g.Item2 + "x " : "")}{g.Key} {g.Item3 / 1000:0.0}")));
+        Log.Info(FormattableString.Invariant($"POWERDIAG {n.Sites.Count} sites: made {n.Gen / 1000:0.0} kW, wanted {(n.Load - n.FlexGot) / 1000:0.0} kW (+ spare-only {n.Flex / 1000:0}, got {n.FlexGot / 1000:0}), stored {n.StoredJ / 3.6e6:0.0} of {n.CapJ / 3.6e6:0.0} kWh, supply {n.Ratio * 100:0} %. Makes: {By(true)}. Uses: {By(false)}"));
+    }
+
+    /// <summary>Winding it up: the laid end as far back as the robot has walked along it (at most 1.5 m at a time).</summary>
+    public static double Back(Cable c, double3 p, double to)
+    {
+        double3 up = double3.Normalize(p);
+        for (double s = Math.Max(to, c.Laid - 1.5); s < c.Laid; s += 0.1)
+        {
+            double3 d = Along(c, s).at - p;
+            if ((d - up * double3.Dot(d, up)).Length() < 0.9) return s;
+        }
+        return c.Laid;
     }
 
     public static Net? NetOf(Site s) => Nets.FirstOrDefault(n => n.Sites.Contains(s));
@@ -291,8 +321,12 @@ internal static class BasePower
 
     public static List<SavedCable> Save() => Cables.Select(c => new SavedCable { Id = c.Id, A = c.A, B = c.B, Laid = c.Laid, Route = c.Route.Select(p => new[] { p.X, p.Y, p.Z }).ToList() }).ToList();
 
-    public static void Load(List<SavedCable>? rows)
+    public static void Load(List<SavedCable>? rows, double? spare)
     {
+        // a game from before the rests were kept: what its cables left over
+        SpareM = spare ?? rows?.Sum(r => Math.Ceiling(r.Laid / ReelM - 0.01) * ReelM - r.Laid) ?? 0;
+        SpareM = Math.Max(0, SpareM);
+        if (SpareM > 1) Log.Info($"Base: {SpareM:0} m of cable left on the used reels");
         Cables.Clear();
         _plannedFor = -1;
         if (rows == null) return;
@@ -305,5 +339,5 @@ internal static class BasePower
         }
     }
 
-    public static void Reset() { Cables.Clear(); Nets.Clear(); _plannedFor = -1; NextCable = 1; }
+    public static void Reset() { SpareM = 0; Cables.Clear(); Nets.Clear(); _plannedFor = -1; NextCable = 1; }
 }

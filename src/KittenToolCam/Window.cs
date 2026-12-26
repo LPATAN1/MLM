@@ -33,8 +33,8 @@ internal static class Window
                     if (ImGui.MenuItem($"Start: {ModeNames[i]}")) Director.Start((ToolMode)i);
             }
             else if (ImGui.MenuItem("Back to the normal view")) Director.Stop();
-            bool noHud = S.ShowWithoutHud;
-            if (ImGui.MenuItem("Keep KittenToolCam visible when the HUD is hidden (F2)", "", ref noHud)) { S.ShowWithoutHud = noHud; Settings.Save(); }
+            bool noHud = S.KeepWindowsOnF2;
+            if (ImGui.MenuItem("Keep KittenToolCam visible when the HUD is hidden (F2)", "", ref noHud)) { S.KeepWindowsOnF2 = noHud; Settings.Save(); }
         }
         finally
         {
@@ -47,7 +47,7 @@ internal static class Window
         if (!S.WindowVisible) return;
         ImGui.SetNextWindowSize(new float2(430, 640), ImGuiCond.FirstUseEver);
         bool open = true;
-        if (ImGui.Begin("KittenToolCam", ref open))
+        if (ImGui.Begin("KittenToolCam", ref open) & WinSize.Keep("ktc"))
         {
             try { Content(); }
             catch (Exception ex) { ImGui.Text("error: " + ex.Message); Log.Debug("UI: " + ex); }

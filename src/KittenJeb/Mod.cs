@@ -1,5 +1,7 @@
 using System;
 using System.Linq;
+using Brutal.ImGuiApi;
+using KittenJeb.Core.Crafts;
 using KittenJeb.Game;
 using KittenJeb.Modules;
 using KittenJeb.Util;
@@ -12,7 +14,39 @@ namespace KittenJeb;
 [StarMapMod]
 public sealed class Mod
 {
-    public const string TestedGameVersion = "v2026.9.22.5482";
+    public const string TestedGameVersion = "v" + GameBuild.NeededText;
+
+    private static bool? _oldGame;
+    /// <summary>The game is older than MLM needs: half our hooks would not go in. Nothing of ours runs, only a window that says so (installed by hand; Borea refuses it).</summary>
+    public static bool OldGame
+    {
+        get
+        {
+            if (_oldGame is { } known) return known;
+            bool old = false;
+            try { old = GameBuild.TooOld(VersionInfo.Current.VersionString); } catch (Exception ex) { Log.Warn($"game version not read: {ex.Message}"); }
+            _oldGame = old;
+            return old;
+        }
+    }
+
+    private static bool _oldSeen;
+    private static void OldGameWindow()
+    {
+        if (_oldSeen) return;
+        ImGui.SetNextWindowSize(new Brutal.Numerics.float2(560, 0));
+        bool open = true;
+        if (ImGui.Begin("MLM needs a newer version of the game###mlm_old_game", ref open, ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoSavedSettings))
+        {
+            ImGui.TextWrapped($"This version of MLM only works with Kitten Space Agency {GameBuild.NeededText} or newer. You are playing {VersionInfo.Current.VersionString}.");
+            ImGui.Spacing();
+            ImGui.TextWrapped("Update the game, or go back to MLM 1.0.2. The MLM flight computer is off until then. Do not save over a game that has a colony.");
+            ImGui.Spacing();
+            if (ImGui.Button("OK")) open = false;
+        }
+        ImGui.End();
+        if (!open) _oldSeen = true;
+    }
 
     /// <summary>Before KSA's Program is built: things sized in its constructor (the bindless texture table).</summary>
     [StarMapBeforeMain]
@@ -31,6 +65,11 @@ public sealed class Mod
             Config.Load();
             string version = VersionInfo.Current.VersionString;
             Log.Info($"KittenJeb {typeof(Mod).Assembly.GetName().Version} loading on KSA {version}");
+            if (OldGame)
+            {
+                Log.Error($"MLM needs KSA {GameBuild.NeededText} or newer: this is {version}. Nothing of KittenJeb is started.");
+                return;
+            }
             if (version != TestedGameVersion)
             {
                 Log.Warn($"built and tested against KSA {TestedGameVersion}; this is {version}. Hooks are validated at start-up.");
@@ -114,21 +153,26 @@ public sealed class Mod
 
     private static void DrawFpsPostfix()
     {
-        if (Program.DrawUI || !(Config.Current.ShowWithoutHud || Game.Film.On)) return;
-        Frame();
+        if (Program.DrawUI) return;
+        Frame();   // always: the logic must run under F2 (separation, trajectories...); UI.Gui.Hidden keeps the windows away
     }
 
     [StarMapAfterGui]
-    public void OnAfterGui(double dt) => Frame();
+    public void OnAfterGui(double dt)
+    {
+        if (!OldGame) { Frame(); return; }
+        try { OldGameWindow(); } catch (Exception ex) { _oldSeen = true; Log.Error("old game window", ex); }
+    }
 
     private static void Frame()
     {
         try
         {
             if (!_legsApplied) ApplyLegStrength();
+            if (!Ksa5707Fixes.PadsLastDone) Ksa5707Fixes.PadsLast();   // the templates were not loaded yet at start-up
             GlassShader.Apply();
             try { WindowFocus.Update(); HlsCrew.Update(); } catch (Exception ex) { Log.Debug($"hls crew: {ex.Message}"); }
-            try { using (Perf.T("f.hls")) { HlsDecks.FrameUpdate(); HlsHelmet.Update(); HlsInteract.Update(); HlsScreens.Update(); } using (Perf.T("f.ant")) { StarAnt.DrawDisplays(); CargoLift.FrameUpdate(); } using (Perf.T("f.crates")) OptimusCrate.FrameUpdate(); using (Perf.T("f.optimus")) Optimus.FrameUpdate(); Game.Base.BaseWorld.FrameUpdate(); using (Perf.T("f.cratescreens")) CrateScreens.Update(); using (Perf.T("f.rts")) StarAntRts.Update(); } catch (Exception ex) { Log.Debug($"hls interact: {ex.Message}"); }
+            try { using (Perf.T("f.hls")) { HlsDecks.FrameUpdate(); CabinAir.Update(); HlsHelmet.Update(); HlsInteract.Update(); HlsScreens.Update(); } using (Perf.T("f.ant")) { StarAnt.DrawDisplays(); CargoLift.FrameUpdate(); } using (Perf.T("f.crates")) OptimusCrate.FrameUpdate(); using (Perf.T("f.optimus")) Optimus.FrameUpdate(); Game.Base.BaseWorld.FrameUpdate(); using (Perf.T("f.cratescreens")) CrateScreens.Update(); using (Perf.T("f.rts")) StarAntRts.Update(); } catch (Exception ex) { Log.Debug($"hls interact: {ex.Message}"); }
             try { using (Perf.T("f.science")) { Game.Sci.SciWorld.FrameUpdate(); Game.Sci.SciScreens.Update(); Game.Sci.SciInteract.Update(); } } catch (Exception ex) { Log.Debug($"science: {ex.Message}"); }
             if (!_selfTestDone && _legsApplied) RunSelfTest();
             Separation.Update();
@@ -156,6 +200,7 @@ public sealed class Mod
             try { VirtualComms.DrawLasers(); } catch (Exception ex) { Log.Debug($"lasers: {ex.Message}"); }
             if (Game.Film.On || Game.Trailer.On) return;   // filming: nothing of ours on the picture (windows, trajectory lines)
             try { Trajectories.Update(); } catch (Exception ex) { Log.Debug($"trajectories: {ex.Message}"); }
+            if (UI.Gui.Hidden) { UI.Gui.SaveIfDirty(); return; }   // F2: no menus
             UI.MainWindow.Draw();
             UI.TrajectoriesWindow.Draw();
         }

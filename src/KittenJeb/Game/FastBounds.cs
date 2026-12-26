@@ -8,13 +8,6 @@ using KSA;
 
 namespace KittenJeb.Game;
 
-/// <summary>
-/// KSA recomputes a part's bounding box (Part.UpdateBounds) on every physics step one of its keyframe animations moves,
-/// by transforming EVERY vertex of EVERY subpart mesh. the old tower set launch mount is hundreds of thousands of vertices: while
-/// its hold-downs retracted, that alone took ~900 ms of each second (KPROF 10-09: 8 fps). For ground equipment the box
-/// is computed exactly the first time (KSA rests vehicles on it at spawn); afterwards each mesh's own box (computed
-/// once) is transformed by its 8 corners - the same or slightly larger box, a few hundred operations.
-/// </summary>
 internal static class FastBounds
 {
     private static readonly ConcurrentDictionary<MeshReference, (double3 min, double3 max)> MeshBoxes = new();

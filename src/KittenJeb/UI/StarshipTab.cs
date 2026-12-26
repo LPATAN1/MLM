@@ -166,8 +166,8 @@ internal static partial class MainWindow
             Gui.Row("Next", CargoLift.NextStep(v), Gui.Cyan);
             bool doorsOut = lg >= CargoLiftGeo.DoorsOpen - 0.01, armsOut = lg >= CargoLiftGeo.ArmsOut - 0.01;
             bool down = lg > CargoLiftGeo.ArmsOut + 0.01, rampsOut = lg >= CargoLiftGeo.End - 0.01;
-            if (CargoLift.Fetching) { doorsOut = false; armsOut = false; down = false; rampsOut = false; lt = -1; lg = -1; }
-            if (!CargoLift.Fetching && !armsOut && ImGui.Button(Lang.S(doorsOut ? "CLOSE DOORS" : "OPEN DOORS"), new float2(150, 28))) CargoLift.GoTo(v, doorsOut ? 0 : CargoLiftGeo.DoorsOpen);
+            if (CargoLift.Fetching(v)) { doorsOut = false; armsOut = false; down = false; rampsOut = false; lt = -1; lg = -1; }
+            if (!CargoLift.Fetching(v) && !armsOut && ImGui.Button(Lang.S(doorsOut ? "CLOSE DOORS" : "OPEN DOORS"), new float2(150, 28))) CargoLift.GoTo(v, doorsOut ? 0 : CargoLiftGeo.DoorsOpen);
             if (doorsOut && !down)
             {
                 if (!armsOut) ImGui.SameLine();
@@ -190,18 +190,18 @@ internal static partial class MainWindow
             {
                 if (ImGui.Button(Lang.S(rampsOut ? "RAMPS UP" : "RAMPS DOWN"), new float2(150, 28))) CargoLift.GoTo(v, rampsOut ? CargoLiftGeo.Lowered : CargoLiftGeo.End);
             }
-            if (CargoLift.Moving(v) && !CargoLift.Fetching)
+            if (CargoLift.Moving(v) && !CargoLift.Fetching(v))
             {
                 ImGui.SameLine();
                 if (ImGui.Button(Lang.S("STOP##lift"), new float2(150, 28))) CargoLift.Stop(v);
             }
             if (armsOut && !landed) ImGui.TextDisabled(Lang.S("The platform goes down only once landed."));
-            if (lt >= CargoLiftGeo.Lowered - 0.01 && lt <= CargoLiftGeo.End + 0.01 && CargoLift.OnPlatform())
+            if (lt >= CargoLiftGeo.Lowered - 0.01 && lt <= CargoLiftGeo.End + 0.01 && CargoLift.OnPlatform(v))
             {
                 if (ImGui.Button(Lang.S("RELEASE CRATE"), new float2(150, 28))) _liftMsg = CargoLift.Release(v);
             }
             if (CargoLift.CanFetch(v) && ImGui.Button(Lang.S("LOAD NEXT CRATE"), new float2(150, 28))) _liftMsg = CargoLift.Fetch(v);
-            Gui.Row("Crates", $"{CargoLift.CratesOut()} on the ground, {(CargoLift.OnPlatform() ? "one on the platform" : "platform empty")}{(CargoLift.Hanging() ? ", one hanging" : "")}");
+            Gui.Row("Crates", $"{CargoLift.CratesOut(v)} on the ground, {(CargoLift.OnPlatform(v) ? "one on the platform" : "platform empty")}{(CargoLift.Hanging(v) ? ", one hanging" : "")}");
             if (_liftMsg.Length > 0) ImGui.TextDisabled(Lang.S(_liftMsg));
         }
 
@@ -577,7 +577,6 @@ internal static partial class MainWindow
         ["Deck"] = "QD platform rotation",
     };
 
-    /// <summary>Every movement of the nearest the old tower parts tower (the one being flown counts too), whole arms at once.</summary>
     private static List<RendezvousLaunch.Option>? _rdvOptions;
     private static string _rdvMsg = "";
     private static string _gearMsg = "";
@@ -769,7 +768,6 @@ internal static partial class MainWindow
         Gui.Tip("The tower whose chopsticks catch THIS vehicle when LAND is engaged (Tower recovery). Automatic: the tower at the launch site it lifted off from, else the nearest one. Pick another one for a ship of an older build, a vehicle from a loaded save, or to come home to a different pad.");
     }
 
-    /// <summary>Ship-to-ship docking and propellant transfer (the old ship parts docking hardware M = active / F = passive).</summary>
     private static void DrawShipDocking(Vehicle v, VehicleAutopilot ap)
     {
         int free = 0, docked = 0;
@@ -885,7 +883,6 @@ internal static partial class MainWindow
         }
     }
 
-    /// <summary>the launch tower set water / steam effects (the old part format: activate / shutdown of each effect's engine).</summary>
     private static void DrawPadEffects(Vehicle tv)
     {
         bool header = false;
@@ -908,7 +905,6 @@ internal static partial class MainWindow
         }
     }
 
-    /// <summary>the old part format light groups of the tower's parts (the launch tower set): on/off, blink, intensity multiplier.</summary>
     private static void DrawLightGroups(Vehicle tv)
     {
         bool header = false;

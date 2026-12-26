@@ -45,11 +45,12 @@
 
   <ItemGroup>
     <None Include="mod.toml" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="hotstage.bin" Condition="Exists('hotstage.bin')" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <Target Name="InstallIntoKsa" AfterTargets="Build" Condition="'$(InstallMod)' == 'true'">
     <MakeDir Directories="$(ModInstallDir)" />
-    <Copy SourceFiles="$(TargetDir)KittenPlasma.dll;$(TargetDir)KittenPlasma.pdb;$(ProjectDir)mod.toml" DestinationFolder="$(ModInstallDir)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(TargetDir)KittenPlasma.dll;$(TargetDir)KittenPlasma.pdb;$(ProjectDir)mod.toml;$(ProjectDir)hotstage.bin" DestinationFolder="$(ModInstallDir)" SkipUnchangedFiles="true" />
     <Message Importance="high" Text="KittenPlasma installed to $(ModInstallDir)" />
   </Target>
 </Project>

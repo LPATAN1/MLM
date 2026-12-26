@@ -15,7 +15,7 @@ namespace KittenJeb.Game;
 /// </summary>
 internal static partial class MissionMenu
 {
-    private const float PW = 880, PH = 580, RowH = 46;
+    private const float PW = 1180, PH = 756, RowH = 46;
     private static readonly float[] Scroll = { 0, 0 };
     private static bool _dragFill, _dragPanel, _mini;
     private static float2 _off;               // where the pilot dragged it, from the screen's centre
@@ -30,6 +30,20 @@ internal static partial class MissionMenu
     public static void Draw()
     {
         if (Program.MainViewport is not IGameViewport vp || Universe.CurrentSystem == null) return;
+        if (!Program.DrawUI) return;            // F2 hides it and its tab, whatever 'Keep KittenJeb visible' says (user 12-25)
+        // one way of writing numbers in all of it: 1,234.5 (a Spanish Windows writes 1.234,5, and the money is always the first)
+        var culture = System.Globalization.CultureInfo.CurrentCulture;
+        System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
+        try { DrawAll(vp); }
+        finally { System.Globalization.CultureInfo.CurrentCulture = culture; }
+    }
+
+    private static void DrawAll(IGameViewport vp)
+    {
+        float under = float.NaN;
+        if (InEditor()) Hud.FlightHud.Rest();
+        else try { under = Hud.FlightHud.Draw(vp); } catch (Exception ex) { Util.Log.Debug($"hud: {ex.Message}"); }
+        try { Econ.ContractView.Draw(vp, under); } catch (Exception ex) { Util.Log.Debug($"contract marks: {ex.Message}"); }
         if (!Visible) { Launcher(vp); return; }
         double wall = Environment.TickCount64 / 1000.0;
         if (wall - _scanAt > 15) { _scanAt = wall; Scan(); }
@@ -69,12 +83,15 @@ internal static partial class MissionMenu
     // ------------------------------------------------------------------ the tab that opens it
     private static void Launcher(IGameViewport vp)
     {
+        if (StarAntRts.On || Hud.FlightHud.On || InEditor()) return;       // our own screen has them in its bar; the base view has its own button (GameHud: the money in the resource bar)
         bool map = vp.Mode == CameraMode.Map;
-        if (!map && Program.ControlledVehicle != null && !(Program.ControlledVehicle.Orbit?.Parent is Celestial { Id: "Earth" })) return;
+        // MISSIONS near the Earth or in the map; CONTRACTS anywhere (the Moon is where most are done)
+        bool earth = map || Program.ControlledVehicle == null || Program.ControlledVehicle.Orbit?.Parent is Celestial { Id: "Earth" };
         const float w = 118, h = 32;
-        float2 a = vp.Position + V(0, (float)Math.Round(vp.Size.Y * 0.32f)), b = a + V(w, h);
+        int n = (earth ? 1 : 0) + (Econ.Money.On ? 1 : 0) + 1;
+        float2 a = vp.Position + V(0, (float)Math.Round(vp.Size.Y * 0.32f));
         ImGui.SetNextWindowPos(a);
-        ImGui.SetNextWindowSize(V(w + 2, h + 2));
+        ImGui.SetNextWindowSize(V(w + 2, n * (h + 4)));
         ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 0f);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, V(0, 0));
         ImGui.Begin("##kj_missions_tab", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoMove
@@ -84,13 +101,21 @@ internal static partial class MissionMenu
         {
             var dl = ImGui.GetWindowDrawList();
             float2 m = ImGui.GetIO().MousePos;
-            bool over = ImGui.IsWindowHovered() && m.X >= a.X && m.X <= b.X && m.Y >= a.Y && m.Y <= b.Y;
-            Rect(dl, a, b, over ? new Col(28, 32, 38, 245) : Ink);
-            Hair(dl, a, b, over ? LineHi : Line);
-            Rect(dl, a, V(a.X + 2, b.Y), Blue);
-            Txt(dl, V(a.X + 16, a.Y + 8), White, "MISSIONS", 14);
-            Txt(dl, V(b.X - 18, a.Y + 7), Grey, ">", 14);
-            if (over && ImGui.IsMouseClicked(ImGuiMouseButton.Left)) Open();
+            void One(string label, int tab)            // -1: our own screen
+            {
+                float2 p = a, q = p + V(w, h);
+                bool over = ImGui.IsWindowHovered() && m.X >= p.X && m.X <= q.X && m.Y >= p.Y && m.Y <= q.Y;
+                Rect(dl, p, q, over ? new Col(28, 32, 38, 245) : Ink);
+                Hair(dl, p, q, over ? LineHi : Line);
+                Rect(dl, p, V(p.X + 2, q.Y), Blue);
+                Txt(dl, V(p.X + 16, p.Y + 8), White, label, 14);
+                Txt(dl, V(q.X - 18, p.Y + 7), Grey, ">", 14);
+                if (over && ImGui.IsMouseClicked(ImGuiMouseButton.Left)) { if (tab < 0) Hud.FlightHud.Switch(true); else { _tab = tab; Open(); } }
+                a += V(0, h + 4);
+            }
+            if (earth) One("LAUNCH", 0);
+            if (Econ.Money.On) One("CONTRACTS", 2);
+            One("OUR UI", -1);
         }
         finally { ImGui.End(); }
     }
@@ -102,8 +127,7 @@ internal static partial class MissionMenu
         Rect(dl, a, b, Ink);
         Hair(dl, a, b, Line);
         // title row
-        Txt(dl, V(a.X + 28, a.Y + 20), White, "Missions", 22);
-        Txt(dl, V(a.X + 28 + W("Missions", 22) + 14, a.Y + 27), Dim, "STARBASE, TEXAS", 12);
+        float tabsEnd = Tabs(dl, a);
         float2 xa = V(b.X - 46, a.Y + 16), xb = V(b.X - 18, a.Y + 44);
         bool xo = In(xa, xb);
         if (xo) Rect(dl, xa, xb, CardHi);
@@ -118,81 +142,33 @@ internal static partial class MissionMenu
         else dl.AddLine(V(ma.X + 9, (ma.Y + mb.Y) / 2), V(mb.X - 9, (ma.Y + mb.Y) / 2), mo ? White : Grey, 1.5f);
         if (Hit(ma, mb)) _mini = !_mini;
         // the title row carries it about the screen
-        float2 ta = a, tb = V(ma.X - 4, a.Y + TitleH);
+        Balance(dl, V(ma.X - 12, a.Y + 20));
+        float2 ta = V(tabsEnd, a.Y), tb = V(ma.X - 4, a.Y + TitleH);
         if (_clicked && In(ta, tb)) _dragPanel = true;
         if (!ImGui.IsMouseDown(ImGuiMouseButton.Left)) _dragPanel = false;
         if (_dragPanel) _off += ImGui.GetIO().MouseDelta;
-        if (In(ta, tb) || _dragPanel) Txt(dl, V(tb.X - 120, a.Y + 27), Dim, "drag to move", 12);
+        if (In(ta, tb) || _dragPanel) Txt(dl, V(tabsEnd + 8, a.Y + 27), Dim, "drag to move", 12);
         if (_mini) return;
         float y = a.Y + TitleH;
         dl.AddLine(V(a.X + 28, y), V(b.X - 28, y), Line, 1);
 
+        if (_tab == 1) { CargoPage(dl, V(a.X + 28, y), V(b.X - 28, b.Y)); return; }
+        if (_tab == 2) { ContractsPage(dl, V(a.X + 28, y), V(b.X - 28, b.Y)); return; }
+        if (_tab == 4) { FleetPage(dl, V(a.X + 28, y), V(b.X - 28, b.Y)); return; }
+        if (_tab == 3) { CompanyPage(dl, V(a.X + 28, y), V(b.X - 28, b.Y)); return; }
         if (StarbasePad.PadCount < 2)
         {
             Txt(dl, V(a.X + 28, y + 24), Warn, "Starbase is not at its real place: turn it on in the KittenJeb window (STARSHIP tab) and restart the game.", 14);
             return;
         }
-        Txt(dl, V(a.X + 28, y + 16), Grey, "Choose what stands on each pad. Set up clears the pads and builds them again, no restart. You fly the launch.", 13);
-
-        float top = y + 50, colW = (PW - 56 - 24) / 2, listH = RowH * 6 + 4;
-        for (int pad = 0; pad < 2; pad++)
-        {
-            float2 ca = V(a.X + 28 + pad * (colW + 24), top), cb = ca + V(colW, 30 + listH);
-            PadColumn(dl, pad, ca, cb);
-        }
-        float oy = top + 30 + listH + 22;
-        DepotBand(dl, V(a.X + 28, oy), V(b.X - 28, oy + 62));
-
-        float by = b.Y - 64;
-        dl.AddLine(V(a.X + 28, by - 6), V(b.X - 28, by - 6), Line, 1);
-        Toggle(dl, V(a.X + 28, by + 16), "Clear the pads first", ref _clear);
-        float2 sa = V(b.X - 28 - 190, by + 8), sb = V(b.X - 28, by + 46);
-        bool any = Choice[0].Length > 0 || Choice[1].Length > 0;
-        string? msg = Busy ? "Setting up: " + Todo.Peek().what : _status.Length > 0 ? _status : !any ? "Nothing chosen yet." : null;
-        if (msg != null) Txt(dl, V(a.X + 250, by + 19), Busy ? White : _status.StartsWith("Ready", StringComparison.Ordinal) ? Good : Grey, Fit(msg, sa.X - a.X - 270, 13), 13);
-        BigButton(dl, sa, sb, "Set up", any && !Busy, true, Start);
-    }
-
-    private static void PadColumn(ImDrawListPtr dl, int pad, float2 a, float2 b)
-    {
-        Txt(dl, V(a.X, a.Y + 2), White, pad == 0 ? "Pad A" : "Pad B", 16);
-        Txt(dl, V(a.X + W(pad == 0 ? "Pad A" : "Pad B", 16) + 10, a.Y + 5), Dim, pad == 0 ? "OLM 2" : "OLM 1, second tower", 12);
-        string chosen = Choice[pad];
-        float la = a.Y + 30, lb = b.Y;
-        Hair(dl, V(a.X, la), V(b.X, lb), Line);
-        var rows = new List<(string craft, string title, string sub)> { ("", "Tower only", "Nothing on the launch mount") };
-        foreach (var bld in _builds) rows.Add((bld.Craft, bld.Label, Sub(bld)));
-        float total = rows.Count * RowH, view = lb - la - 2;
-        if (In(V(a.X, la), V(b.X, lb)) && ImGui.GetIO().MouseWheel != 0) Scroll[pad] -= ImGui.GetIO().MouseWheel * RowH;
-        Scroll[pad] = Math.Clamp(Scroll[pad], 0, Math.Max(0, total - view));
-        dl.PushClipRect(V(a.X + 1, la + 1), V(b.X - 1, lb - 1), true);
-        for (int i = 0; i < rows.Count; i++)
-        {
-            var r = rows[i];
-            float ry = la + 1 + i * RowH - Scroll[pad];
-            if (ry + RowH < la || ry > lb) continue;
-            float2 ra = V(a.X + 1, ry), rb = V(b.X - 1, ry + RowH);
-            bool sel = chosen == r.craft, over = In(ra, rb) && _m.Y > la && _m.Y < lb;
-            if (sel) { Rect(dl, ra, rb, new Col(78, 160, 255, 34)); Rect(dl, ra, V(ra.X + 2, rb.Y), Blue); }
-            else if (over) Rect(dl, ra, rb, Card);
-            if (i > 0) dl.AddLine(V(ra.X + 14, ra.Y), V(rb.X - 14, ra.Y), new Col(255, 255, 255, 16), 1);
-            Txt(dl, V(ra.X + 16, ra.Y + 7), sel ? White : new Col(214, 218, 223, 255), Fit(r.title, rb.X - ra.X - 60, 14), 14);
-            Txt(dl, V(ra.X + 16, ra.Y + 25), sel ? new Col(170, 196, 228, 255) : Dim, Fit(r.sub, rb.X - ra.X - 60, 12), 12);
-            if (sel) { float cx = rb.X - 26, cy = ra.Y + RowH / 2; dl.AddLine(V(cx - 5, cy), V(cx - 1, cy + 4), Blue, 2); dl.AddLine(V(cx - 1, cy + 4), V(cx + 7, cy - 4), Blue, 2); }
-            if (over && _clicked && _m.Y > la && _m.Y < lb) Choice[pad] = r.craft;
-        }
-        dl.PopClipRect();
-        if (total > view)
-        {
-            float h = view * view / total, y0 = la + 1 + (view - h) * Scroll[pad] / Math.Max(1, total - view);
-            Rect(dl, V(b.X - 3, y0), V(b.X - 1, y0 + h), LineHi);
-        }
+        LaunchPage(dl, V(a.X + 28, y), V(b.X - 28, b.Y));
     }
 
     private static void DepotBand(ImDrawListPtr dl, float2 a, float2 b)
     {
         Hair(dl, a, b, Line);
         Txt(dl, V(a.X + 16, a.Y + 11), White, "Propellant depot in orbit", 15);
+        PriceTag(dl, V(a.X + 16 + W("Propellant depot in orbit", 15) + 12, a.Y + 12), DepotPrice);
         int dp = DockingPadIndex();
         string where = dp >= 0 ? $"300 km, plane of the Moon, waiting for the {Label(Choice[dp])} (about 700 m off at orbit)."
                                : "300 km, plane of the Moon. Choose a tanker or an HLS first to have it at their launch window.";
@@ -209,7 +185,67 @@ internal static partial class MissionMenu
         if (In(ga - V(8, 12), gb + V(8, 12)) && ImGui.IsMouseClicked(ImGuiMouseButton.Left)) _dragFill = true;
         if (!ImGui.IsMouseDown(ImGuiMouseButton.Left)) _dragFill = false;
         if (_dragFill) _depotFill = (float)Math.Round(Math.Clamp((_m.X - ga.X) / (gb.X - ga.X), 0.05, 1.0) * 20) / 20;
-        BigButton(dl, V(b.X - 214, a.Y + 12), V(b.X - 14, a.Y + 50), _depotFill >= 0.999 ? "Spawn full depot" : "Spawn depot", !Busy, false, SpawnDepot);
+        BigButton(dl, V(b.X - 214, a.Y + 10), V(b.X - 14, a.Y + 46), _depotFill >= 0.999 ? "Spawn full depot" : "Spawn depot", !Busy && Econ.Money.CanPay(DepotPrice), false, SpawnDepot);
+    }
+
+    /// <summary>The cargo ship already round the Moon (user 12-22): to try the colony without the whole trip.</summary>
+    private static void MoonBand(ImDrawListPtr dl, float2 a, float2 b)
+    {
+        Hair(dl, a, b, Line);
+        Txt(dl, V(a.X + 16, a.Y + 9), White, "Cargo ship delivered to Malapert", 15);
+        PriceTag(dl, V(a.X + 16 + W("Cargo ship delivered to Malapert", 15) + 12, a.Y + 10), CargoPrice);
+        Txt(dl, V(a.X + 16, a.Y + 31), Dim, Fit("The dear way: others launch it, fill it and take it to the Moon with the load of the CARGO page. It lands by itself, you UNLOAD.", b.X - a.X - 16 - 230, 12), 12);
+        BigButton(dl, V(b.X - 214, a.Y + 10), V(b.X - 14, a.Y + 46), "Deliver to Malapert", !Busy && Econ.Money.CanPay(CargoPrice), false, SpawnCargoMoon);
+    }
+
+    // ------------------------------------------------------------------ satellites aboard, ship numbers
+    private static int _dragSats = -1;
+    private static double _repeatAt;
+
+    /// <summary>In the chosen build's row, in place of its second line: how many satellites go aboard.</summary>
+    private static void SatsBar(ImDrawListPtr dl, int pad, float2 p, int all, bool live)
+    {
+        int n = SatsOn(pad);
+        float2 ga = V(p.X + 26, p.Y + 6), gb = ga + V(206, 4);
+        if (Step(dl, p, false, 1 + pad * 2, live)) n--;
+        if (Step(dl, V(gb.X + 10, p.Y), true, 2 + pad * 2, live)) n++;
+        Rect(dl, ga, gb, new Col(255, 255, 255, 30));
+        float kx = ga.X + (gb.X - ga.X) * n / all;
+        Rect(dl, ga, V(kx, gb.Y), Blue);
+        dl.AddCircleFilled(V(kx, ga.Y + 2), 6, White, 16);
+        if (_clicked && live && In(ga - V(6, 9), gb + V(6, 9))) _dragSats = pad;
+        if (!ImGui.IsMouseDown(ImGuiMouseButton.Left)) _dragSats = -1;
+        if (_dragSats == pad) n = (int)Math.Round((_m.X - ga.X) / (gb.X - ga.X) * all);
+        if (!Busy) Aboard[pad] = Math.Clamp(n, 0, all);
+        Txt(dl, V(gb.X + 36, p.Y), new Col(170, 196, 228, 255), $"{Math.Clamp(n, 0, all)} of {all}", 12);
+    }
+
+    private static int _held;
+
+    /// <summary>A small minus or plus; held down it goes on (only when the press began on it).</summary>
+    private static bool Step(ImDrawListPtr dl, float2 a, bool plus, int id, bool live)
+    {
+        float2 b = a + V(16, 16);
+        bool over = live && In(a, b);
+        if (over) Rect(dl, a, b, CardHi);
+        Hair(dl, a, b, over ? White : LineHi);
+        dl.AddLine(a + V(4, 8), a + V(12, 8), over ? White : Grey, 1.5f);
+        if (plus) dl.AddLine(a + V(8, 4), a + V(8, 12), over ? White : Grey, 1.5f);
+        double wall = Environment.TickCount64 / 1000.0;
+        if (over && _clicked) { _held = id; _repeatAt = wall + 0.4; return true; }
+        if (_held == id && !ImGui.IsMouseDown(ImGuiMouseButton.Left)) _held = 0;
+        if (!over || _held != id || wall < _repeatAt) return false;
+        _repeatAt = wall + 0.05;
+        return true;
+    }
+
+    private static void SmallButton(ImDrawListPtr dl, float2 a, float2 b, string label, bool on, Action act)
+    {
+        bool over = on && In(a, b);
+        if (over) Rect(dl, a, b, CardHi);
+        Hair(dl, a, b, on ? (over ? White : LineHi) : Line);
+        Txt(dl, V((a.X + b.X - W(label, 12)) / 2, a.Y + 5), on ? White : Dim, label, 12);
+        if (on && Hit(a, b)) act();
     }
 
     // ------------------------------------------------------------------ pieces
@@ -243,7 +279,7 @@ internal static partial class MissionMenu
         if (Hit(a, V(b.X + 14 + W(label, 13), b.Y))) v = !v;
     }
 
-    private static string Fit(string s, float w, float size)
+    internal static string Fit(string s, float w, float size)
     {
         if (W(s, size) <= w) return s;
         while (s.Length > 4 && W(s + "...", size) > w) s = s[..^1];
@@ -254,7 +290,9 @@ internal static partial class MissionMenu
     {
         "HLS_FULL_STACK" => "Lands on the Moon - fills up at a depot first",
         "FULLSTACKACTIVE" => "Carries propellant up and fills a depot",
+        CargoStack => "Two crates for the base - fills up at a depot first",
         "KJ_DEPOT_STACK" => "Puts a new propellant depot in orbit",
+        StarlinkCraft => $"0 to {b.Sats} satellites, you choose - 53 deg orbit",
         var c when c.StartsWith("STARLINK", StringComparison.Ordinal) => "Deploys its satellites in a 53 deg orbit",
         _ => b.Docks ? "Saved build - docks with a depot" : "Saved build",
     };

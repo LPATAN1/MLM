@@ -27,7 +27,8 @@ internal static class HlsDecks
     private const double MainH = 37.80, HoleR = 0.75, DomeTop = 51.20;
     // the seats' gallery along the windows: its floor, inner edge (the numbered lockers' fronts are 1 cm inside), angles;
     // its steps at the 155 deg end (5 x 0.25 m)
-    private const double GalH = 39.05, GalR = 2.55, GalA0 = 25, GalA1 = 155, StepA0 = 155, StepA1 = 176, StepR0 = 2.55, StepR1 = 3.40;
+    // 12-22: the gallery 45 cm wider toward the axis (was 2.55: 35 cm behind the seats, no way past - user)
+    private const double GalH = 39.05, GalR = 2.10, GalA0 = 25, GalA1 = 155, StepA0 = 155, StepA1 = 176, StepR0 = 2.10, StepR1 = 3.40;
     // the airlock chamber and its inner hatch (generated from tools/hls: 10-31 it is 4.90 m wide, the hatch on its back wall's
     // +Y side, clear of the stowed cage)
     private const double AirY = HlsAirlockGeo.AirY, AirZ = HlsAirlockGeo.AirZ, AirTop = HlsAirlockGeo.AirTop;
@@ -352,6 +353,7 @@ internal static class HlsDecks
     {
         double now = KsaBridge.Now;
         var outD = new Dictionary<Vehicle, double>();
+        var wl = new HashSet<Vehicle>();
         foreach (Vehicle o in Program.VehiclesInFrame)
         {
             if (o is KittenEva || !HlsElevator.Has(o)) continue;
@@ -370,12 +372,20 @@ internal static class HlsDecks
             }
             FeltMem[o] = (now, v, a);
             outD[o] = o.Situation.HasTerrainContact() ? Math.Max(a, 1) : a;
+            // with a margin both ways (12-22): the attitude thrusters' pushes in orbit flipped it about 0.3 m/s^2 several times a second, and the
+            // kittens with it between floating and standing (KSA's upright servo then turned them toward the planet: "dan tumbos")
+            double felt = outD[o];
+            if (felt < 0.3) wl.Add(o);
+            else if (felt < 0.9 && _weightless.Contains(o)) wl.Add(o);
         }
         _felt = outD;
+        _weightless = wl;
     }
 
-    /// <summary>Is this HLS weightless inside (felt acceleration under 0.3 m/s^2)? Unknown: no.</summary>
-    public static bool Weightless(Vehicle? host) => host != null && _felt.TryGetValue(host, out double a) && a < 0.3;
+    private static volatile HashSet<Vehicle> _weightless = new();
+
+    /// <summary>Is this HLS weightless inside (felt acceleration under 0.3 m/s^2, back to weight above 0.9)? Unknown: no.</summary>
+    public static bool Weightless(Vehicle? host) => host != null && _weightless.Contains(host);
 
     /// <summary>A kitten's position in this HLS's nose frame (h over the vehicle base, y, z), now (frame time).</summary>
     public static (double h, double y, double z)? NoseLocal(Vehicle host, Vehicle k)
@@ -493,6 +503,40 @@ internal static class HlsDecks
     private static double3 D(System.Numerics.Vector3 v) => new(v.X, v.Y, v.Z);
 
     private static readonly Dictionary<int, (double y, double z)> LastFree = new();
+    /// <summary>Each kitten's last place inside an HLS (body h, y, z; in the airlock chamber or the decks), for the hull guard.</summary>
+    private static readonly Dictionary<int, (Vehicle host, double h, double y, double z, bool chamber)> LastIn = new();
+
+    /// <summary>
+    /// A kitten floating inside a weightless HLS (12-22, user: "en órbita empiezan a dar tumbos sin sentido"): its head is brought round to
+    /// the decks' up (the nose's X) at up to ~90 deg/s, it turns with the ship and keeps only its own turn about that axis (its suit can
+    /// still face it about), and the cabin air takes its speed through the ship down slowly (1/e in 8 s) so it does not drift for ever;
+    /// the suit's RCS still flies it. Under time warp it rides with the ship (no speed of its own: big steps would carry it through a wall).
+    /// </summary>
+    private static void Float(BodyReference kb, BodyReference hb, doubleQuat nr, System.Numerics.Quaternion hq, double dt, System.Numerics.Vector3 offset)
+    {
+        if (!(dt > 0)) return;
+        var shipUp = System.Numerics.Vector3.Normalize(System.Numerics.Vector3.Transform(F(new double3(1, 0, 0).Transform(nr)), hq));
+        var kq = kb.Pose.Orientation;
+        var kUp = -System.Numerics.Vector3.Transform(System.Numerics.Vector3.UnitZ, kq);   // the kitten's body: -Z its up (HlsElevator.ToPlace)
+        float dot = Math.Clamp(System.Numerics.Vector3.Dot(kUp, shipUp), -1f, 1f);
+        float ang = MathF.Acos(dot);
+        if (ang > 0.002f)
+        {
+            var axis = System.Numerics.Vector3.Cross(kUp, shipUp);
+            if (axis.LengthSquared() < 1e-10f) axis = System.Numerics.Vector3.Transform(System.Numerics.Vector3.UnitX, kq);
+            float step = Math.Min(ang, (float)(1.6 * dt));
+            kb.Pose.Orientation = System.Numerics.Quaternion.Normalize(System.Numerics.Quaternion.CreateFromAxisAngle(System.Numerics.Vector3.Normalize(axis), step) * kq);
+        }
+        var w = kb.Velocity.Angular - hb.Velocity.Angular;
+        float yaw = System.Numerics.Vector3.Dot(w, shipUp);
+        kb.Velocity.Angular = hb.Velocity.Angular + shipUp * yaw;
+        bool warp = false;
+        try { warp = KSA.Universe.SimulationSpeed > 1.0001; } catch { }
+        var hV = hb.Velocity.Linear + System.Numerics.Vector3.Cross(hb.Velocity.Angular, offset);   // the cabin's own speed where the kitten is
+        var rel = kb.Velocity.Linear - hV;
+        kb.Velocity.Linear = hV + (warp ? System.Numerics.Vector3.Zero : rel * (float)Math.Exp(-dt / 8.0));
+        kb.Awake = true;
+    }
     private static readonly Dictionary<int, double> OnLadderAt = new();
     private const double LadderOut = 270 * Math.PI / 180;     // the hole railing's open side
     private static double lastLog;
@@ -528,6 +572,8 @@ internal static class HlsDecks
                     // the airlock is the deck's half now, those boxes stood in it as invisible walls (10-31) - its
                     // walls, floor, hull and furniture are held here, as in the decks
                     SuppressHullContacts(kv.Value, hs);
+                    LastIn[kv.Key.Value] = (hv, h, l.Y, l.Z, true);
+                    if (Weightless(hv) && k.LocomotionState.Mode != LocomotionMode.Ladder) Float(kb, hb, nr, hq, sim0.SimStep.DeltaTime, F(kAbs - hs.Origin.PositionBub - D(hb.Pose.Position)));
                     bool hold = false, onFloor = false, onSide = false, onHatch = false;
                     double ch = l.X, cy = l.Y, cz = l.Z;
                     if (h - KH < Floors[0].h) { ch = Floors[0].h + KH + NoseX0; hold = onFloor = true; }
@@ -577,7 +623,26 @@ internal static class HlsDecks
                     }
                     break;
                 }
-                if (!Inside(h, l.Y, l.Z)) continue;
+                if (!Inside(h, l.Y, l.Z))
+                {
+                    // out through the hull in one step (12-22 "se salen de la HLS"): a kitten inside the decks last step and now just outside
+                    // the skin, not by the airlock, is put back where it was, at the ship's speed. The way out is the airlock chamber only.
+                    double er = Math.Sqrt(l.Y * l.Y + l.Z * l.Z), ef = h - KH, ehr = HullR(Math.Clamp(h, 33, 51.5));
+                    bool side = er > ehr - Liner && er < ehr + 3 && ef > Floors[0].h - 0.3 && ef < DomeTop - 0.3;   // out through the skin
+                    bool under = ef < Floors[0].h - 0.3 && ef > Floors[0].h - 3 && er < ehr;                        // down through the lowest deck
+                    if ((side || under) && LastIn.TryGetValue(kv.Key.Value, out var li) && li.host == hv && !li.chamber)
+                    {
+                        double3 bl = new(li.h + NoseX0, li.y, li.z);
+                        var bRel = System.Numerics.Vector3.Transform(F(np.PositionVehicleAsmb + bl.Transform(nr) - hv.CenterOfMassAsmb), hq);
+                        kb.Pose.Position = F(hs.Origin.PositionBub + D(hb.Pose.Position) + D(bRel) - kv.Value.Origin.PositionBub);
+                        kb.Velocity.Linear = hb.Velocity.Linear + System.Numerics.Vector3.Cross(hb.Velocity.Angular, bRel);
+                        kb.Velocity.Angular = hb.Velocity.Angular;
+                        kb.Awake = true;
+                        Log.Info($"HLS decks: '{k.Id}' went through the hull (h {h:0.00} r {Math.Sqrt(l.Y * l.Y + l.Z * l.Z):0.00}) - put back inside at h {li.h:0.00}");
+                        break;
+                    }
+                    continue;
+                }
                 SuppressHullContacts(kv.Value, hs);
                 bool ladder = k.LocomotionState.Mode == LocomotionMode.Ladder;
                 // off the central ladder at its top: KSA lets go at the rail's end with the kitten still over the hole, so
@@ -600,6 +665,9 @@ internal static class HlsDecks
                 (double, double)? prev = LastFree.TryGetValue(kv.Key.Value, out var lf) ? lf : null;
                 var (nh, ny, nz, floor, radial, wall) = Hold(h, l.Y, l.Z, ladder, prev);
                 if (Free(nh - KH, ny, nz)) LastFree[kv.Key.Value] = (ny, nz);
+                LastIn[kv.Key.Value] = (hv, nh, ny, nz, false);
+                // weightless (orbit, coasting): it floats, upright to the decks, turning with the ship - no tumbling (12-22)
+                if (Weightless(hv) && k.LocomotionState.Mode != LocomotionMode.Ladder) Float(kb, hb, nr, hq, sim0.SimStep.DeltaTime, F(kAbs - hs.Origin.PositionBub - D(hb.Pose.Position)));
                 if (now - lastLog > 1.0)
                 {
                     lastLog = now;

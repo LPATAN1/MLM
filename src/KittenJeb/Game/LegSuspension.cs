@@ -16,22 +16,6 @@ using KSA;
 
 namespace KittenJeb.Game;
 
-/// <summary>
-/// Landing-leg suspension ported from the old part format (ModuleWheelSuspension + its VPWheelCollider). KSA has no wheels.
-///
-/// Physics: every physics step a ray is cast per deployed leg from the top of the stroke down through the foot
-/// against the static world (terrain, pads). Compression c (0..suspensionDistance) gives a force along the leg
-/// axis computed with old own law: spring = springTweakable * springRatio * vesselMass[t] * (c/travel) *
-/// BoostCurve(...), clamped as the old part format clamps it (5000-10000 kN/m, never below what holds the leg's share of the
-/// weight at full stroke, as Unity's wheel does); damper = sqrt(spring * damperRatio * fudge) * damperTweakable.
-/// Plus foot friction. Forces go into KSA's force sum (PhysicsStates.ComputeDerivatives).
-///
-/// Visual, like the old part format: the suspension transform (piston + foot) rises by the compression and every look-at piston
-/// of the leg re-aims at its target (the whole Falcon strut pivots towards its moving target point).
-///
-/// Data per leg part: mods/KittenJebParts/legs.json (tools/ksp2ksa). The leg's rigid colliders were lifted by the
-/// converter so they only touch the ground when the suspension bottoms out.
-/// </summary>
 internal static class LegSuspension
 {
     internal sealed record RotatorDef(string Sub, double3 Look, string TargetSub, double3 TargetPos, bool TargetMoves, string[] Kids);
@@ -189,7 +173,7 @@ internal static class LegSuspension
     {
         public Foot Owner;
         public double3 PosBody;      // wheel bottom at full extension, relative to the CoM
-        public double3 UpBody;       // wheel "up" (the old part format: the deploy target's +Y), unit
+        public double3 UpBody;
         public double Travel, Radius;
         public double SpringRatio, DamperRatio, BoostRatio;
         public double SpringTweak, DamperTweak, Friction, MinDamping;
@@ -255,6 +239,7 @@ internal static class LegSuspension
             if (st.Feet.Length == 0) return;
             double radar = vehicle.GetRadarAltitude();
             if (!(radar < 150)) return;
+            now = Environment.TickCount64 / 1000.0;      // real seconds: under warp 2 s of game time is every frame (12-23: 30 lines a second)
             if (DiagAt.TryGetValue(vehicle, out var o) && now - (double)o < 2 && now >= (double)o) return;
             DiagAt.AddOrUpdate(vehicle, now);
             double3 axis = double3.Normalize(double3.UnitX.Transform(vehicle.Helm2Body));
@@ -376,8 +361,6 @@ internal static class LegSuspension
                 double travel = System.Math.Clamp(f.Def.Travel * cfg.TravelScale * ks, 0.05, 20 * ks);
                 double3 up = double3.Normalize(f.Def.HostUp.Transform(legRot));
                 double3 pos = (f.Def.Host * ks).Transform(legRot) + f.Leg.PositionVehicleAsmb - up * (travel + f.Def.Radius * ks);
-                // Deployed, as old ModuleWheelDeployment: the deploy animation has been told to deploy and has had
-                // its full duration to get there.
                 bool active = true;
                 if (f.Anim != null)
                 {
@@ -441,7 +424,6 @@ internal static class LegSuspension
         }
     }
 
-    /// <summary>old LateUpdate: suspension transform follows the wheel, look-at pistons re-aim.</summary>
     private static void Animate(State st)
     {
         foreach (var f in st.Feet)
@@ -470,7 +452,6 @@ internal static class LegSuspension
                     foreach (var dr in f.DrivenBySub.Values) dr.WrittenPos = new double3(double.NaN, 0, 0);
                     continue;
                 }
-                // the old part format: suspensionTransform.position = host + down * (contactDistance - travel*(1-anchor) + offset)
                 double shownA = f.Shown / (f.Scale > 1e-6 ? f.Scale : 1);   // physical metres -> authored part units
                 double3 lift = f.Def.Axis * shownA;
                 if (f.Def.SuspDefault == null && f.Leg.Template.Id.StartsWith("KJHLS_LEG", StringComparison.Ordinal))
@@ -616,9 +597,6 @@ internal static class LegSuspension
                 return;
             }
             harmony.Patch(simulate, prefix: new HarmonyMethod(typeof(LegSuspension), nameof(SimulatePrefix)));
-            // KSA only runs Bepu steps when its own collision test expects a contact of the rigid colliders; with
-            // legs out, the wheels must be simulated every step before any rigid part is close (the old part format simulates
-            // wheels every FixedUpdate). Keep the collision simulation on while deployed legs are near the ground.
             MethodInfo? certify = AccessTools.Method(typeof(PhysicsBubble), "CertifyTerrainClearance");
             MethodInfo? update = AccessTools.Method(typeof(ConstraintSim), "UpdateIsAnyConstrained");
             if (certify != null && update != null && ClearUntilRef != null && VehicleStatesRef != null)
@@ -668,7 +646,6 @@ internal static class LegSuspension
 
     private static double InvLerp(double a, double b, double v) => b == a ? 0 : System.Math.Clamp((v - a) / (b - a), 0, 1);
 
-    /// <summary>the old part format ModuleWheelSuspension.BoostCurve.</summary>
     private static double BoostCurve(double b, double power)
     {
         double x = System.Math.Pow(System.Math.Clamp(b, 0, 2), System.Math.Clamp(power, 0.01, 1.0));
@@ -676,7 +653,6 @@ internal static class LegSuspension
         return System.Math.Round(v * 10) / 10;
     }
 
-    /// <summary>old spring (kN/m) and damper (kN s/m) for a leg at compression fraction comp.</summary>
     internal static (double spring, double damper) BaseSpring(double vesselMassT, double comp, double gee, in FootSnap f)
     {
         double num = vesselMassT * comp;                               // sprungMassGravity
@@ -758,11 +734,6 @@ internal static class LegSuspension
     private static Vector3 F(double3 d) => new((float)d.X, (float)d.Y, (float)d.Z);
     private static double3 D(Vector3 v) => new(v.X, v.Y, v.Z);
 
-    /// <summary>
-    /// Runs before every Bepu timestep (<= 1/60 s): the suspension acts on the body's CURRENT pose and velocity,
-    /// like old wheels in every FixedUpdate. (KSA's own force sum is evaluated once per larger step and held;
-    /// a spring applied there lags and bounces.)
-    /// </summary>
     private static void SimulatePrefix(ConstraintSim __instance, in SimStep simStep)
     {
         try
@@ -839,9 +810,6 @@ internal static class LegSuspension
             double3 r = D(Vector3.Transform(F(f.PosBody), q));
             double3 up = double3.Normalize(D(Vector3.Transform(F(f.UpBody), q)));
             double3 foot = com + r;
-            // the old part format VPWheelCollider: ray from the wheel host + radius up, length travel + 2 radius - started ExtraReach
-            // higher: a foot pushed past its stroke had its ray start under the ground, saw nothing and stopped holding
-            // (the HLS sank 2 m into the Moon and fell over, 10-25)
             double3 top = foot + up * (f.Travel + 2 * f.Radius + ExtraReach);
             var hit = new GroundHit { T = float.MaxValue };
             float maxT = (float)(f.Travel + 2 * f.Radius + ExtraReach);
@@ -872,13 +840,10 @@ internal static class LegSuspension
             f.Owner.DiagOmega = (float)omegaPlanet.Length();
             double cdot = -double3.Dot(vFoot, up);
 
-            // the old part format law (kN/m, kN s/m) with Unity's floor: the spring always holds the leg's share at full stroke.
             var (spring, damper) = BaseSpring(massT, c / f.Travel, gee, f);
             double k = System.Math.Max(spring, mShare / 1000.0 * g / f.Travel) * 1000.0;
             double cd = damper * 1000.0;
             double mUp = System.Math.Min(EffectiveMass(body, r, up), mShare);
-            // old damper saturates at damperClampMax (sqrt(<=10000) kN s/m): tuned for old 5-50 t vessels. A
-            // real-scale 150 t booster then keeps rocking for minutes. Floor: 60 % of critical for this foot's load.
             double cdFloor = 2 * f.MinDamping * System.Math.Sqrt(k * mUp) * f.DamperTweak;
             if (cd < cdFloor) cd = cdFloor;
             double kMax = mUp * (1.2 / h) * (1.2 / h);

@@ -27,7 +27,7 @@ internal static class Palette
         new[] { 1.0f, 0.36f, 0.6f }, new[] { 1.0f, 0.62f, 0.86f }, new[] { 1.0f, 0.42f, 0.7f },
         new[] { 0.9f, 0.3f, 0.6f }, new[] { 0.85f, 0.42f, 1.0f }, new[] { 0.6f, 0.3f, 0.85f },
     };
-    private static readonly float[] Scale = { 10f, 20f, 24f, 10f, 12f, 6f };
+    private static readonly float[] Scale = { 0.8f, 0.9f, 1f, 1f, 1f, 0.5f };
 
     private static float[][]? For(string id)
     {
@@ -47,7 +47,7 @@ internal static class Palette
     }
 
     /// <summary>Replaces the block's colours with the world's own, when it has some.</summary>
-    internal static void Apply<T>(ref T block, Celestial? body, float brightness) where T : struct
+    internal static void Apply<T>(ref T block, Celestial? body) where T : struct
     {
         if (body == null) return;
         var p = For(((IObjectId)body).Id ?? "");
@@ -56,8 +56,10 @@ internal static class Palette
         // colors[0..5] follow the header
         for (int i = 0; i < 6; i++)
         {
-            float k = brightness * Scale[i];
-            c[1 + i] = new float4(p[i][0] * k, p[i][1] * k, p[i][2] * k, 0);
+            float k = Scale[i];
+            // (the gas is seen through metres of itself: a purer colour than the list's)
+            float P(int j) => i == 1 ? p[i][j] : p[i][j] * p[i][j];
+            c[1 + i] = new float4(P(0) * k, P(1) * k, P(2) * k, 0);
         }
     }
 }

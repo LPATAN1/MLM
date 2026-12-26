@@ -68,7 +68,7 @@ public sealed class Mod
     private static void DrawFpsPostfix()
     {
         if (Program.DrawUI) return;
-        Frame(drawWindow: Settings.Current.ShowWithoutHud);
+        Frame(drawWindow: Settings.Current.KeepWindowsOnF2);
     }
 
     [StarMapAfterGui]

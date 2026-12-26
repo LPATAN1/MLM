@@ -63,6 +63,20 @@ public sealed class Settings
     /// <summary>Part lighting as in KSA 5707 (October): the ambient / reflection term of 5707 instead of 6067's, where
     /// metal went near black (reflections count the ground as black). Applies when the part shader is next compiled.</summary>
     public bool OctoberLighting { get; set; } = true;
+    /// <summary>The clouds light the parts (the sun they hide comes back scattered); without it steel goes black under an overcast sky.</summary>
+    public bool CloudLight { get; set; } = true;
+    /// <summary>Light and reflection of the ground / the cloud deck below on the parts (x; 0 = off, as KSA: black).</summary>
+    public float GroundLight { get; set; } = 1.35f;
+    /// <summary>Bare metal in the air lit as satin steel (12-23, user: "que se note que es una starship brillante aunque haya nubes"): its brightness
+    /// (0 = off: a plain mirror), and how much of its reflection is spread over the whole view.</summary>
+    public float SteelGain { get; set; } = 1.3f;
+    public float SteelWide { get; set; } = 0.45f;
+    /// <summary>Polished steel (12-23, user: "casi espejo, casi cromado"): the share of bright bare metal's light that is a real reflection of the
+    /// surroundings (KSA's vessel cubemap, its graphics setting must be on; 0 = off: the satin steel of 253), and its roughness (x the texture's).</summary>
+    public float SteelMirror { get; set; } = 0.8f;
+    public float SteelMirrorRough { get; set; } = 0.35f;
+    /// <summary>Tests only: half the picture shows the terms of that light instead of the light.</summary>
+    public bool SteelDebug { get; set; }
     /// <summary>Mesh normal instead of a NaN normal-map normal on zero-area UV triangles (converted meshes: black patches).</summary>
     public bool SafeNormals { get; set; } = true;
     /// <summary>Satin finish: no part is more metallic than this (1 = KSA's own materials).</summary>
@@ -104,6 +118,11 @@ public sealed class Settings
     public float TestShake { get; set; }
     /// <summary>Test only, with ForceFill: the tanks empty at this fraction per second from it.</summary>
     public float TestDrain { get; set; }
+
+    /// <summary>The marks of the re-entries on the Starships (WearShader).</summary>
+    public bool Wear { get; set; } = true;
+    /// <summary>Test only: every ship this worn (0..1); below 0 = its own.</summary>
+    public float ForceWear { get; set; } = -1f;
 
     public static Settings Current { get; private set; } = new();
 
@@ -187,34 +206,24 @@ public static class PartDefs
         return d;
     }
 
-    /// <summary>
-    /// Starship V3 (the old ship parts 3.3 Block 3) measured on the the old ship parts models (KSA X = 1.5652 x the old part format y): the aft dome, the common dome
-    /// stringers / LOX vents and the forward dome. Hull radius from the meshes.
-    /// </summary>
     public static List<PartDef> Defaults() => new()
     {
         new PartDef
         {
             PartId = "KJV3_SHIP_CORE", Axis = 0, HullRadius = 4.42, FrostMaxRadius = 4.7,
-            // the tile mesh (an old ship part) covers -10..190 deg on the +Z side; a little margin
             TilesFromDeg = -15, TilesToDeg = 195,
             Tanks =
             {
-                // LOX: aft dome -16.43..-14.38 (the old part format "AFT Dome" -10.50..-9.19), common dome over it (LOX vents at the old part format 0.89)
                 new TankDef { Substance = "O2", WallBottom = -14.38, WallTop = 1.8, DomeBelow = 2.05, DomeAbove = -2.0 },
-                // CH4: up to the forward dome 11.03..13.14 (the old part format "FWD edome" 7.05..8.40)
                 new TankDef { Substance = "CH4", WallBottom = 1.8, WallTop = 11.03, DomeBelow = 2.0, DomeAbove = 2.11 },
             },
         },
         new PartDef
         {
-            // chines stand out to 5.26 m (the old part format "Chines" r 3.36): they get no frost
             PartId = "KJV3_BOOSTER_CORE", Axis = 0, HullRadius = 4.5, FrostMaxRadius = 4.7,
             Tanks =
             {
-                // LOX: from just above the aft skirt to the common dome (the old part format "SH_Stringer_CommonDome" -31.93, cowbell below)
                 new TankDef { Substance = "O2", WallBottom = -30.97, WallTop = 9.5, DomeBelow = 2.2, DomeAbove = -2.4 },
-                // CH4: to the forward dome 30.69..33.0 (the old part format "FWD_Edome" -18.20..-16.72)
                 new TankDef { Substance = "CH4", WallBottom = 9.5, WallTop = 30.69, DomeBelow = 2.4, DomeAbove = 2.3 },
             },
         },

@@ -10,9 +10,6 @@ using KSA.Rendering.Planet;
 
 namespace KittenJeb.Game;
 
-/// <summary>The MAP page of the HLS screens (user 11-05): KSA's own flat planet map (its the old tower set window, GroundTrackWindow) on the glass, with
-/// the ship, the next orbits over the ground, the body's locations and the places real missions landed. The picture comes from a
-/// PlanetMapExporter of our own, rendered only while a screen shows the page.</summary>
 internal static partial class HlsScreens
 {
     private const float MapX = 16, MapY = 58, MapW = 760, MapH = 380;

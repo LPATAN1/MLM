@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Reflection;
 using HarmonyLib;
 using KSA;
@@ -23,6 +23,7 @@ public sealed class Mod
             // before KSA builds its renderer (mods load first): the part pipelines compile our shader
             bool shader = PlasmaShader.Install(_harmony);
             PlasmaShader.RecompileIfLoaded();
+            PlumeShader.Install(_harmony);
             bool render = Plasma.Install(_harmony);
             bool fx = FxRenderer.Install(_harmony);
             bool menu = TryPatch(AccessTools.Method(typeof(Program), "DrawProgramMenusHook", Type.EmptyTypes), postfix: nameof(MenuPostfix));
@@ -75,6 +76,8 @@ public sealed class Mod
             // exactly one of the two hooks runs per frame (StarMap's with the HUD shown, DrawFps without it)
             Plasma.Update();
             Vapor.Update();
+            EngineGlow.Update();
+            PadFx.Update();
             VaporTest.Update();
             if (drawUi) Window.Draw();
         }

@@ -56,8 +56,12 @@ internal static class SciDraw
     private static IViewport _vp = null!;
     private static int _frame;
 
+    /// <summary>Models from here on are the base's (KJBASE, BaseDraw), not the kit's.</summary>
+    public const int BasePack = 10000;
+
     private static void Put(int model, double4x4 m)
     {
+        if (model >= BasePack) { Base.BaseDraw.PutModel(model - BasePack, m, _vp, _frame); return; }
         if (model < 0 || _models == null || model >= _models.Length) return;
         _models[model].AddInstance(new PartModelDynamic.PerInstanceData { ModelMatrix = float4x4.Pack(in m), Temperature = 250f, StateBitFlag = _flags }, _vp, _frame);
     }
@@ -202,6 +206,7 @@ internal static class SciDraw
         foreach (Thing t in SciWorld.Things.Where(x => x.W == Where.Held))
         {
             if (!kittens.TryGetValue(t.Holder, out KittenEva? k)) continue;
+            if (ExtraOf == k && t.K != Kind.Cart) continue;                  // at work with it: the mini game draws it where it is (12-23: two drills were seen)
             double4x4 k2e = SciFrames.KittenToEgo(cam, k);
             if (SciFrames.Pos(k2e).Length() > CullM) continue;
             if (t.K == Kind.Cart)

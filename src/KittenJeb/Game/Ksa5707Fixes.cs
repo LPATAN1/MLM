@@ -24,6 +24,7 @@ internal static class Ksa5707Fixes
             h.Patch(AccessTools.Method(typeof(Program), "OnFrameCelestials"), finalizer: new HarmonyMethod(typeof(Ksa5707Fixes), nameof(CelestialsFinalizer)));
             h.Patch(AccessTools.Method(typeof(GroundClutterPlacementData), "PopulateLaunchPadExclusionZones"), prefix: new HarmonyMethod(typeof(Ksa5707Fixes), nameof(PadZonesPrefix)));
             Log.Info("KSA 5707 fixes: clutter pre-pass, camera clamp, celestials frame and clutter pad zones on");
+            PadsLast();
         }
         catch (Exception ex) { Log.Error("KSA 5707 fixes: hooking failed", ex); }
     }
@@ -57,6 +58,46 @@ internal static class Ksa5707Fixes
             return false;
         }
         catch (Exception ex) { Log.Error("KSA fixes: clutter pad zones failed, KSA's own runs", ex); return true; }
+    }
+
+    /// <summary>The bodies' launch pads moved to the END of their Locations lists (done once the templates are loaded).</summary>
+    public static bool PadsLastDone { get; private set; }
+
+    /// <summary>
+    /// The second guard against the clutter crash (12-22), one that needs no hook into KSA's code: KSA's loop throws only when
+    /// something FOLLOWS the sixth pad, so every body's pads go to the end of its Locations, after the comms ground stations
+    /// (ours and anyone's). KSA's comms network finds its stations only in that list (CommsNetwork.BuildFixedNodes), so they
+    /// stay in it; only the order changes (the lookup by name is a dictionary; the pads keep their own order). If a KSA update
+    /// renames the method PadZonesPrefix hooks, this alone still keeps players with ground clutter on from crashing.
+    /// </summary>
+    public static void PadsLast()
+    {
+        if (PadsLastDone) return;
+        try
+        {
+            object? lookup = AccessTools.Field(typeof(ModLibrary), "TemplateLookup")?.GetValue(null);
+            if (lookup == null || AccessTools.Method(lookup.GetType(), "GetList")?.Invoke(lookup, null) is not System.Collections.IEnumerable all) return;
+            int bodies = 0, moved = 0;
+            foreach (object t in all)
+            {
+                if (t is not CelestialTemplate ct || ct.Locations.Count == 0) continue;
+                bodies++;
+                var locs = ct.Locations;
+                static bool IsPad(LocationReference l) => l is LandmarkReference { IsLaunchPad: true };
+                int firstPad = locs.FindIndex(IsPad);
+                if (firstPad < 0 || locs.FindLastIndex(l => !IsPad(l)) < firstPad) continue;   // no pads, or already last
+                var others = locs.FindAll(l => !IsPad(l));
+                var pads = locs.FindAll(IsPad);
+                locs.Clear();
+                locs.AddRange(others);
+                locs.AddRange(pads);
+                moved++;
+                Log.Info($"KSA fixes: {ct.Id}: {pads.Count} launch pad(s) moved after its {others.Count} other location(s) (clutter crash guard)");
+            }
+            if (bodies > 0) PadsLastDone = true;
+            if (bodies > 0 && moved == 0) Log.Info($"KSA fixes: launch pads already last on all {bodies} bodies with locations");
+        }
+        catch (Exception ex) { PadsLastDone = true; Log.Error("KSA fixes: moving the launch pads last failed", ex); }
     }
 
     private static int _celestialDivides;

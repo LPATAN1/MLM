@@ -116,7 +116,7 @@ internal static class HlsInteract
     {
         try
         {
-            if (Program.ControlledVehicle is not KittenEva k) return;
+            if (Program.ControlledVehicle is not KittenEva k || UI.Gui.Hidden) return;   // F2: no rings or prompts
             if (HlsElevator.NearbyHls(k, 60) is not Vehicle host || !HlsAirlock.Has(host)) return;
             if (HlsDecks.NoseLocal(host, k) is not var (kh, ky, kz)) return;
             _host = host;
@@ -125,7 +125,7 @@ internal static class HlsInteract
             Camera cam = vp.GetCamera();
             ImDrawListPtr dl = ImGuiHelper.GetOverlayDrawList(vp);
             float2 origin = vp.Position;
-            float2 mouse = ImGui.GetMousePos();
+            float2 mouse = HlsCrew.Pointer();
             bool mouseFree = !ImGui.GetIO().WantCaptureMouse;
             IParentBody body = host.Orbit.Parent;
             if (body is not IPosition bodyPos) return;

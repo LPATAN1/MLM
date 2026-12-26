@@ -35,6 +35,7 @@ internal static class ConstellationControl
         /// <summary>Satellites (names) in slot order (slot 0 leads), fixed when the command is given.</summary>
         public List<string> Slots = new();
         public double LastLog = double.NegativeInfinity;
+        public long LogWall = long.MinValue / 2;
         /// <summary>The lowest semi-major axis of the group's open satellites this frame (m).</summary>
         public double LowestSma = double.PositiveInfinity;
         /// <summary>Spread first: until this game time each slot holds its own small height offset around SpreadSma.</summary>
@@ -180,6 +181,7 @@ internal static class ConstellationControl
         {
             DeorbitOne.Remove(s);
             Burn(s, 0);
+            SetTarget(s, double.NaN);
             var v = Constellation.Real(s);
             if (v != null) SatelliteControl.SetAnalytic(v, false);
         }
@@ -219,7 +221,7 @@ internal static class ConstellationControl
             // orbit gets ~440 km ahead: raised each at its own pace they reached the shell spread over 15,000 km, 10-14)
             g.LowestSma = double.PositiveInfinity;
             foreach (var s in g.Slots)
-                if (!DeorbitOne.Contains(s) && IsReady(s) && OrbitOf(s) is { } so) g.LowestSma = Math.Min(g.LowestSma, so.SemiMajorAxis);
+                if (!DeorbitOne.Contains(s) && IsReady(s) && !Empty(s) && OrbitOf(s) is { } so) g.LowestSma = Math.Min(g.LowestSma, so.SemiMajorAxis);
             if (g.Anchor != null && Gone(g.Anchor)) { g.Anchor = null; g.Climbing = true; }
             if (!g.Climbing && KsaBridge.Now >= g.SpreadUntil) g.Climbing = TimeToClimb(gid, g, spacing);
             string? lead = g.Anchor;
@@ -243,9 +245,10 @@ internal static class ConstellationControl
                 g.ArrivedLogged = true;
                 Log.Info($"CONSTELLATION: {Constellation.Prefix}{gid} at the shell after {KittenJeb.Util.Dur.Of((KsaBridge.Now - g.ClimbStart))} of climb (expected {KittenJeb.Util.Dur.Of(g.ClimbExpect)})");
             }
-            if (o0 != null && KsaBridge.Now - g.LastLog > 60)
+            if (o0 != null && KsaBridge.Now - g.LastLog > 60 && Environment.TickCount64 - g.LogWall > 10000)
             {
                 g.LastLog = KsaBridge.Now;
+                g.LogWall = Environment.TickCount64;
                 int up = g.Slots.Count(Firing), virt = g.Slots.Count(s => VirtualConstellation.Find(s) != null);
                 Log.Info($"CONSTELLATION: {Constellation.Prefix}{gid} service: {up}/{g.Slots.Count} firing ({virt} virtual), leader {o0.PeriapsisAltitude / 1000:0.0} x {o0.ApoapsisAltitude / 1000:0.0} km, warp x{Universe.GetSimulationSpeed():0}");
             }
@@ -295,6 +298,19 @@ internal static class ConstellationControl
         return go;
     }
 
+    /// <summary>No argon left: it cannot climb, and the others do not wait for it.</summary>
+    private static bool Empty(string id) => Constellation.Real(id) is { } v ? SatelliteControl.ArgonUsedKg(v) >= SatelliteControl.ArgonCapacityKg - 0.01
+        : VirtualConstellation.Find(id) is { } s && s.ArgonUsedKg >= SatelliteControl.ArgonCapacityKg - 0.01;
+
+    /// <summary>A whole service life takes some 60 of the 150 kg: empty while climbing to its shell means the fault of before 12-25 took it.</summary>
+    private static void Refill(string id)
+    {
+        if (!Empty(id)) return;
+        if (Constellation.Real(id) is { } v) SatelliteControl.Refill(v);
+        else if (VirtualConstellation.Find(id) is { } s) s.ArgonUsedKg = SatelliteControl.RefilledUsedKg;
+        Log.Info($"CONSTELLATION: '{id}' had lost its argon to the time warp: filled again");
+    }
+
     /// <summary>Not open yet (a real one): open it (once) and wait. Being made real by KSA: wait.</summary>
     private static bool Unready(string id)
     {
@@ -314,6 +330,7 @@ internal static class ConstellationControl
         double R = o.Parent.MeanRadius;
         double aT = R + g.Shell.AltKm * 1000;
         double a = o.SemiMajorAxis;
+        if (a < aT - PhaseBandKm * 1000) Refill(id);
         double aCmd = aT;
         Orbit? lo = lead != null ? OrbitOf(lead) : null;
         if (!g.Climbing && KsaBridge.Now >= g.SpreadUntil)

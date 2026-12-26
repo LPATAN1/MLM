@@ -172,7 +172,7 @@ internal static partial class HabScreens
             IGameViewport vp = Program.MainViewport;
             Camera cam = vp.GetCamera();
             _dl = ImGuiHelper.GetOverlayDrawList(vp);
-            float2 origin = vp.Position, mouse = ImGui.GetMousePos();
+            float2 origin = vp.Position, mouse = HlsCrew.Pointer();
             bool clickRaw = ImGui.IsMouseClicked(ImGuiMouseButton.Left) && !ImGui.GetIO().WantCaptureMouse;
             bool fontReady = false;
             foreach (Site s in Sites)
@@ -230,6 +230,7 @@ internal static partial class HabScreens
             }
             PrinterConsoles(cam, origin, mouse, clickRaw, ref fontReady);
             LabScreens(cam, origin, mouse, clickRaw, ref fontReady);
+            FarmScreens(cam, origin, mouse, clickRaw, ref fontReady);
             SuitRings(cam, vp, origin, mouse, clickRaw);
             if (Seated && _seatSite is Site ss && BodyOf(ss) != null) Terminal(ss, vp, mouse, clickRaw);
             if (Seated && ImGui.IsKeyPressed(ImGuiKey.Escape)) Stand("Esc");
@@ -338,14 +339,16 @@ internal static partial class HabScreens
         Line(14, 134, g.VW - 14, 134, Rule, 1);
         Text(14, 142, 13, $"QUEUE  ({pr.Queue.Count})", Grey);
         int remove = -1;
-        for (int i = 0; i < pr.Queue.Count && i < 4; i++)
+        var runs = pr.Runs();
+        for (int i = 0; i < runs.Count && i < 4; i++)
         {
             float y = 162 + i * 23;
             Fill(14, y, g.VW - 28, 20, Card);
-            Text(22, y + 2, 14, $"{i + 1}.  {PartName(pr.Queue[i])}", White);
-            if (Button(g.VW - 52, y, 38, 20, "X", true, false, 13)) remove = i;
+            bool can = Printer.RecipeOf(runs[i].item) is Recipe qr && MiningWorld.Missing(pr, qr).Count == 0;
+            Text(22, y + 2, 14, $"{runs[i].n} x  {PartName(runs[i].item)}", can ? White : Amber);
+            if (Button(g.VW - 52, y, 38, 20, "X", true, false, 13)) remove = runs[i].last;
         }
-        if (pr.Queue.Count > 4) Text(22, 162 + 4 * 23, 13, $"+ {pr.Queue.Count - 4} more", Grey);
+        if (runs.Count > 4) Text(22, 162 + 4 * 23, 13, $"+ {runs.Skip(4).Sum(x => x.n)} more", Grey);
         if (pr.Queue.Count == 0) Text(22, 166, 13, pr.Auto ? "empty - on AUTO it prints what the building sites are short of" : "empty", Grey);
         if (remove >= 0) { Toast($"{PartName(pr.Queue[remove])} taken out of the queue"); pr.Queue.RemoveAt(remove); }
         if (Button(14, g.VH - 40, 130, 30, "AUTO", true, pr.Auto, 16)) pr.Auto = !pr.Auto;
@@ -354,15 +357,28 @@ internal static partial class HabScreens
         if (Fresh) Text(g.VW / 2, 46, 13, _toast, Amber, 0);
     }
 
-    /// <summary>The right screen: the eight recipes - the part, what it takes (green: in the stockpiles, red: short), its time, +1 / +5.</summary>
+    /// <summary>The right screen: the recipes, seven a page (12-23: made for eight, the rest fell off the glass) - the part, what it takes (green: in the stockpiles, red: short), its time, +1 / +5.</summary>
+    private const int RecipesPerPage = 7;
+    private static int _recipePage;
+
     private static void PrinterRecipes(Printer pr, Glass g)
     {
         Fill(0, 0, g.VW, g.VH, Bg);
         var rs = Printer.Recipes;
         const float cw = 114, ch = 144, gap = 6;
-        for (int i = 0; i < rs.Length; i++)
+        int pages = (rs.Length + RecipesPerPage - 1) / RecipesPerPage;
+        _recipePage = Math.Clamp(_recipePage, 0, pages - 1);
         {
-            Recipe r = rs[i];
+            const float nx = 3 + 3 * (cw + gap), ny = 4 + ch + gap;
+            Fill(nx, ny, cw, ch, Card);
+            Text(nx + 7, ny + 10, 14, $"PAGE {_recipePage + 1} / {pages}", White);
+            if (Button(nx + 6, ny + ch - 40, 48, 32, "<", true, false, 16)) { _recipePage = (_recipePage + pages - 1) % pages; return; }
+            if (Button(nx + 60, ny + ch - 40, 48, 32, ">", true, false, 16)) { _recipePage = (_recipePage + 1) % pages; return; }
+        }
+        for (int k0 = 0; k0 < RecipesPerPage && _recipePage * RecipesPerPage + k0 < rs.Length; k0++)
+        {
+            Recipe r = rs[_recipePage * RecipesPerPage + k0];
+            int i = k0;
             float x = 3 + (i % 4) * (cw + gap), y = 4 + (i / 4) * (ch + gap);
             bool can = r.In.All(t => CountItem(t.item) >= t.n);
             bool hov = _mx >= x && _mx <= x + cw && _my >= y && _my <= y + ch;
@@ -492,7 +508,7 @@ internal static partial class HabScreens
             Text(12, y, 14, b.Name, White);
             Bar(70, y + 4, 90, 9, b.Battery, b.Battery > 0.3 ? Green : b.Battery > 0.15 ? Amber : Red);
             BaseJobs.Job? j = BaseJobs.Of(b);
-            string doing = b.At == Optimus.Where.Seat ? "in its crate" : j?.What ?? b.Task.ToLowerInvariant();
+            string doing = b.At == Optimus.Where.Seat ? (b.Lunar ? "in its dock" : "in its crate") : j?.What ?? b.Task.ToLowerInvariant();
             Text(170, y, 13, doing.Length > 44 ? doing[..44] + "..." : doing, Grey);
             y += 20;
         }
@@ -660,7 +676,7 @@ internal static partial class HabScreens
             Bar(130, y + 4, 140, 11, b.Battery, b.Battery > 0.3 ? Green : b.Battery > 0.15 ? Amber : Red);
             Text(278, y, 14, $"{b.Battery * 100:0}%", Grey);
             Text(330, y, 15, $"{b.TempC:0} C", b.TempC > -30 && b.TempC < 60 ? White : Amber);
-            string doing = b.At == Optimus.Where.Seat ? "in its crate, charging" : j?.What ?? b.Task.ToLowerInvariant();
+            string doing = b.At == Optimus.Where.Seat ? (b.Lunar ? "in its dock, charging" : "in its crate, charging") : j?.What ?? b.Task.ToLowerInvariant();
             if (b.Hold) doing = "[hold] " + doing;
             Text(420, y, 14, doing.Length > 44 ? doing[..44] + "..." : doing, Grey);
             if (b.At == Optimus.Where.Out)
@@ -706,6 +722,7 @@ internal static partial class HabScreens
         }
         y += 82;
         Text(18, y, 15, "EXPERIMENTS", Grey);
+        if (Econ.Money.On && Button(g.VW - 400, y - 8, 380, 28, Econ.Findings.Label, Econ.Findings.Waiting >= 1, false, 14)) Toast($"results sent: +{Econ.Money.Str(Econ.Findings.Send("habitat"))}");
         y += 24;
         for (int i = 0; i < Experiments.Length; i++)
         {
@@ -714,10 +731,11 @@ internal static partial class HabScreens
             if (_expRunning == i)
             {
                 double left = _expEnd - KsaBridge.Now;
-                if (left <= 0) { ExpDone[i] = true; _expRunning = -1; Toast("experiment done"); }
+                if (left <= 0) { ExpDone[i] = true; _expRunning = -1; if (Econ.Money.On) Econ.Findings.TestDone(name); Toast("experiment done"); }
                 else Bar(560, y + 4, 300, 12, 1 - left / secs, Amber);
             }
-            else if (!ExpDone[i] && Button(g.VW - 160, y - 4, 140, 28, "RUN", _expRunning < 0, false, 13)) { _expRunning = i; _expEnd = KsaBridge.Now + secs; }
+            else if (Econ.Money.On && Econ.Findings.TestReadyIn(name) is > 0 and var wait) Text(g.VW - 20, y, 14, $"again in {KittenJeb.Util.Dur.Of(wait)}", Grey, 1);
+            else if ((Econ.Money.On || !ExpDone[i]) && Button(g.VW - 160, y - 4, 140, 28, "RUN", _expRunning < 0, false, 13)) { _expRunning = i; _expEnd = KsaBridge.Now + secs; }
             y += 24;
             if (ExpDone[i]) { Text(30, y, 14, result, Green); y += 22; }
             y += 6;

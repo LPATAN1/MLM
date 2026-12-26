@@ -11,17 +11,16 @@ namespace KittenJeb.Game;
 /// <summary>
 /// The HLS V3 crew inside their ship (user 10-30): Y unbuckles the kitten from its seat (it stands beside it on the
 /// deck, not out at the airlock) or sits a kitten standing by a free seat down in it; V looks through the kitten's eyes
-/// (first person, the right mouse button looks about). While a kitten is inside the nose (or in first person) the
+/// (first person: the mouse looks about, HlsCrewView.cs). While a kitten is inside the nose (or in first person) the
 /// interior is drawn in every view (HlsInterior), as KSA only draws it from a seat. Keys free in KSA's default map.
 /// </summary>
-internal static class HlsCrew
+internal static partial class HlsCrew
 {
     /// <summary>The seat a kitten just got up from (nose frame Y, Z of its standing spot and the floor h) - picked up by
     /// HlsElevator.SpawnPostfix instead of the airlock.</summary>
     public static (double y, double z, double floorH)? PendingStand;
 
     public static bool FirstPerson { get; private set; }
-    private static double _yaw, _pitch;
     // the mouse wheel's zoom in first person and in a seat (user 10-31); back to the pilot's own field of view after
     private static double _zoom = 1;
     private static bool _zoomed;
@@ -50,6 +49,7 @@ internal static class HlsCrew
             if (board != null) harmony.Patch(board, prefix: new HarmonyMethod(typeof(HlsCrew), nameof(BoardPrefix)));
             if (kittenDraw != null) harmony.Patch(kittenDraw, prefix: new HarmonyMethod(typeof(HlsCrew), nameof(KittenDrawPrefix)));
             Log.Info($"HLS crew: sitting down with KSA's own boarding step {(input != null ? "on" : "MISSING")}, gone kittens not drawn {(kittenDraw != null ? "on" : "MISSING")}");
+            ApplyView(harmony);
             Log.Info($"HLS crew: first-person camera hook {(fixedOn != null ? "on" : "MISSING")}, seated crew of a nearby HLS {(crewDraw != null ? "on" : "MISSING")}");
         }
         catch (Exception ex)
@@ -79,12 +79,13 @@ internal static class HlsCrew
             }
             if (keys && ImGui.IsKeyPressed(ImGuiKey.V, repeat: false))
             {
-                if (cv is KittenEva kv) SetFirstPerson(!FirstPerson, kv);
+                if (cv is KittenEva kv) SetFirstPerson(!(FirstPerson && ViewportRegistry.MainViewport.Mode == CameraMode.Fixed), kv);     // from another view (C, the map): back into its eyes
                 else if (cv != null && IsHls(cv)) ToggleSeatView(cv);
             }
             if (!_sitHooked) SitPostfix();
             if (FirstPerson && (cv is not KittenEva || cv != _fpKitten)) SetFirstPerson(false, null);
             KeepSeatView(cv);
+            ViewUpdate();
             // the interior drawn whenever the camera is near an HLS (through the windows, walking inside, first person);
             // farther off only from a seat, as KSA - it then costs nothing (user 10-30: "otra vez sin interior")
             HlsInterior.SetDrawn(FirstPerson || CameraNearHls(cv, DrawRange));
@@ -314,7 +315,8 @@ internal static class HlsCrew
             if (on && k != null)
             {
                 _fpKitten = k;
-                _yaw = _pitch = 0;
+                Look.Start(new double3(1, 0, 0).Transform(k.Body2Cce), new double3(0, 0, -1).Transform(k.Body2Cce));
+                _bodyWas = default;
                 FirstPerson = true;
                 if (vp.FixedController.CameraRotation.LengthSquared() < 1e-6) vp.FixedController.CameraRotation = new double3(1, 0, 0);
                 vp.SetCameraMode(CameraMode.Fixed);
@@ -352,28 +354,22 @@ internal static class HlsCrew
     /// <summary>Our first-person camera is posed here; KSA's own Fixed code is skipped while it is on.</summary>
     private static bool FixedOnFramePrefix(FixedController __instance)
     {
-        if (!FirstPerson || _fpKitten == null || _fpKitten.IsDisposed) return true;
+        if (!Looking || _fpKitten == null || !ReferenceEquals(__instance, ViewportRegistry.MainViewport.FixedController)) return true;
         try
         {
             KittenEva k = _fpKitten;
             Camera cam = __instance.Camera;
-            doubleQuat q = k.Body2Cce;
-            double3 fwd = new double3(1, 0, 0).Transform(q), up = new double3(0, 0, -1).Transform(q);
-            // inside an HLS its long axis is "up" (steady while the kitten's body rocks as it walks)
-            if (HlsElevator.NearbyHls(k, 60) is Vehicle host) up = new double3(1, 0, 0).Transform(host.Body2Cce);
-            fwd -= up * double3.Dot(fwd, up);
-            if (fwd.LengthSquared() < 1e-6) fwd = new double3(0, 1, 0).Transform(q);
-            fwd = double3.Normalize(fwd);
-            // the right mouse button looks about
-            var io = ImGui.GetIO();
-            if (WindowFocus.MouseLooks && ImGui.IsMouseDown(ImGuiMouseButton.Right) && !io.WantCaptureMouse)
-            {
-                _yaw -= io.MouseDelta.X * 0.15;
-                _pitch = Math.Clamp(_pitch - io.MouseDelta.Y * 0.15, -80, 80);
-            }
-            double3 right = double3.Normalize(double3.Cross(fwd, up));
-            double3 look = Rotate(fwd, up, _yaw);
-            look = Rotate(look, double3.Normalize(double3.Cross(look, up)), _pitch);
+            double wall = Environment.TickCount64 / 1000.0, dt = Math.Clamp(wall - _lookAt, 0, 0.1);
+            _lookAt = wall;
+            var (frame, toWorld, want) = Stands(k);
+            var (dx, dy) = MouseTurn();
+            // a robot sent somewhere by an order walks by itself: the look goes round with its body, as a passenger's
+            double3 body = new double3(1, 0, 0).Transform(k.Body2Cce);
+            if (Sent(k) && want is double3 wu && _bodyWas.LengthSquared() > 0.5)
+                dx -= Math.Atan2(double3.Dot(wu, double3.Cross(_bodyWas, body)), double3.Dot(_bodyWas, body) - double3.Dot(_bodyWas, wu) * double3.Dot(body, wu));
+            _bodyWas = body;
+            var (look, up) = Look.Step(frame, toWorld, want, dx, dy, dt);
+            double3 fwd = Look.Heading;
             // the eyes: 0.76 m over the feet = 0.35 m over the body's centre, a little forward
             double3 eye = Optimus.Eyes(k) is (double eu, double ef) ? k.GetPositionEcl() + up * eu + fwd * ef : k.GetPositionEcl() + up * 0.35 + fwd * 0.08;
             cam.PositionEcl = eye;
@@ -419,12 +415,5 @@ internal static class HlsCrew
             }
         }
         catch (Exception ex) { Log.Debug($"HLS zoom: {ex.Message}"); }
-    }
-
-    private static double3 Rotate(double3 v, double3 axis, double deg)
-    {
-        double a = deg * Math.PI / 180, c = Math.Cos(a), s = Math.Sin(a);
-        axis = double3.Normalize(axis);
-        return v * c + double3.Cross(axis, v) * s + axis * double3.Dot(axis, v) * (1 - c);
     }
 }

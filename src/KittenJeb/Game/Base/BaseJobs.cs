@@ -15,7 +15,7 @@ namespace KittenJeb.Game.Base;
 /// Idle with a tool for a while: it puts it back. Low battery: it lets the job go (the part goes back to its slot) and charges (Optimus).
 /// Not enough robots out: one more comes out of a crate (AutoDeploy).
 /// </summary>
-internal static class BaseJobs
+internal static partial class BaseJobs
 {
     public sealed class Job
     {
@@ -28,8 +28,11 @@ internal static class BaseJobs
         public BasePower.Cable? Cab;     // laying a cable: 1 the reel, 2 to where it stops, 3 unrolling it along its route
         public double CabLaid, CabAt;
         public bool Rerouted;
+        public bool TakeUp;                    // winding the cable up instead (its building is being taken apart)
         public int Pushes;                     // the cable pushed on without the robot reaching its point          // a cable's progress and when it last grew (wall clock)
-        public double ReelEnd;
+        public double ReelEnd, ReelFrom;
+        public double RestM;                   // laid from the used reels' rests (m taken from BasePower.SpareM)
+        public double RestLeft => RestM > 0 && Cab != null ? Math.Max(0, ReelEnd - Math.Max(Cab.Laid, ReelFrom)) : 0;
         public Tool WantTool;
         public double3 Target;
         public bool Going;
@@ -41,6 +44,7 @@ internal static class BaseJobs
         public bool Store;
         public Item StoreItem;
         public int N = 1;                      // storing (11-19): how many of StoreItem in one trip (HandKg by hand, JackKg on a pallet jack)
+        public bool Stow;                      // from a stockpile down to the colony store (BaseJobsStore, 12-23)
         public int PickStation = -1;           // operating: the machine's station it takes the item from (Works.St); -2 once taken
         public int FromStation = -1;           // operating: the station it came from (where it goes back if let go)
         public int DropStation = -1;           // operating: the machine's input station it brings it to
@@ -54,7 +58,7 @@ internal static class BaseJobs
         public int LastStep = -1;
         public double StepAt = Optimus.Clock;                               // when its step began (robots' clock): a step longer than 15 min is let go
         public double LastProgress = Optimus.Clock;      // the robots' clock: a job going nowhere for 90 s is let go (watchdog)
-        public string What => Act != null ? $"{Act.Name} ({PickZone?.Name})" : Round ? $"control round of {PickZone?.Name}" : W != null && Store ? $"{BaseCatalog.Of(StoreItem).Name}: {(FromStation >= 0 ? W.St[FromStation].Name : PickZone?.Name)} -> {(DropStation >= 0 ? W.St[DropStation].Name : "the rack")}" : Store ? $"carrying {BaseCatalog.Of(StoreItem).Name} to {DropZone?.Name}" : Cab != null ? $"laying cable {Cab.Id} ({Cab.Laid:0}/{Cab.Length:0} m)" : E != null ? (Haul ? $"bringing {BaseCatalog.Of(E.Needs).Name} for the {E.Name} ({Site?.Name})" : $"{E.Name} ({Site?.Name})") : Step == 8 ? $"getting ready: {BaseCatalog.Of(WantTool).Name}" : Step == 10 ? "putting the pallet jack back" : "putting a tool back";
+        public string What => Act != null ? $"{Act.Name} ({PickZone?.Name})" : Round ? $"control round of {PickZone?.Name}" : W != null && Store ? $"{BaseCatalog.Of(StoreItem).Name}: {(FromStation >= 0 ? W.St[FromStation].Name : PickZone?.Name)} -> {(DropStation >= 0 ? W.St[DropStation].Name : "the rack")}" : Store ? $"carrying {BaseCatalog.Of(StoreItem).Name} to {DropZone?.Name}" : Cab != null ? $"{(TakeUp ? "taking up" : "laying")} cable {Cab.Id} ({Cab.Laid:0}/{Cab.Length:0} m)" : E != null ? (Haul ? $"bringing {BaseCatalog.Of(E.Needs).Name} for the {E.Name} ({Site?.Name})" : $"{(Site is { Demolish: true } ? "taking apart: " : "")}{E.Name} ({Site?.Name})") : Step == 8 ? $"getting ready: {BaseCatalog.Of(WantTool).Name}" : Step == 10 ? "putting the pallet jack back" : "putting a tool back";
         public bool HeavyPart => (E != null && BaseCatalog.Heavy(E.Needs) || Store && BaseCatalog.Heavy(StoreItem)) && PickSlot != null;
         public Item Part => Store ? StoreItem : E?.Needs ?? Item.None;
     }
@@ -105,7 +109,7 @@ internal static class BaseJobs
             if (Optimus.CrateOf(j.Bot) is not Vehicle c) continue;
             Tool t = j.Step == 8 ? j.WantTool : j.E?.Tool ?? Tool.None;
             if ((j.Step == 0 || j.Step == 8) && t != Tool.None && j.Bot.Tool != t) Promised[(c.Id, t)] = Promised.GetValueOrDefault((c.Id, t)) + 1;
-            if ((j.Step == 0 || j.Step == 5) && j.HeavyPart && !j.Bot.HasJack) Promised[(c.Id, Tool.PalletJack)] = Promised.GetValueOrDefault((c.Id, Tool.PalletJack)) + 1;
+            if ((j.Step == 0 && j.HeavyPart || j.Step == 5) && !j.Bot.HasJack) Promised[(c.Id, Tool.PalletJack)] = Promised.GetValueOrDefault((c.Id, Tool.PalletJack)) + 1;
         }
     }
 
@@ -114,10 +118,11 @@ internal static class BaseJobs
     {
         if (s.Complete) return "";
         if (s.Paused) return "paused";
+        if (s.Demolish) return "";
         if (s.Current!.Elements.Where((e, i) => e.Delivery && !s.Elements[s.Stage][i].Done).Any()) return "waiting for the reactor module (BUILD > POWER > Reactor module)";
         var open = Open(s).Select(i => s.Current!.Elements[i]).ToList();
         if (open.Count == 0) return "";
-        var parts = open.Where(e => e.Needs != Item.None && !DebugFree && FindItem(e.Needs, s.Origin) == null).Select(e => BaseCatalog.Of(e.Needs).Name).Distinct().ToList();
+        var parts = open.Where(e => e.Needs != Item.None && !DebugFree && !InStock(e.Needs)).Select(e => BaseCatalog.Of(e.Needs).Name).Distinct().ToList();
         if (parts.Count == open.Count(e => e.Needs != Item.None && !DebugFree) && parts.Count > 0 && open.All(e => e.Needs != Item.None))
             return "waiting for " + string.Join(", ", parts);
         var tools = open.Where(e => e.Tool != Tool.None).Select(e => e.Tool).Distinct()
@@ -142,11 +147,14 @@ internal static class BaseJobs
             return;
         }
         if (DebugInstant)
-            foreach (Site s in Sites.ToList()) if (!s.Complete) CompleteNow(s);
+            foreach (Site s in Sites.ToList()) if (s.Building) CompleteNow(s);
         using (Perf.T("j.step")) foreach (Job j in Jobs.ToList()) Step(j, dt);
         double now = KsaBridge.Now;
         if (now - _assignAt > 0.5) { _assignAt = now; using (Perf.T("j.assign")) Assign(); }
     }
+
+    /// <summary>A job on the Optimus crate's power link or its cable.</summary>
+    private static bool ForLink(Job j) => j.Site != null && CrateLink.Is(j.Site) || j.Cab != null && CrateLink.Touches(j.Cab);
 
     /// <summary>The free robots outside, by their crates.</summary>
     private static List<Optimus.Bot> Free()
@@ -156,12 +164,74 @@ internal static class BaseJobs
         {
             if (b.At != Optimus.Where.Out || b.Body is not KittenEva k || k.IsDisposed || Of(b) != null) continue;
             if (b.Hold || b.Fall != Optimus.FallState.None || b.Goal != null || b.Battery < 0.30 || Program.ControlledVehicle == k) continue;
-            if (Crews.IsCrew(b)) continue;                                // a machine's crew works only there (CrewWork)
+            if (Crews.IsCrew(b) && b.AssignedSite == 0) continue;         // a machine's crew works there (CrewWork); sent to a site by the player, it goes
+            // (12-25: let go by its machine it kept standing "on duty" for ever: no work, and AUTO WORK did nothing)
+            if (b.Task.StartsWith("ON DUTY")) { b.Task = "IDLE"; b.FaceCcf = null; }
             if (b.Task is not ("IDLE" or "STANDBY" or "WALKING" or "BLOCKED")) continue;
             list.Add(b);
         }
         return list;
     }
+
+    /// <summary>12-25 (user: "no los veo hacer lo que les digo"): 14 robots, 14 of them operators - the last four of a refinery without a gram of regolith - and nobody
+    /// to survey the new tank. Operators with nothing to do for a minute help with the building work, one job at a time; a machine that runs keeps half its crew.</summary>
+    private static readonly Dictionary<Optimus.Bot, double> DutySince = new();
+    private const double DutyWaitS = 60;
+    /// <summary>Operators lent this round, and those back from a lent job that their machine has not looked at yet.</summary>
+    private static readonly HashSet<Optimus.Bot> Lent = new(), Back = new();
+
+    private static List<Optimus.Bot> Lend()
+    {
+        var list = new List<Optimus.Bot>();
+        if (DebugFree || !Sites.Any(s => !s.Complete && !s.Paused && Open(s).Any()) && !BasePower.Cables.Any(c => !c.Done)) return list;
+        double now = KsaBridge.Now;
+        var bots = Optimus.AllBots().GroupBy(b => b.Name).ToDictionary(g => g.Key, g => g.First());
+        foreach (var (_, w) in Crews.All())
+        {
+            var here = w.Crew.Where(bots.ContainsKey).Select(n => bots[n]).Where(b => b.At == Optimus.Where.Out && b.Body is KittenEva k && !k.IsDisposed && !b.Hold && b.AssignedSite == 0 && !Away(b)).ToList();
+            int can = w.Running ? here.Count - (w.CrewSize + 1) / 2 : here.Count;
+            foreach (Optimus.Bot b in here)
+            {
+                if (can <= 0) break;
+                if (Of(b) != null || b.Fall != Optimus.FallState.None || b.Battery < 0.30 || b.ToolWant != null || Program.ControlledVehicle == b.Body) continue;
+                if (!(b.Task.StartsWith("ON DUTY") || b.Task.StartsWith("TO ITS POST") || b.Goal == null && b.Task == "IDLE")) continue;
+                if (Back.Contains(b)) continue;                            // just back from a job: its machine first (CrewWork)
+                if (!DutySince.TryGetValue(b, out double since) || now - since < DutyWaitS) continue;
+                list.Add(b);
+                can--;
+            }
+        }
+        return list;
+    }
+
+    /// <summary>An operator away from its machine: at a building job or a cable, or sent to a site.</summary>
+    private static bool Away(Optimus.Bot b) => b.AssignedSite != 0 || Of(b) is Job j && j.W == null && (j.Site != null || j.Cab != null);
+
+    /// <summary>The robots whose tool has work they can do NOW (or whose part is on its way to it): they keep to it, no swapping back and forth (user 11-10).
+    /// 12-24 (base4): the rule was "its tool is wanted by any open work" - six robots with a driver waited for a kit that lay finished in the printers' racks and
+    /// none of them could fetch it: the refinery, both printers, a survey and the cables stood still. Now an element without its part keeps nobody, and a
+    /// tool keeps no more robots than it has elements ready.</summary>
+    private static readonly HashSet<Optimus.Bot> Keeping = new();
+
+    private static void CountKeeping()
+    {
+        Keeping.Clear();
+        var ready = new Dictionary<Tool, int>();
+        foreach (Site s in Sites)
+            foreach (int i in Open(s))
+            {
+                ElementDef e = s.Current!.Elements[i];
+                Element el = s.Elements[s.Stage][i];
+                if (e.Tool == Tool.None) continue;
+                if (e.Needs == Item.None || DebugFree || s.Demolish || el.Delivered || el.HauledBy != null) ready[e.Tool] = ready.GetValueOrDefault(e.Tool) + 1;
+            }
+        if (ready.Count == 0) return;
+        foreach (Optimus.Bot b in Optimus.AllBots().Where(b => b.Tool != Tool.None && b.At == Optimus.Where.Out && Of(b) == null && (!Crews.IsCrew(b) || b.AssignedSite != 0 || Lent.Contains(b))).OrderByDescending(b => b.Battery))
+            if (ready.GetValueOrDefault(b.Tool) is var n && n > 0) { ready[b.Tool] = n - 1; Keeping.Add(b); }
+    }
+
+    /// <summary>The lift was asked for something, or it stands on its deck: hands for that first (a robot with a pallet jack puts it back).</summary>
+    private static bool LiftWaits() => Warehouse.Ready().Any(w => Warehouse.Of(w).Requests.Count > 0 || w.Slots.Any(x => x.Lifted && x.Count > x.Reserved));
 
     private static void Assign()
     {
@@ -170,16 +240,24 @@ internal static class BaseJobs
             if (b.AssignedSite != 0 && Sites.FirstOrDefault(x => x.Id == b.AssignedSite) is not { Complete: false }) b.AssignedSite = 0;
         CountPromised();
         List<Optimus.Bot> free = Free();
+        // everyone flat and the crate off the grid (12-23): two of them, on their reserve, for its link and its cable only
+        bool rescue = free.Count == 0 && CrateLink.Emergency;
+        if (rescue)
+        {
+            int busy = Jobs.Count(ForLink);
+            free = Optimus.AllBots().Where(b => b.At == Optimus.Where.Out && b.Body is KittenEva k && !k.IsDisposed && Of(b) == null && !b.Hold && b.Fall == Optimus.FallState.None
+                && !b.HasJack && b.Carry == Item.None && b.Battery < 0.30 && Program.ControlledVehicle != k).OrderByDescending(b => b.Battery).Take(Math.Max(0, 2 - busy)).ToList();
+        }
         int open = 0;
-        // the tools some open work needs now: a robot with one of them in hand takes only that work (no swapping back and forth, user 11-10)
-        var toolsWanted = new HashSet<Tool>();
-        foreach (Site ss in Sites) foreach (int i in Open(ss)) toolsWanted.Add(ss.Current!.Elements[i].Tool);
+        Lent.Clear();
+        if (!rescue) foreach (Optimus.Bot b in Lend()) { Lent.Add(b); free.Add(b); }
+        CountKeeping();
         // two passes: the tool work first (parts ready or none needed); then, if no free hands are left to haul, workers fetch their own parts
         for (int pass = 0; pass < 2; pass++)
         {
         bool selfFetch = pass == 1;
-        if (selfFetch && free.Count(b => b.Tool == Tool.None || !toolsWanted.Contains(b.Tool)) > 0) break;     // haulers there: they bring the parts
-        foreach (Site s in Sites.Where(x => !x.Complete && !x.Paused).OrderBy(x => x.Priority).ThenBy(x => x.Id))
+        if (selfFetch && free.Any(b => !Keeping.Contains(b))) break;     // haulers there: they bring the parts
+        foreach (Site s in Sites.Where(x => !x.Complete && !x.Paused && (!rescue || CrateLink.Is(x))).OrderBy(x => x.Priority).ThenBy(x => x.Id))
         {
             StageDef st = s.Current!;
             foreach (int i in Open(s).ToList())
@@ -188,14 +266,14 @@ internal static class BaseJobs
                 open++;
                 if (free.Count == 0) continue;
                 if (BasePads.Pads.Where(BasePads.Incoming).Any(pd => InZone(pd, s.ToCcf(e.Spot), 3))) continue;     // not under a landing ship
-                if (e.Work == Work.Test && Optimus.AllBots().Any(o => o.At == Optimus.Where.Out && o.Body is KittenEva ko && Zone(s.ToLocal(Optimus.CcfOf(ko))) != 0)) continue;
+                if (!s.Demolish && e.Work == Work.Test && Optimus.AllBots().Any(o => o.At == Optimus.Where.Out && o.Body is KittenEva ko && Zone(s.ToLocal(Optimus.CcfOf(ko))) != 0)) continue;
                 // two robots never work side by side on top of each other: a spot within 1.2 m of another job's waits its turn
                 double3 spotCcf = s.ToCcf(e.Spot);
                 if (Jobs.Any(o => o.E != null && !o.Haul && o.Site != null && (o.Site.ToCcf(o.E.Spot) - spotCcf).Length() < 1.2)) continue;
                 // the part: lying ready at its foot (a hauler brought it), or fetched from a stockpile by the worker itself - only when no hauler can
                 Element el = s.Elements[s.Stage][i];
                 (Site, Slot)? pick = null;
-                if (e.Needs != Item.None && !DebugFree && !el.Delivered)
+                if (e.Needs != Item.None && !DebugFree && !el.Delivered && !s.Demolish)
                 {
                     if (el.HauledBy != null) continue;                                       // on its way
                     if (!selfFetch) continue;                                                // the haulers bring it (below)
@@ -208,13 +286,14 @@ internal static class BaseJobs
                 foreach (Optimus.Bot b in free)
                 {
                     if (b.AssignedSite != 0 && b.AssignedSite != s.Id) continue;          // sent to another site (RTS)
-                    if (b.Tool != Tool.None && b.Tool != e.Tool && toolsWanted.Contains(b.Tool)) continue;   // its tool is still wanted: it keeps to that work
+                    if (b.Tool != e.Tool && Keeping.Contains(b)) continue;   // its tool is still wanted: it keeps to that work
                     if (!ToolAvailable(b, e.Tool)) continue;
                     bool heavy = pick != null && BaseCatalog.Heavy(e.Needs);
                     if (heavy && !JackAvailable(b)) continue;                                 // a heavy part: only with a pallet jack
                     if (b.HasJack && !heavy) continue;                                        // with a pallet jack: only heavy parts (11-10: jack and a beam on the shoulder)
                     double d = (Optimus.CcfOf(b.Body!) - at).Length() + (b.Tool == e.Tool && e.Tool != Tool.None ? -15 : 0)   // one with the tool in hand first
-                               + (b.AssignedSite == s.Id ? -200 : 0);                     // then the ones sent here
+                               + (b.AssignedSite == s.Id ? -200 : 0)                      // then the ones sent here
+                               + (Lent.Contains(b) ? 500 : 0);                            // the operators last
                     if (d < bd) { bd = d; best = b; }
                 }
                 if (best == null) continue;
@@ -232,12 +311,23 @@ internal static class BaseJobs
             }
         }
         }
+        if (rescue) { CableLayers(free, true); free.Clear(); }
         // haulers: the free hands bring the parts of the open elements (and of the next ones, once a stage is half done) to their feet
+        CountKeeping();
         Haulers(free);
+        if (Lent.Count > 0)
+        {
+            var left = free.Where(Lent.Contains).ToList();
+            free.RemoveAll(Lent.Contains);
+            if (free.Count == 0 && left.Count > 0) CableLayers(left);
+            foreach (Optimus.Bot b in Lent)
+                if (Of(b) != null) { Back.Add(b); if (b.Task.StartsWith("ON DUTY") || b.Task.StartsWith("TO ITS POST")) { b.Goal = null; b.Task = "IDLE"; } b.FaceCcf = null; }
+        }
         // the plant's operators: products off its stations onto its rack, the control rounds; then off the rack to the stockpiles
         CrewWork(free);
         Storers(free);
         FuelCouriers(free);
+        FarmErrands(free);
         // a ship coming down to a pad: everyone off the pad and its slopes (and no work there)
         foreach (Site pad in BasePads.Pads.Where(BasePads.Incoming))
             foreach (Optimus.Bot b in Optimus.AllBots())
@@ -250,14 +340,16 @@ internal static class BaseJobs
             }
         // the cables between the power buildings, laid by free hands from reels
         CableLayers(free);
+        // nothing else to do: the stockpiles down to the colony store
+        Stowers(free);
         // a habitat's pressure test waits for every robot out of it: those inside are sent out
-        foreach (Site s in Sites.Where(x => !x.Complete && x.Current!.Elements.Any(e => e.Work == Work.Test)))
+        foreach (Site s in Sites.Where(x => x.Building && x.Current!.Elements.Any(e => e.Work == Work.Test)))
             foreach (Optimus.Bot b in Optimus.AllBots())
             {
                 if (b.At != Optimus.Where.Out || b.Body is not KittenEva kb || Of(b) is { E.Work: Work.Test }) continue;
                 if (Zone(s.ToLocal(Optimus.CcfOf(kb))) == 0) continue;
                 if (Of(b) != null) Release(b, "out for the pressure test");
-                double3 outside = s.ToCcf(new double3(-s.Bp.PadHalf.X - 5, s.Bp.PadCentre.Y - s.Bp.PadHalf.Y + 1 + b.Seat, 0));
+                double3 outside = s.ToCcf(new double3(-s.Bp.PadHalf.X - 5 - b.Place / 22, s.Bp.PadCentre.Y - s.Bp.PadHalf.Y + 1 + b.Place % 22, 0));
                 if (b.Goal == null || (b.Goal.Value - outside).Length() > 1) Optimus.GoTo(b, outside, "OUT FOR THE PRESSURE TEST");
             }
         // not enough hands: one more out of its crate (one every 4 s)
@@ -292,7 +384,7 @@ internal static class BaseJobs
             Optimus.GoTo(b, StandbyPoint(ls, b), "STANDING BY AT " + ls.Name.ToUpperInvariant());
         }
         // getting ready: a stage nearly done, the next one's tool fetched by those free now
-        foreach (Site s in Sites.Where(x => !x.Complete && !x.Paused && x.Stage + 1 < x.Bp.Stages.Count))
+        foreach (Site s in Sites.Where(x => x.Building && !x.Paused && x.Stage + 1 < x.Bp.Stages.Count))
         {
             if (Progress01(s) < 0.7) continue;
             var next = s.Bp.Stages[s.Stage + 1].Elements.Where(e => e.Tool != Tool.None).GroupBy(e => e.Tool).OrderByDescending(g => g.Count()).FirstOrDefault();
@@ -302,7 +394,7 @@ internal static class BaseJobs
             foreach (Optimus.Bot b in free.ToList())
             {
                 if (want <= 0) break;
-                if (Of(b) != null || b.Tool == t || toolsWanted.Contains(b.Tool) && b.Tool != Tool.None || !ToolAvailable(b, t)) continue;
+                if (Of(b) != null || b.Tool == t || Keeping.Contains(b) || !ToolAvailable(b, t)) continue;
                 if (b.AssignedSite != 0 && b.AssignedSite != s.Id) continue;
                 Jobs.Add(new Job { Bot = b, Step = 8, WantTool = t, Site = null });
                 if (Optimus.CrateOf(b) is Vehicle cc) Promised[(cc.Id, t)] = Promised.GetValueOrDefault((cc.Id, t)) + 1;
@@ -315,7 +407,7 @@ internal static class BaseJobs
         // (a heavy part open AND in a stockpile now: else the jack only gets in the way)
         bool heavyOpen = !DebugFree && Sites.Any(s => !s.Complete && Open(s).Any(i => BaseCatalog.Heavy(s.Current!.Elements[i].Needs) && FindItem(s.Current!.Elements[i].Needs, s.Origin) != null));
         foreach (Optimus.Bot b in free.ToList())
-            if (b.HasJack && !heavyOpen && Of(b) == null) { Jobs.Add(new Job { Bot = b, Step = 10 }); free.Remove(b); }
+            if (b.HasJack && !heavyOpen && (!_stowMore || LiftWaits()) && Of(b) == null) { Jobs.Add(new Job { Bot = b, Step = 10 }); free.Remove(b); }
         // idle with a tool nobody's work needs: put it back
         foreach (Optimus.Bot b in free)
         {
@@ -333,7 +425,7 @@ internal static class BaseJobs
     private static void Haulers(List<Optimus.Bot> free)
     {
         if (DebugFree) return;
-        foreach (Site s in Sites.Where(x => !x.Complete && !x.Paused).OrderBy(x => x.Priority).ThenBy(x => x.Id))
+        foreach (Site s in Sites.Where(x => x.Building && !x.Paused).OrderBy(x => x.Priority).ThenBy(x => x.Id))
         {
             for (int si = s.Stage; si < Math.Min(s.Bp.Stages.Count, s.Stage + 2); si++)
             {
@@ -345,9 +437,11 @@ internal static class BaseJobs
                     ElementDef e = st.Elements[i];
                     Element el = s.Elements[si][i];
                     if (e.Needs == Item.None || el.Done || el.Delivered || el.HauledBy != null || el.By != null) continue;
+                    bool heavy = BaseCatalog.Heavy(e.Needs);
+                    // hands for it first: FindItem asks the colony store's lift for what is not stacked (12-24: it went up and down with loads nobody could take)
+                    if (!free.Any(b => (b.AssignedSite == 0 || b.AssignedSite == s.Id) && (heavy ? JackAvailable(b) : !b.HasJack || _stowMore) && !Keeping.Contains(b))) continue;
                     // not over the next stage's own work (inside the vault before it is closed is fine)
                     if (FindItem(e.Needs, s.ToCcf(e.Spot)) is not (Site z, Slot sl)) continue;
-                    bool heavy = BaseCatalog.Heavy(e.Needs);
                     double3 at = s.ToCcf(e.Spot);
                     Optimus.Bot? best = null;
                     double bd = double.MaxValue;
@@ -355,8 +449,8 @@ internal static class BaseJobs
                     {
                         if (b.AssignedSite != 0 && b.AssignedSite != s.Id) continue;
                         if (heavy ? !JackAvailable(b) : b.HasJack) continue;
-                        if (b.Tool != Tool.None && Sites.Any(x => !x.Complete && Open(x).Any(k => x.Current!.Elements[k].Tool == b.Tool))) continue;   // its tool has work: it does that
-                        double d = (Optimus.CcfOf(b.Body!) - z.ToCcf(sl.At)).Length() + (b.AssignedSite == s.Id ? -200 : 0);
+                        if (Keeping.Contains(b)) continue;   // its tool has work: it does that
+                        double d = (Optimus.CcfOf(b.Body!) - z.ToCcf(sl.At)).Length() + (b.AssignedSite == s.Id ? -200 : 0) + (Lent.Contains(b) ? 500 : 0);
                         if (d < bd) { bd = d; best = b; }
                     }
                     if (best == null) continue;
@@ -402,7 +496,7 @@ internal static class BaseJobs
                 Log.Info($"Base: Optimus {pick.Name} joins the crew of {site.Name} as {w.RoleName(w.Crew.Count - 1)}");
             }
             var crew = w.Crew.Select(n => bots[n]).ToList();
-            w.Present = crew.Count(b => b.At == Optimus.Where.Out && b.Body is KittenEva kb && !kb.IsDisposed && b.Fall == Optimus.FallState.None && b.Battery > 0.05
+            w.Present = crew.Count(b => !Away(b) && b.At == Optimus.Where.Out && b.Body is KittenEva kb && !kb.IsDisposed && b.Fall == Optimus.FallState.None && b.Battery > 0.05
                                          && (Optimus.CcfOf(kb) - site.Origin).Length() < 60);
             // a fresh act that lost its operator (let go): asked again
             foreach (Act a in w.Acts) if (a.By != null && Of(a.By)?.Act != a) { a.By = null; a.T = 0; }
@@ -410,7 +504,7 @@ internal static class BaseJobs
             {
                 Optimus.Bot b = crew[role];
                 // charged in its crate: back out to its machine (the crates only send robots out for building work by themselves)
-                if (b.At == Optimus.Where.Seat && b.Battery > 0.95 && now - _crewDeployAt > 4 && Optimus.CrateOf(b) is Vehicle cv && !b.Hold)
+                if (!b.Lunar && b.At == Optimus.Where.Seat && b.Battery > 0.95 && now - _crewDeployAt > 4 && Optimus.CrateOf(b) is Vehicle cv && !b.Hold)
                 {
                     _crewDeployAt = now;
                     Optimus.DeployOne(cv, b.Seat);
@@ -420,10 +514,26 @@ internal static class BaseJobs
                 if (b.At != Optimus.Where.Out || b.Body is not KittenEva k || k.IsDisposed || Of(b) != null) continue;
                 if (b.Hold || b.Fall != Optimus.FallState.None || b.Battery < 0.22 || Program.ControlledVehicle == k || b.ToolWant != null) continue;
                 if (b.Task.Contains("CHARG")) continue;
-                if (b.HasJack && !HeavyWaiting(w, now)) { Jobs.Add(new Job { Bot = b, Step = 10 }); continue; }
+                if (b.AssignedSite != 0) continue;                              // sent to a site by the player: back here when it is done
+                if (b.HasJack && !HeavyWaiting(w, now) && !(!free.Any(f => !Keeping.Contains(f)) && HeavyRack(site, w))) { Jobs.Add(new Job { Bot = b, Step = 10 }); continue; }
                 // its own work first (its role's acts), then anything of its kind, then the others' (user 11-12: they cover each other)
                 Job? j = CrewTask(site, w, b, role, now, true) ?? CrewTask(site, w, b, role, now, false);
                 for (int r2 = 0; j == null && r2 < w.CrewSize; r2++) if (w.RoleKind(r2) != w.RoleKind(role)) j = CrewTask(site, w, b, r2, now, false);
+                if (j == null && !free.Any(f => !Keeping.Contains(f))) j = EmptyRack(site, w, b, now);
+                if (j != null) { DutySince.Remove(b); Back.Remove(b); }
+                else if (Back.Remove(b)) DutySince[b] = now - DutyWaitS;                 // its machine has nothing for it: on with the building work
+                else DutySince.TryAdd(b, now);
+                // back from building work with a tool: on its rack first
+                if (b.Tool != Tool.None)
+                {
+                    if (j != null) { Jobs.Add(j); Release(b, "its tool back on its rack first"); }
+                    else if (!IdleSince.TryGetValue(b, out double held)) { IdleSince[b] = now; continue; }
+                    else if (now - held < 20) continue;
+                    IdleSince.Remove(b);
+                    b.Goal = null; b.Task = "IDLE"; b.FaceCcf = null;
+                    Jobs.Add(new Job { Bot = b, Step = 9 });
+                    continue;
+                }
                 if (j != null)
                 {
                     if (b.Goal != null) { b.Goal = null; b.Task = "IDLE"; }
@@ -443,6 +553,33 @@ internal static class BaseJobs
 
     private static double _crewDeployAt;
 
+    /// <summary>12-25 (user: "tengo hierro y no lo están usando los printer 3d para hacer beams"): every robot was some machine's operator, so nobody emptied the
+    /// printers' output racks: full, each with a part waiting on its plate, they stood still for 40 minutes with the beams the site was asking for in them. With no
+    /// free hands an operator with nothing to do takes its machine's products to the stockpiles; one of a machine that stands idle, any machine's.</summary>
+    private static Job? EmptyRack(Site own, Works w, Optimus.Bot b, double now)
+    {
+        if (b.Tool != Tool.None) return null;
+        if (w.Running && Jobs.Any(o => o.W == null && o.Store && w.Crew.Contains(o.Bot.Name))) return null;      // one at a time: the machine keeps the other
+        bool idle = !w.Running && DutySince.TryGetValue(b, out double since) && now - since > 5;
+        foreach (Site s in Sites.Where(x => x == own || idle && RackSite(x) && x.Body == own.Body && (x.Origin - own.Origin).Length() < 600).OrderBy(x => x == own ? 0 : 1).ThenByDescending(x => x.Slots.Count(sl => sl.Item != Item.None)))
+        {
+            if (!RackSite(s)) continue;
+            foreach (Slot sl in s.Slots)
+            {
+                if (sl.Item == Item.None || sl.Count - sl.Reserved <= 0) continue;
+                if (BaseCatalog.Heavy(sl.Item) && !JackAvailable(b)) continue;
+                if (FindRoom(sl.Item, s.ToCcf(sl.At)) is not (Site z, Slot drop)) continue;
+                return StoreJob(s, sl, z, drop, b);
+            }
+        }
+        return null;
+    }
+
+    private static bool RackSite(Site x) => x.Bp.Id is "plant" or "printer" or "refinery_t2" or "drill_t1" or "drill_t2" or "splitter" or ColonyKit.BpId || x.Demolish;
+
+    private static bool HeavyRack(Site own, Works w) => Sites.Any(x => (x == own || !w.Running && RackSite(x) && x.Body == own.Body && (x.Origin - own.Origin).Length() < 600)
+        && x.Slots.Any(sl => sl.Count - sl.Reserved > 0 && BaseCatalog.Heavy(sl.Item)));
+
     private static bool HeavyWaiting(Works w, double now)
     {
         for (int k = 0; k < w.St.Length; k++)
@@ -457,8 +594,8 @@ internal static class BaseJobs
         {
             // the panels the machine waits on (its own role's first: the refinery T2's metal and slag operators, 11-17)
             foreach (Act a in w.Acts)
-                if (a.By == null && !a.Done && (!own || a.Role < 0 || a.Role == role)) { a.By = b; a.T = 0; return new Job { Bot = b, W = w, Act = a, PickZone = site, Step = 21 }; }
-            if (own && w.Acts.Any(a => a.By == null && !a.Done)) return null;
+                if (a.By == null && !a.Done && a.Hand.Length == 0 && (!own || a.Role < 0 || a.Role == role)) { a.By = b; a.T = 0; return new Job { Bot = b, W = w, Act = a, PickZone = site, Step = 21 }; }
+            if (own && w.Acts.Any(a => a.By == null && !a.Done && a.Hand.Length == 0)) return null;
             // loading: the printer's crucible / hopper from its rack / pallet
             for (int k = 0; k < w.St.Length; k++)
             {
@@ -476,17 +613,20 @@ internal static class BaseJobs
             }
             return null;
         }
+        if (w is Farm farm && FoodTrip(site, farm, b) is Job food) return food;
         // carrying: products off the output stations, to the machine's own input or to its rack
         for (int k = 0; k < w.St.Length; k++)
         {
             Station st = w.St[k];
-            if (st.Kind != StationKind.Out) continue;
+            if (st.Kind != StationKind.Out || w is Farm) continue;
             for (int i = 0; i < w.Held[k].Count; i++)
             {
                 Item it = w.Held[k][i];
                 if (!w.ReadyAt(k, i, now) || w.Held[k].Take(i + 1).Count(x => x == it) <= w.Reserved[k]) continue;
                 if (BaseCatalog.Heavy(it) && !b.HasJack && !JackAvailable(b)) continue;
-                if (st.To >= 0)
+                // 12-23 (user: "plagioclase concentrate, porque no tengo"): every crate went on to the cells and none was ever in stock - the research that takes it
+                // (sodium-ion cells) waited for ever: the first ConcWant go to the stockpiles
+                if (st.To >= 0 && !(it == Item.AnorthiteCrate && CountItem(it) < MiningWorld.ConcWant))
                 {
                     if (w.Room(st.To) <= 0) continue;
                     return Carry(site, w, b, it, k, st.To, null, null);
@@ -504,6 +644,7 @@ internal static class BaseJobs
             if (w.St[k].Kind != StationKind.In || w.SourceOf(k) >= 0) continue;
             Item want = w.WantAt(k);
             if (want == Item.None) continue;
+            if (BaseCatalog.Heavy(want) && !b.HasJack && !JackAvailable(b)) continue;       // (12-25: taken and let go twice a second, the lift up and down for it)
             if (FindItem(want, site.ToCcf(new double3(w.St[k].Spot.X, w.St[k].Spot.Y, 0))) is not (Site z, Slot sl)) continue;
             return Carry(site, w, b, want, -1, k, (z, sl), null);
         }
@@ -531,7 +672,7 @@ internal static class BaseJobs
     private static void Storers(List<Optimus.Bot> free)
     {
         if (DebugFree) return;
-        foreach (Site plant in Sites.Where(x => x.Bp.Id is "plant" or "printer" or "refinery_t2" or ColonyKit.BpId))
+        foreach (Site plant in Sites.Where(RackSite))
             foreach (Slot sl in plant.Slots)
             {
                 // 11-19: no stockpile slot has room for it: into the colony store (the plant never stops for room)
@@ -557,27 +698,35 @@ internal static class BaseJobs
                     {
                         if (b.AssignedSite != 0 && b.AssignedSite != plant.Id) continue;
                         if (heavy && !JackAvailable(b)) continue;                                   // 11-19: a robot with a jack takes light loads too (a pallet of them)
-                        if (b.Tool != Tool.None && Sites.Any(x => !x.Complete && Open(x).Any(k => x.Current!.Elements[k].Tool == b.Tool))) continue;
+                        if (Keeping.Contains(b)) continue;
                         double d = (Optimus.CcfOf(b.Body!) - at).Length();
                         if (d < bd) { bd = d; best = b; }
                     }
                     if (best == null) break;
                     free.Remove(best);
-                    // 11-19 (user: "trabajan lento"): as many as it can carry in one trip - by hand up to HandKg, on a pallet jack up to JackKg -
-                    // as far as the place it goes to has room
-                    ItemDef idf = BaseCatalog.Of(item);
-                    int n = heavy ? 1 : Math.Max(1, (int)((best.HasJack ? JackKg : HandKg) / Math.Max(1, idf.MassKg)));
-                    n = Math.Max(1, Math.Min(n, Math.Min(sl.Count - sl.Reserved, idf.PerSlot - drop.Count - drop.Incoming)));
-                    var j = new Job { Bot = best, Store = true, StoreItem = item, N = n, Step = heavy && !best.HasJack ? 5 : 1, PickZone = plant, PickSlot = sl, DropZone = z, DropSlot = drop };
-                    sl.Reserved += n;
-                    drop.Incoming += n;
-                    if (drop.Item == Item.None) drop.Item = item;          // kept for it (no other item goes there meanwhile)
-                    if (heavy && !best.HasJack && Optimus.CrateOf(best) is Vehicle jc) Promised[(jc.Id, Tool.PalletJack)] = Promised.GetValueOrDefault((jc.Id, Tool.PalletJack)) + 1;
+                    Job j = StoreJob(plant, sl, z, drop, best);
                     Jobs.Add(j);
                     IdleSince.Remove(best);
                     Log.Info($"Base: Optimus {best.Name} -> {j.What}");
                 }
             }
+    }
+
+    /// <summary>A robot's trip from a machine's rack to a stockpile place. 11-19 (user: "trabajan lento"): as many as it can carry in one trip - by hand up to
+    /// HandKg, on a pallet jack up to JackKg - as far as the place it goes to has room.</summary>
+    private static Job StoreJob(Site plant, Slot sl, Site z, Slot drop, Optimus.Bot best)
+    {
+        Item item = sl.Item;
+        bool heavy = BaseCatalog.Heavy(item);
+        ItemDef idf = BaseCatalog.Of(item);
+        int n = Math.Max(1, (int)((heavy || best.HasJack ? JackKg : HandKg) * (best.Lunar ? Optimus.LunarLoad : 1) / Math.Max(1, idf.MassKg)));
+        n = Math.Max(1, Math.Min(n, Math.Min(sl.Count - sl.Reserved, idf.PerSlot - drop.Count - drop.Incoming)));
+        var j = new Job { Bot = best, Store = true, StoreItem = item, N = n, Step = heavy && !best.HasJack ? 5 : 1, PickZone = plant, PickSlot = sl, DropZone = z, DropSlot = drop };
+        sl.Reserved += n;
+        drop.Incoming += n;
+        if (drop.Item == Item.None) drop.Item = item;          // kept for it (no other item goes there meanwhile)
+        if (heavy && !best.HasJack && Optimus.CrateOf(best) is Vehicle jc) Promised[(jc.Id, Tool.PalletJack)] = Promised.GetValueOrDefault((jc.Id, Tool.PalletJack)) + 1;
+        return j;
     }
 
     /// <summary>The T4's fuel from the Moon (user 11-18: "algo físico que se traiga directamente y se inyecte a la central nuclear"): a free hand
@@ -604,7 +753,7 @@ internal static class BaseJobs
                 {
                     if (b.AssignedSite != 0 && b.AssignedSite != plant.Id) continue;
                     if (!JackAvailable(b)) continue;
-                    if (b.Tool != Tool.None && Sites.Any(x => !x.Complete && Open(x).Any(k => x.Current!.Elements[k].Tool == b.Tool))) continue;
+                    if (Keeping.Contains(b)) continue;
                     double d = (Optimus.CcfOf(b.Body!) - at).Length();
                     if (d < bd) { bd = d; best = b; }
                 }
@@ -622,28 +771,49 @@ internal static class BaseJobs
     }
 
     /// <summary>Free hands lay the planned cables: a reel from the stockpile (25 m), unrolled walking the route from where the last one stopped.</summary>
-    private static void CableLayers(List<Optimus.Bot> free)
+    private static long _noReelAt = -100000;
+
+    private static void CableLayers(List<Optimus.Bot> free, bool linkOnly = false)
     {
-        if (DebugInstant) foreach (BasePower.Cable c in BasePower.Cables) c.Laid = c.Length;
-        foreach (BasePower.Cable c in BasePower.Cables)
+        if (DebugInstant) foreach (BasePower.Cable c in BasePower.Cables) if (!BasePower.TakeUp(c)) c.Laid = c.Length;
+        BasePower.Cables.RemoveAll(c => c.By == null && c.Laid <= 0.05 && BasePower.TakeUp(c));
+        // the printer's cable first: it makes the next reels
+        bool Prints(int id) => Sites.Any(x => x.Id == id && x.Bp.Id == "printer");
+        foreach (BasePower.Cable c in BasePower.Cables.OrderByDescending(c => CrateLink.Touches(c) ? 2 : Prints(c.A) || Prints(c.B) ? 1 : 0).ToList())
         {
             if (free.Count == 0) return;
-            if (c.Done || c.By != null || c.Route.Count < 2) continue;
+            if (linkOnly && !CrateLink.Touches(c)) continue;
+            bool up = BasePower.TakeUp(c);
+            if (c.Done && !up || c.By != null || c.Route.Count < 2) continue;
             (Site, Slot)? reel = null;
-            if (!DebugFree) { reel = FindItem(Item.Cable, c.Route[0]); if (reel == null) continue; }
+            double want = Math.Min(BasePower.ReelM, c.Length - c.Laid);
+            bool rests = !up && !DebugFree && BasePower.SpareM >= want;         // the used reels' rests do it
+            if (!DebugFree && !rests && !up)
+            {
+                if (!free.Any(b => (!b.HasJack || _stowMore) && b.AssignedSite == 0 && !Keeping.Contains(b))) return;     // nobody for it: the lift is not asked for reels
+                reel = FindItem(Item.Cable, c.Route[0]);
+                if (reel == null)
+                {
+                    if (Environment.TickCount64 - _noReelAt > 60000) { _noReelAt = Environment.TickCount64; BaseUi.Say("cables are waiting: no cable reels left - print some (PRINTER: Cable reel)"); }
+                    continue;
+                }
+            }
             double3 start = BasePower.Along(c, c.Laid).at;
             Optimus.Bot? best = null;
             double bd = double.MaxValue;
             foreach (Optimus.Bot b in free)
             {
                 if (b.HasJack || b.AssignedSite != 0) continue;
-                if (b.Tool != Tool.None && Sites.Any(x => !x.Complete && Open(x).Any(k => x.Current!.Elements[k].Tool == b.Tool))) continue;
+                if (Keeping.Contains(b)) continue;
                 double d = (Optimus.CcfOf(b.Body!) - start).Length();
                 if (d < bd) { bd = d; best = b; }
             }
             if (best == null) continue;
             free.Remove(best);
             var j = new Job { Bot = best, Cab = c, Step = 1, ReelEnd = Math.Min(c.Length, c.Laid + BasePower.ReelM) };
+            if (up) { j.TakeUp = true; j.Step = 2; j.ReelEnd = Math.Max(0, c.Laid - BasePower.ReelM); j.CabLaid = c.Laid; j.CabAt = Optimus.Clock; }
+            if (rests) { BasePower.SpareM -= want; j.RestM = want; best.Carry = Item.Cable; }
+            j.ReelFrom = c.Laid;
             if (reel is (Site z, Slot sl)) { j.PickZone = z; j.PickSlot = sl; sl.Reserved++; }
             c.By = best;
             Jobs.Add(j);
@@ -694,6 +864,7 @@ internal static class BaseJobs
             {
                 b.WorkKind = Work.Cable;
                 b.WalkScale = 0.55;
+                if (j.TakeUp) { TakeUpStep(j, c); break; }
                 b.Task = $"LAYING CABLE {c.Id}";
                 double3 here = Optimus.CcfOf(b.Body!);
                 c.Laid = Math.Max(c.Laid, BasePower.Progress(c, here, c.Laid, Math.Min(j.ReelEnd, c.Laid + 1.5)));      // never ahead of the robot (11-10: 10 m "laid" in 3 s)
@@ -721,6 +892,7 @@ internal static class BaseJobs
                     c.Laid = j.ReelEnd;
                     b.WorkKind = Work.None; b.WalkScale = 1; b.Carry = Item.None; b.Goal = null; b.Task = "IDLE";
                     c.By = null;
+                    if (j.RestM <= 0 && !DebugFree) BasePower.SpareM += Math.Clamp(BasePower.ReelM - (j.ReelEnd - j.ReelFrom), 0, BasePower.ReelM);
                     Jobs.Remove(j);
                     Log.Info($"Base: Optimus {b.Name}: cable {c.Id} laid to {c.Laid:0}/{c.Length:0} m{(c.Done ? " - connected" : "")}");
                     break;
@@ -732,6 +904,35 @@ internal static class BaseJobs
             }
         }
     }
+
+    /// <summary>Winding a cable up, walking back along it: its metres go to the used reels, for the next cables (user 12-24).</summary>
+    private static void TakeUpStep(Job j, BasePower.Cable c)
+    {
+        Optimus.Bot b = j.Bot;
+        b.Task = $"TAKING UP CABLE {c.Id}";
+        double3 here = Optimus.CcfOf(b.Body!);
+        double was = c.Laid, to = BasePower.Back(c, here, j.ReelEnd);
+        // its end by a junction the robot cannot stand on; or its way shut (5 s): it pulls the cable in from where it is
+        if (c.Laid - j.ReelEnd < 1.5 && Flat(here - BasePower.Along(c, j.ReelEnd).at, here) < 1.6) to = j.ReelEnd;
+        else if (Optimus.Clock - j.CabAt > 5) to = Math.Min(to, c.Laid - 1.0);
+        c.Laid = Math.Max(j.ReelEnd, Math.Min(c.Laid, to));
+        if (was - c.Laid > 1e-6) { j.CabAt = Optimus.Clock; if (!DebugFree) BasePower.SpareM += was - c.Laid; }
+        if (c.Laid <= j.ReelEnd + 0.3)
+        {
+            if (!DebugFree) BasePower.SpareM += c.Laid - j.ReelEnd;
+            c.Laid = j.ReelEnd;
+            b.WorkKind = Work.None; b.WalkScale = 1; b.Carry = Item.None; b.Goal = null; b.Task = "IDLE";
+            c.By = null;
+            Jobs.Remove(j);
+            Log.Info($"Base: Optimus {b.Name}: cable {c.Id} taken up to {c.Laid:0} m{(c.Laid <= 0.05 ? " - gone" : "")}, {BasePower.SpareM:0} m on the used reels");
+            if (c.Laid <= 0.05) BasePower.Cables.Remove(c);
+            return;
+        }
+        double3 back = BasePower.Along(c, Math.Max(j.ReelEnd, c.Laid - 3.0)).at;
+        if (b.Goal == null || (b.Goal.Value - back).Length() > 0.8) Optimus.GoTo(b, back, b.Task);
+    }
+
+    public static double BermOf(Site s) => Berm(s);
 
     /// <summary>Within a site's footprint and slopes, plus a margin (m)?</summary>
     public static bool InZone(Site s, double3 ccf, double margin)
@@ -750,7 +951,8 @@ internal static class BaseJobs
         double2 c = s.Kind == "zone" ? new double2(0, 0) : s.Bp.PadCentre;
         double hx = (s.Kind == "zone" ? s.ZoneHx : s.Bp.PadHalf.X) + (s.Bp.HasPad ? Berm(s) : 0) + 2.5;
         double hy = (s.Kind == "zone" ? s.ZoneHy : s.Bp.PadHalf.Y) + (s.Bp.HasPad ? Berm(s) : 0) + 2.5;
-        double off = (b.Seat - 6.5) * 1.0;
+        double off = b.Lunar ? b.Seat % 8 + 8.5 : b.Seat - 6.5;
+        if (b.Lunar) { hx += b.Seat / 8; hy += b.Seat / 8; }        // eight a row, the next eight behind
         var sides = new[] { new double3(c.X - hx, c.Y + off, 0), new double3(c.X + hx, c.Y + off, 0), new double3(c.X + off, c.Y - hy, 0), new double3(c.X + off, c.Y + hy, 0) };
         foreach (double3 l in sides)
         {
@@ -767,6 +969,7 @@ internal static class BaseJobs
     private static void Step(Job j, double dt)
     {
         Optimus.Bot b = j.Bot;
+        if (b.Lunar) dt *= Optimus.LunarWork;
         // a trip to the rack lost on the way (its goal gone): called off, the job asks again (11-10: three robots stood 3.5 min holding the shell's panels)
         if (b.ToolWant != null && b.At == Optimus.Where.Out && b.Goal == null) { b.ToolWant = null; b.Returning = false; j.T = 0; }
         if (b.ToolWant != null || b.At == Optimus.Where.Inside) return;        // in its crate at the rack, or walking back out with the tool: on when it is out
@@ -778,7 +981,7 @@ internal static class BaseJobs
         if (j.Step != 3 && wallNow - j.StepAt > 900) { b.NavReplan = true; Release(b, "one step for 15 min"); return; }
         if (b.At != Optimus.Where.Out || b.Body is not KittenEva k || k.IsDisposed) { Release(b, "gone"); return; }
         if (j.Site != null && (!Sites.Contains(j.Site) || (j.Haul ? j.Site.Stage > j.Stage : j.Site.Stage != j.Stage))) { Release(b, "stage over"); return; }
-        if (b.Battery < 0.20 && j.Step != 3) { Release(b, "battery low: to charge"); return; }       // 20 %: off to charge (user 11-11)
+        if (b.Battery < 0.20 && j.Step != 3 && !(CrateLink.Emergency && ForLink(j))) { Release(b, "battery low: to charge"); return; }       // 20 %: off to charge (user 11-11)
         if (b.Fall != Optimus.FallState.None) { j.Going = false; return; }        // getting up: carries on after
         if (Program.ControlledVehicle == k) { Release(b, "taken by hand"); return; }
         Vehicle? crate = Optimus.CrateOf(b);
@@ -958,7 +1161,7 @@ internal static class BaseJobs
                         double3 up0 = double3.Normalize(slot);
                         d0 -= up0 * double3.Dot(d0, up0);
                         double3 side = Math.Abs(double3.Dot(d0, z.Fwd)) > Math.Abs(double3.Dot(d0, z.Right)) * 1.5 ? (double3.Dot(d0, z.Fwd) >= 0 ? z.Fwd : -z.Fwd) : (double3.Dot(d0, z.Right) >= 0 ? z.Right : -z.Right);
-                        if (Warehouse.IsStore(z)) side = -z.Fwd;                                   // the lift's deck: from the shaft's front edge
+                        if (Warehouse.IsStore(z) || z.Bp.Id == "fridge") side = -z.Fwd;                                   // the lift's deck: from the shaft's front edge
                         j.Target = slot + side * (side == z.Fwd || side == -z.Fwd ? 1.25 : 0.85);
                     }
                     if (j.T < 0.01)
@@ -1016,7 +1219,7 @@ internal static class BaseJobs
             {
                 Site s = j.Site!;
                 ElementDef e = j.E!;
-                b.Task = $"WORK: {e.Name.ToUpperInvariant()}";
+                b.Task = $"{(s.Demolish ? "WORK: TAKING APART" : "WORK:")} {e.Name.ToUpperInvariant()}";
                 b.WorkKind = e.Work;
                 b.WorkHigh = e.High;
                 if (e.To is double3 to)
@@ -1032,7 +1235,7 @@ internal static class BaseJobs
                 {
                     b.FaceCcf = s.ToCcf(e.At + new double3(0, 0, 0));
                     j.T += dt;
-                    if (j.T < e.Seconds * Research.M(Stat.BuildTime)) break;
+                    if (j.T < Math.Max(2, e.Seconds * (s.Demolish ? 0.6 : 1)) * Research.M(Stat.BuildTime)) break;
                 }
                 // done
                 b.WorkKind = Work.None;
@@ -1043,7 +1246,7 @@ internal static class BaseJobs
                 b.LastSite = s.Id;
                 Jobs.Remove(j);
                 s.Elements[j.Stage][j.Index].Delivered = false;
-                Finish(s, j.Stage, j.Index);
+                if (s.Demolish) Dismantle.Off(s, j.Stage, j.Index); else Finish(s, j.Stage, j.Index);
                 break;
             }
         }
@@ -1144,6 +1347,7 @@ internal static class BaseJobs
             if (back != null) { back.Item = b.Carry; back.Count += jn; }
         }
         b.Carry = Item.None;
+        BasePower.SpareM += j.RestLeft;
         if (j.Cab != null && j.Cab.By == b) j.Cab.By = null;
         if (j.Cab != null && j.PickSlot != null) j.PickSlot.Reserved = Math.Max(0, j.PickSlot.Reserved - 1);
         if (j.Site != null && j.Stage < j.Site.Elements.Count && j.Index < j.Site.Elements[j.Stage].Length)
@@ -1169,7 +1373,7 @@ internal static class BaseJobs
             if (Of(b) is Job j && j.Site != s) Release(b, "sent to " + s.Name);
             b.AssignedSite = s.Id;
             b.Hold = false;
-            if (b.Task.StartsWith("WALKING") || b.Task.StartsWith("WAITING")) { b.Goal = null; b.Task = "IDLE"; }
+            if (b.Task.StartsWith("WALKING") || b.Task.StartsWith("WAITING") || b.Task.StartsWith("TO ITS POST") || b.Task.StartsWith("ON DUTY")) { b.Goal = null; b.Task = "IDLE"; b.FaceCcf = null; }
             n++;
         }
         return n;

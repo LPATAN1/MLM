@@ -178,6 +178,15 @@ internal static class MiningWorld
         return ar;
     }
 
+    /// <summary>A prospecting area becomes a mine zone, exactly as it is (its map stays: the map is of the ground); its rovers are free again.</summary>
+    public static string TurnIntoMine(Area a)
+    {
+        Area mz = MineFrom(a);
+        Areas.Remove(a);
+        foreach (MiningMachines.Machine m in MiningMachines.All) if (m.AreaId == a.Id) m.AreaId = 0;
+        return $"{a.Name} is now {mz.Name}: the excavators dig it, lane by lane";
+    }
+
     public static Celestial? BodyOf(Area a) => Universe.CurrentSystem != null && Universe.CurrentSystem.All.TryGet(a.Body, out Astronomical? x) ? x as Celestial : null;
 
     private static readonly Dictionary<int, (double at, double cov)> CovCache = new();
@@ -299,7 +308,7 @@ internal static class MiningWorld
     public static readonly Dictionary<int, RefineryT2> T2s = new();
     public static RefineryT2? T2Of(Site s) => s.Bp.Id == "refinery_t2" ? (T2s.TryGetValue(s.Id, out RefineryT2? p) ? p : T2s[s.Id] = new RefineryT2 { SiteId = s.Id }) : null;
     /// <summary>A machine with a crew (the refinery, the printer, the refinery T2), or null.</summary>
-    public static Works? WorksOf(Site s) => s.Bp.Id == "plant" ? PlantOf(s) : s.Bp.Id == "printer" ? PrinterOf(s) : s.Bp.Id == "refinery_t2" ? T2Of(s) : s.Bp.Id == "lab_process" ? Labs.ProcOf(s) : null;
+    public static Works? WorksOf(Site s) => s.Bp.Id == "plant" ? PlantOf(s) : s.Bp.Id == "printer" ? PrinterOf(s) : s.Bp.Id == "refinery_t2" ? T2Of(s) : s.Bp.Id == "lab_process" ? Labs.ProcOf(s) : s.Bp.Id == "farm" ? Farms.Of(s) : s.Bp.Id == "robot_factory" ? Factories.Of(s) : null;
 
     /// <summary>A machine's output rack, made for its kind.</summary>
     public static void MakeSlotsFor(Site s)
@@ -309,11 +318,23 @@ internal static class MiningWorld
         else if (s.Bp.Id == "refinery_t2") { s.Slots.Clear(); foreach (double2 r in RefineryT2Layout.RackAt) s.Slots.Add(new Slot { At = new double3(r.X, r.Y, 0) }); }
         else if (s.Bp.Id == "fuel_plant") { s.Slots.Clear(); for (int k = 0; k < 8; k++) s.Slots.Add(new Slot { At = new double3(NukeLayout.FpYard.X + (k % 4) * 1.1, NukeLayout.FpYard.Y + (k / 4) * 1.1, 0) }); }
         else if (s.Bp.Id == "warehouse") Warehouse.MakeSlots(s);
+        else if (s.Bp.Id == "fridge") { s.Slots.Clear(); Fridges.Shelf(s); }
+        else if (s.Bp.Id is "drill_t1" or "drill_t2") { s.Slots.Clear(); double2 b = s.Bp.Id == "drill_t2" ? DrillLayout.T2Slot : DrillLayout.T1Slot; s.Slots.Add(new Slot { At = new double3(b.X, b.Y, 0) }); }
+        else if (s.Bp.Id == "splitter") { s.Slots.Clear(); foreach (double2 b in DrillLayout.SpSlot) s.Slots.Add(new Slot { At = new double3(b.X, b.Y, 0) }); }
         else if (s.Bp.Id == "nuke_t4") { s.Slots.Clear(); s.Slots.Add(new Slot { At = new double3(NukeLayout.FuelPort.X, NukeLayout.FuelPort.Y, 0) }); }
     }
 
     /// <summary>More sinter feedstock wanted (fewer than FeedKeep crates in hand).</summary>
-    public static bool FeedWanted() => FeedInHand() < FeedKeep;
+    public static bool FeedWanted() => FeedInHand() < FeedWant;
+    /// <summary>12-23 (user: "una opción en la refinería como balanced, iron first y feedstock"): with a refinery on FEEDSTOCK first, a stock of 48 crates
+    /// instead of 8; its fines go to the filler before the cells' bath, and the plagioclase the cells cannot take is bagged too, not dumped.</summary>
+    public const int FeedFirst = 3, FeedKeepFirst = 48;
+    /// <summary>12-23 (user: "una opción ... que si necesitamos ese material justo podamos construirlo a cantidades industriales"): PLAGIOCLASE first: 48 crates
+    /// of it in stock instead of ConcStock, crated before the cells' bath takes any.</summary>
+    public const int PlagFirst = 4, PlagKeepFirst = 48;
+    public static int ConcWant => Plants.Values.Any(x => x.CellMode == PlagFirst) ? PlagKeepFirst : ConcStock;
+    public static bool PlagWanted(Plant p) => p.CellMode == PlagFirst && CountItem(Item.AnorthiteCrate) < PlagKeepFirst;
+    public static int FeedWant => Plants.Values.Any(x => x.CellMode == FeedFirst) ? FeedKeepFirst : FeedKeep;
 
     /// <summary>Placed (BaseUi): its output rack.</summary>
     public static void OnPrinterPlaced(Site s) { MakePrinterSlots(s); Log.Info($"Mining: {s.Name} placed, its output rack of {s.Slots.Count} places"); }
@@ -363,12 +384,12 @@ internal static class MiningWorld
     /// each, the screen's rate at most) through the screen and separators, the hydrogen reactor, the electrolyser and the cells (its own and its
     /// banks', the TiO2 at least a quarter of them), at the power and crew it has. Composition: the average of what its excavators brought (the
     /// colony's ground at Malapert if nothing yet).</summary>
-    public static (double regolith, double o2, double fe, double al, double si, double ti, double water) PlantSteady(Site s, Plant p)
+    public static (double regolith, double o2, double fe, double al, double si, double ti, double water, double tail, double conc) PlantSteady(Site s, Plant p)
     {
         if (!s.Complete || !StageBuilt(s, "Beneficiation")) return default;
         // its drum excavators: the ones on its body within 2 km (their PlantId is the charging pad's while they charge)
         int diggers = MiningMachines.All.Count(m => m.Kind == "excavator" && m.Body == s.Body && (m.Pos - s.Origin).Length() < 2000);
-        double feed = Math.Min(ScreenKgH, diggers * 300.0) * p.Supply * p.CrewFactor;
+        double feed = Math.Min(ScreenKgH, diggers * 300.0 + Drills.FeedKgH(s)) * p.Supply * p.CrewFactor;
         if (feed <= 0) return default;
         double k = p.MixKg > 500 ? 1 / p.MixKg : 0;
         double fFeO = k > 0 ? p.MixFeO * k : 0.062, fTi = k > 0 ? p.MixTiO2 * k : 0.015, fAl = k > 0 ? p.MixAl * k : 0.268, fFe = k > 0 ? p.MixFe * k : 0.0045,
@@ -378,20 +399,23 @@ internal static class MiningWorld
         double red = StageBuilt(s, "Reduction") ? Math.Min(ilm, ReactorKgH) : 0;
         double feR = red * 0.85 * 55.85 / 151.7, tio2 = red * 0.85 * 79.87 / 151.7 + red * 0.15, water = red * 0.85 * 18.02 / 151.7;
         double o2 = StageBuilt(s, "Reduction") ? Math.Min(water + (p.SplitIce ? ice : 0), ElectroKgH) * 16.0 / 18.02 : 0;
-        double fe = 0, al = 0, si = 0, ti = 0;
+        double fe = 0, al = 0, si = 0, ti = 0, spare = an;
         if (StageBuilt(s, "Smelting"))
         {
             fe = (feR + iron) * 0.97;
             var (_, _, bankKgH) = BanksOf(s);
             double cap = CellKgH * p.Supply + bankKgH;
             double t = Math.Min(tio2, cap * (an > 0.01 ? TiShare(tio2 / (tio2 + an)) : 1));
-            double a = Math.Min(an, cap - t);
+            double a = Math.Min(PlagWanted(p) ? an * 0.25 : an, cap - t);
+            spare = an - a;
             ti = t * 47.87 / 79.87; o2 += t * 32.0 / 79.87;
             al = a * 0.194; si = a * 0.202; o2 += a * 0.40;
         }
         // the ice's water, when it is not split for its oxygen (it goes to the water port, or into bottles)
         double wat = !p.SplitIce ? ice : 0;
-        return (feed, o2, fe, al, si, ti, wat);
+        // the sieved fines nothing took: the sinter feedstock (12-23, only once its filler is built)
+        double tail = StageBuilt(s, "Smelting") ? Math.Max(0, feed * share - ilm - iron - an - feed * fW * share * 0.95) + (p.CellMode == FeedFirst ? spare : 0) : 0;
+        return (feed, o2, fe, al, si, ti, wat, tail, Math.Max(spare, an * 0.1));
     }
 
     // power (W at full rate) of each part, and its rate (kg/h of feed)
@@ -442,6 +466,7 @@ internal static class MiningWorld
     public static double TiShare(double ratio) => BaseWorld.CountItem(Item.IngotTi) < TiLowIngots ? Math.Max(0.25, ratio) : Math.Min(0.10, ratio);
     public const double FeIngotKg = 20, AlIngotKg = 15, TiIngotKg = 10, SiIngotKg = 8, CrateKg = 40;
     public const double CellSilKeep = 120;                           // kg of silicate tailings kept in the cells' bath for their FeO (11-14)
+    public const int ConcStock = 4;                                // plagioclase crates kept in the stockpiles for the labs, before the cells' feeder
     public const int FeedKeep = 8, ConcKeep = 12;                  // concentrate crates (plagioclase, TiO2) kept in hand: the cells' reserve                                   // feedstock crates kept in hand (stockpiles, racks, printers): the rest of the tailings is dumped
     public const double ChargeW = 3000;
     public const double O2PerBottle = 10, H2PerBottle = 1, WaterPerBottle = 40;                              // a machine on the charging pad
@@ -454,11 +479,17 @@ internal static class MiningWorld
 
     public static double DemandW(Site s)
     {
+        if (CrateLink.Is(s)) return CrateLink.DemandW(s);
         if (s.Bp.Id == "lamp") return s.Complete ? 360 : 0;
         if (s.Bp.Id is "nuke_t4" or "fuel_plant") return Nuclear.DemandW(s);
         if (Labs.IsLab(s)) return Labs.DemandW(s);
         if (T2Of(s) is RefineryT2 t2) return t2.Demand(s);
         if (s.Bp.Id == "tank_sphere") return BaseFluids.TankDemandW(s);
+        if (Farms.Of(s) is Farm fm) return s.Complete ? fm.Demand() : 0;
+        if (s.Bp.Id == "fridge") return s.Complete ? Fridge.PowerW : 0;
+        if (Factories.Of(s) is RobotFactory rf) return rf.Demand(s);
+        if (RobotChargers.Is(s)) return RobotChargers.DemandW(s);
+        if (s.Bp.Id is "drill_t1" or "drill_t2" or "splitter") return Drills.DemandW(s);
         if (s.Bp.Id == "charger") return MiningMachines.All.Count(m => m.Charging && m.PlantId == s.Id) * ChargeW;
         if (s.Bp.Id == "cells") return BankPlant(s) is Site ps && PlantOf(ps) is Plant pp && ps.Complete && pp.Present > 0 && pp.CellTiO2 + pp.CellAn + pp.CellSilFeO > 0.05 ? BankCellsUp(s) * BankCellW : 0;
         if (PrinterOf(s) is Printer pr) { pr.DemandW = pr.Phase == 2 && pr.Current is Recipe rc ? rc.PowerW : pr.Phase <= 1 && pr.Held[Printer.Crucible].Count > 0 ? 1500 : 200; return pr.DemandW; }   // printing; the crucible holding its metal molten; standby
@@ -487,8 +518,11 @@ internal static class MiningWorld
         if (s.Bp.Id is "nuke_t4" or "fuel_plant") Nuclear.SetSupply(s, Math.Clamp(ratio, 0, 1));
         if (Labs.IsLab(s)) Labs.SetSupply(s, Math.Clamp(ratio, 0, 1));
         SiteSupply[s.Id] = Math.Clamp(ratio, 0, 1);
+        if (Farms.Of(s) is Farm fm) fm.Supply = Math.Clamp(ratio, 0, 1);
+        if (Factories.Of(s) is RobotFactory rf) rf.Supply = Math.Clamp(ratio, 0, 1);
         if (PlantOf(s) is Plant p) p.Supply = Math.Clamp(ratio, 0, 1);
-        if (PrinterOf(s) is Printer pr) pr.Supply = Math.Clamp(ratio, 0, 1);
+        // off the grid it still prints cable reels, slowly, on its own backup battery: else without a reel it could never be cabled (12-23)
+        if (PrinterOf(s) is Printer pr) pr.Supply = Math.Clamp(ratio < 0.05 && pr.Order == Item.Cable ? 0.4 : ratio, 0, 1);
     }
 
     /// <summary>The plant's processes for dt seconds (any warp: rates only), as far as it is built and powered.</summary>
@@ -611,7 +645,8 @@ internal static class MiningWorld
                 double k = Math.Min(p.TiO2Kg, room * (p.AnorthiteKg > 0.01 ? share : 1));
                 p.TiO2Kg -= k; p.CellTiO2 += k; room -= k;
             }
-            if (room > 0.01 && p.AnorthiteKg > 0.01) { double k = Math.Min(p.AnorthiteKg, room); p.AnorthiteKg -= k; p.CellAn += k; }
+            double anFree = p.AnorthiteKg - (PlagWanted(p) ? CrateKg : 0);                 // a crate's worth left for its filler
+            if (room > 0.01 && anFree > 0.01) { double k = Math.Min(anFree, room); p.AnorthiteKg -= k; p.CellAn += k; }
             if (p.CellTiO2 + p.CellAn < bath && p.Held[cf].Count > 0)
             {
                 Item c = p.Held[cf][0];
@@ -691,11 +726,14 @@ internal static class MiningWorld
             p.TailingsKg -= kg; p.TailFeOKg = Math.Max(0, p.TailFeOKg - fe);
             return fe;
         }
-        if (smelt && p.TailingsKg >= CrateKg && FeedInHand() < FeedKeep && Lay(p, Item.FeedCrate)) { TakeTail(CrateKg); p.BagsMade++; }
+        if (smelt && p.TailingsKg >= CrateKg && FeedWanted() && Lay(p, Item.FeedCrate)) { TakeTail(CrateKg); p.BagsMade++; }
         // the rest to the cells' bath (its iron), kept at CellSilKeep kg; only past that to the reject pile
-        if (smelt && p.TailingsKg > 1 && p.CellSilKg < CellSilKeep)
+        // (12-23: with regolith coming slowly the bath took every kilo before a crate's 40 were together - no feedstock, the printer stood for hours:
+        // while few crates are in hand, enough for the recipe that takes most, a crate's worth is left for the filler)
+        double forCells = p.TailingsKg - (FeedInHand() < 4 || p.CellMode == FeedFirst && FeedWanted() ? CrateKg : 0);
+        if (smelt && forCells > 1 && p.CellSilKg < CellSilKeep)
         {
-            double kg = Math.Min(p.TailingsKg, CellSilKeep - p.CellSilKg);
+            double kg = Math.Min(forCells, CellSilKeep - p.CellSilKg);
             bool first = !p.IronLogged;
             p.IronLogged = true;
             double feIn = TakeTail(kg);
@@ -709,7 +747,7 @@ internal static class MiningWorld
         // the concentrates crated only while few are in hand (11-18: the plagioclase the cells cannot take - most of it - filled every stockpile with
         // crates and left no room for the ingots); past that the surplus goes back to the tailings (dumped)
         if (p.TiO2Kg >= CrateKg) { if (CountItem(Item.TiO2Crate) < ConcKeep && Lay(p, Item.TiO2Crate)) p.TiO2Kg -= CrateKg; else if (p.TiO2Kg > 4 * CrateKg) { p.TailingsKg += p.TiO2Kg - 4 * CrateKg; p.TiO2Kg = 4 * CrateKg; } }
-        if (p.AnorthiteKg >= CrateKg) { if (CountItem(Item.AnorthiteCrate) < ConcKeep && Lay(p, Item.AnorthiteCrate)) p.AnorthiteKg -= CrateKg; else if (p.AnorthiteKg > 4 * CrateKg) { p.CoarseKg += p.AnorthiteKg - 4 * CrateKg; p.AnorthiteKg = 4 * CrateKg; } }
+        if (p.AnorthiteKg >= CrateKg) { if (CountItem(Item.AnorthiteCrate) < Math.Max(ConcKeep, ConcWant) && Lay(p, Item.AnorthiteCrate)) p.AnorthiteKg -= CrateKg; else if (p.AnorthiteKg > 4 * CrateKg) { if (p.CellMode == FeedFirst && FeedWanted()) p.TailingsKg += p.AnorthiteKg - 4 * CrateKg; else p.CoarseKg += p.AnorthiteKg - 4 * CrateKg; p.AnorthiteKg = 4 * CrateKg; } }
         // its oxygen liquefied into the pipe network when its LOX outlet is piped (11-17), else bottled
         if (StageBuilt(s, "Reduction") && p.O2Kg > 0.01 && BaseFluids.PortConnected(s, 0)) p.O2Kg -= BaseFluids.Offer(s, 0, Fluid.LOX, p.O2Kg, dt);
         // and the fluids in pressurised bottles: oxygen (10 kg), hydrogen (1 kg), the ice's water (40 kg) when it is not split
@@ -731,7 +769,7 @@ internal static class MiningWorld
     }
 
     /// <summary>Sinter feedstock crates in hand: in the stockpiles, on the racks and stations, in the printers.</summary>
-    private static int FeedInHand()
+    internal static int FeedInHand()
     {
         int n = CountItem(Item.FeedCrate);
         foreach (Site s in Sites) foreach (Slot sl in s.Kind == "zone" ? Enumerable.Empty<Slot>() : s.Slots) if (sl.Item == Item.FeedCrate) n += sl.Count;
@@ -756,6 +794,33 @@ internal static class MiningWorld
 
     /// <summary>The printer (user 11-12) for dt seconds: the next order, its inputs loaded by the crew, the print started at the console, the part grown on
     /// the plate, lifted off by the crew.</summary>
+    /// <summary>What a recipe still lacks: neither at the printer, nor on its way to it, nor in the stockpiles.</summary>
+    internal static List<string> Missing(Printer pr, Recipe r)
+    {
+        int ld = r.Sinter ? Printer.Hopper : Printer.Crucible, st = r.Sinter ? Printer.Pallet : Printer.Rack;
+        return r.In.Where(x => pr.Count(ld, x.item) + pr.Count(st, x.item) + pr.Incoming[st].Count(y => y == x.item) + pr.Incoming[ld].Count(y => y == x.item) + CountItem(x.item) < x.n)
+                   .Select(x => BaseCatalog.Of(x.item).Name.Split(" (")[0]).ToList();
+    }
+
+    /// <summary>The next of the queue whose materials are there (12-23: one part short of something held up all the others), else what AUTO asks for.</summary>
+    internal static Item NextPrint(Printer pr, out int queueAt)
+    {
+        Item before = Item.None;
+        HashSet<Item>? tried = null, kept = null;
+        for (queueAt = 0; queueAt < pr.Queue.Count; queueAt++)
+        {
+            Item it = pr.Queue[queueAt];
+            if (it == before || tried != null && tried.Contains(it) || Printer.RecipeOf(it) is not Recipe q) continue;
+            if (Missing(pr, q).Count == 0) return it;
+            before = it;
+            (tried ??= new()).Add(it);
+            foreach (var x in q.In) (kept ??= new()).Add(x.item);
+        }
+        queueAt = -1;
+        // 12-24: AUTO does not spend what the queue is waiting to have enough of (its pad tiles took every feedstock crate, and the queue never went on)
+        return pr.Auto && AutoOrder(pr, kept) is Item a ? a : Item.None;
+    }
+
     private static void StepPrinter(Site s, Printer pr, double dt)
     {
         if (!s.Complete) { pr.Status = "being built"; return; }
@@ -764,16 +829,33 @@ internal static class MiningWorld
         if (pr.Supply < 0.99 && pr.Phase == 2) why.Add($"power {pr.Supply * 100:0} %");
         if (pr.Order == Item.None)
         {
-            if (pr.Queue.Count > 0) { pr.Order = pr.Queue[0]; pr.Queue.RemoveAt(0); }
-            else if (pr.Auto && AutoOrder(pr) is Item a) pr.Order = a;
+            pr.Order = NextPrint(pr, out int qa);
+            if (qa >= 0) pr.Queue.RemoveAt(qa);
             if (pr.Order != Item.None) { pr.Phase = 0; pr.PrintT = 0; Log.Info($"Mining: {s.Name} next: {BaseCatalog.Of(pr.Order).Name}"); }
         }
+        else if (pr.Phase == 0 && pr.Current is Recipe held && pr.Incoming.All(x => x.Count == 0) && Missing(pr, held).Count > 0)
+        {
+            // begun and then short of something: another that can be made goes first; what was loaded goes back to the stockpiles
+            Item next = NextPrint(pr, out int qa);
+            if (next != Item.None && next != pr.Order)
+            {
+                if (qa >= 0) pr.Queue.RemoveAt(qa);
+                pr.Queue.Insert(0, pr.Order);
+                int ld = held.Sinter ? Printer.Hopper : Printer.Crucible;
+                int sr = held.Sinter ? Printer.Pallet : Printer.Rack;
+                foreach (int k in pr.Held[sr].Count > 3 ? new[] { ld, sr } : new[] { ld })          // (its rack too when it is filling up: room for the next one's)
+                    while (pr.Held[k].Count > 0) { Item it = pr.Held[k][0]; pr.TakeAt(k, 0); if (Spawn(it, 1, s.Origin) == 0) ToStore(it, 1); }
+                Log.Info($"Mining: {s.Name}: {BaseCatalog.Of(pr.Order).Name} waits for {string.Join(", ", Missing(pr, held))}; {BaseCatalog.Of(next).Name} first");
+                pr.Order = next; pr.PrintT = 0;
+            }
+        }
         Recipe? r = pr.Current;
+        Recipe? asked = r ?? (pr.Queue.Count > 0 ? Printer.RecipeOf(pr.Queue[0]) : null);
+        pr.Waiting = asked != null && pr.Phase == 0 ? string.Join(", ", Missing(pr, asked)) : "";
+        if (r == null && pr.Waiting.Length > 0) why.Add($"{BaseCatalog.Of(asked!.Out).Name}: waiting for {pr.Waiting} (none in the stockpiles)");
         if (r != null && pr.Phase == 0)
         {
-            var missing = r.In.Where(x => pr.Count(r.Sinter ? Printer.Hopper : Printer.Crucible, x.item) + pr.Count(r.Sinter ? Printer.Pallet : Printer.Rack, x.item) + pr.Incoming[r.Sinter ? Printer.Pallet : Printer.Rack].Count(y => y == x.item) < x.n
-                                         && CountItem(x.item) == 0).Select(x => BaseCatalog.Of(x.item).Name).ToList();
-            if (missing.Count > 0) why.Add("waiting for " + string.Join(", ", missing) + " (none in the stockpiles)");
+            if (pr.Waiting.Length > 0) why.Add("waiting for " + pr.Waiting + " (none in the stockpiles)");
             if (pr.Loaded && pr.Held[Printer.Plate].Count == 0)
             {
                 pr.Ask("start", "starting the print", new double2(PrinterLayout.Console.X, PrinterLayout.Console.Y - 0.75), PrinterLayout.Console, Work.Test, 8);
@@ -795,7 +877,7 @@ internal static class MiningWorld
         if (pr.Phase == 3)
         {
             if (pr.Held[Printer.Plate].Count == 0) { pr.Order = Item.None; pr.Phase = 0; pr.PrintT = 0; }
-            else why.Add("the part waits on the plate for an operator");
+            else why.Add(s.Slots.Count > 0 && s.Slots.All(x => x.Item != Item.None) ? "its output rack is full: no free hands or no room in the stockpiles" : "the part waits on the plate for an operator");
         }
         pr.Status = why.Count > 0 ? string.Join(", ", why) : r == null ? "IDLE: nothing ordered" : pr.Phase switch
         {
@@ -807,10 +889,10 @@ internal static class MiningWorld
     }
 
     /// <summary>AUTO: a part the building sites are short of (open elements needing it, none in the stockpiles) whose materials are in the stockpiles.</summary>
-    internal static Item? AutoOrder(Printer pr)
+    internal static Item? AutoOrder(Printer pr, HashSet<Item>? kept = null)
     {
         var want = new Dictionary<Item, int>();
-        foreach (Site s in Sites.Where(x => !x.Complete && !x.Paused && x.Kind != "zone"))
+        foreach (Site s in Sites.Where(x => x.Building && !x.Paused && x.Kind != "zone"))
             for (int si = s.Stage; si < Math.Min(s.Bp.Stages.Count, s.Stage + 2); si++)
                 for (int i = 0; i < s.Bp.Stages[si].Elements.Count; i++)
                 {
@@ -825,17 +907,45 @@ internal static class MiningWorld
         foreach (BasePower.Cable c in BasePower.Cables)
             if (!c.Done) reels += (int)Math.Ceiling(Math.Max(0, c.Length - c.Laid - (c.By != null ? BasePower.ReelM : 0)) / BasePower.ReelM);
         if (reels > 0) want[Item.Cable] = want.GetValueOrDefault(Item.Cable) + reels;
+        // 12-24: the parts the labs' researches use up and the refineries' worn anodes: nobody ordered them, the lab waited for ever
+        foreach (ProcessLab lab in Labs.Process.Values)
+            if (lab.Node is ResearchNode rn && !DebugFree && Sites.Any(x => x.Id == lab.SiteId && x.Complete && !x.Demolish))
+                foreach (var (it, k) in Research.CostLeft(rn))
+                {
+                    int m = k - lab.Held[ProcessLab.SampleRack].Count(x => x == it) - lab.Incoming[ProcessLab.SampleRack].Count(x => x == it);
+                    if (m > 0 && Printer.RecipeOf(it) != null) want[it] = want.GetValueOrDefault(it) + m;
+                }
+        // 12-25: what the robot factories' line lacks
+        foreach (RobotFactory rf in Factories.All.Values)
+            foreach (var (it, k) in rf.Missing()) if (Printer.RecipeOf(it) != null) want[it] = want.GetValueOrDefault(it) + k;
+        foreach (RefineryT2 t in T2s.Values)
+            for (int k = 0; k < t.St.Length; k++)
+                if (t.St[k].Kind == StationKind.In && t.WantAt(k) is Item wi && wi != Item.None && Printer.RecipeOf(wi) != null) want[wi] = want.GetValueOrDefault(wi) + 1;
         foreach (var (it, n) in want.OrderByDescending(x => x.Value))
         {
-            if (CountItem(it) + Printers.Values.Count(x => x.Order == it) >= n) continue;
+            if (CountItem(it) + Printers.Values.Count(x => x.Order == it) + OnRacks(it) >= n) continue;
             Recipe r = Printer.RecipeOf(it)!;
+            if (kept != null && r.In.Any(x => kept.Contains(x.item))) continue;
             if (r.In.All(x => CountItem(x.item) + pr.Count(Printer.Rack, x.item) + pr.Count(Printer.Pallet, x.item) >= x.n)) return it;
+            // 12-23: an input that is printed itself (the Al-Si alloy of the airlock and interior kits) first: AUTO never asked for it, and the kit waited for ever
+            foreach (var (sub, m) in r.In)
+                if (CountItem(sub) + pr.Count(Printer.Rack, sub) + Printers.Values.Count(x => x.Order == sub) < m && Printer.RecipeOf(sub) is Recipe sr
+                    && sr.In.All(x => CountItem(x.item) + pr.Count(Printer.Rack, x.item) + pr.Count(Printer.Pallet, x.item) >= x.n)) return sub;
         }
         return null;
     }
 
+    /// <summary>Printed and still on a printer's rack (12-25: AUTO went on making what lay there already).</summary>
+    private static int OnRacks(Item it)
+    {
+        int n = 0;
+        foreach (Site s in Sites) if (s.Bp.Id == "printer") foreach (Slot sl in s.Slots) if (sl.Item == it && !sl.Yard) n += sl.Count;
+        return n;
+    }
+
     // ------------------------------------------------------------------ every frame
-    private static double _last = double.NaN, _t2LogAt;
+    private static readonly GameClock Clock = new();
+    private static double _t2LogAt;
 
     public static void Update()
     {
@@ -843,9 +953,8 @@ internal static class MiningWorld
         double now = KsaBridge.Now;
         // the real simulation (machines, refinery, printer, as the Optimus) at most CatchUp.RealCapS of game time a frame; the rest of the clock:
         // the colony's measured production added by CatchUp (user 11-14: a year of warp gave a few hours of work)
-        double clock = double.IsNaN(_last) ? 0 : Math.Clamp(now - _last, 0, 1e8);
+        double clock = Math.Min(Clock.Step(), 1e8);
         double dt = Math.Min(clock, CatchUp.RealCapS);
-        _last = now;
         using (Perf.T("sim.plants"))
             foreach (Site s in Sites)
                 if (s.Bp.Id == "plant" && PlantOf(s) is Plant p) StepPlant(s, p, dt);
@@ -860,10 +969,18 @@ internal static class MiningWorld
                 if (ts.Complete && T2Of(ts) is RefineryT2 tr)
                     Log.Info(FormattableString.Invariant($"T2DIAG {ts.Name}: bunker {tr.RawKg / 1000:0.0} t, delivered {tr.DeliveredKg / 1000:0.0} t, feed {tr.FeedKgH:0} kg/h, O2 {tr.O2RateKgH:0} kg/h (made {tr.O2MadeKg / 1000:0.0} t, vented {tr.VentedKg / 1000:0.0} t), aux power {tr.AuxSupply * 100:0} %, cells power {tr.FlexSupply * 100:0} %, status: {tr.Status}"));
         }
+        using (Perf.T("sim.drills")) try { Drills.Update(dt, clock); } catch (Exception ex) { Log.Debug($"drills: {ex.Message}"); }
+        try { MiningMachines.UpdateAssembly(); } catch (Exception ex) { Log.Debug($"assembly: {ex.Message}"); }
         using (Perf.T("sim.machines")) MiningMachines.Update(dt);
         using (Perf.T("sim.nuclear")) Nuclear.Update(clock, now);
         using (Perf.T("sim.labs")) try { Labs.Update(dt, clock); } catch (Exception ex) { Log.Debug($"labs: {ex.Message}"); }
-        using (Perf.T("sim.catchup")) try { CatchUp.Step(clock, dt); } catch (Exception ex) { Log.Debug($"catch-up: {ex.Message}"); }
+        using (Perf.T("sim.farm"))
+        {
+            Farms.Update(dt, clock);
+            try { Fridges.Update(dt, clock); } catch (Exception ex) { Log.Debug($"cold stores: {ex.Message}"); }
+            Factories.Update(dt, clock);
+        }
+        using (Perf.T("sim.catchup")) try { CatchUp.Step(clock, dt); if (clock > dt) BaseJobs.StowSkipped(clock - dt); } catch (Exception ex) { Log.Debug($"catch-up: {ex.Message}"); }
         using (Perf.T("sim.fluids")) try { BaseFluids.Step(clock); } catch (Exception ex) { Log.Debug($"fluids: {ex.Message}"); }
     }
 
@@ -904,6 +1021,10 @@ internal static class MiningWorld
         public List<SavedT2> T2 { get; set; } = new();
         public List<Nuclear.SavedNuke> Nuke { get; set; } = new();
         public Research.Saved? Research { get; set; }
+        public Drills.Saved? Drills { get; set; }
+        public List<Farm.Saved> Farms { get; set; } = new();
+        public List<double[]> Fridges { get; set; } = new();
+        public List<RobotFactory.Saved> Factories { get; set; } = new();
         public List<SavedKnown> Map { get; set; } = new();
         public List<SavedArea> Areas { get; set; } = new();
         public List<SavedPlant> Plants { get; set; } = new();
@@ -931,12 +1052,16 @@ internal static class MiningWorld
         foreach (RefineryT2 t in T2s.Values) f.T2.Add(new SavedT2 { Site = t.SiteId, V = t.SaveV(), W = t.SaveWorks() });
         f.Nuke = Nuclear.Save();
         f.Research = Base.Research.Save();
+        f.Drills = Base.Drills.Save();
+        f.Farms = Base.Farms.All.Values.Select(x => x.Save()).ToList();
+        f.Fridges = Base.Fridges.Save();
+        f.Factories = Base.Factories.All.Values.Select(x => x.Save()).ToList();
         foreach (Printer pr in Printers.Values)
             f.Printers.Add(new SavedPrinter { Site = pr.SiteId, W = pr.SaveWorks(), Queue = pr.Queue.Select(x => (int)x).ToList(), Auto = pr.Auto, Order = (int)pr.Order, Phase = pr.Phase, T = pr.PrintT, Made = pr.Made });
         return f;
     }
 
-    public static void Reset() { Map.Clear(); Areas.Clear(); Plants.Clear(); Printers.Clear(); T2s.Clear(); Nuclear.Reactors.Clear(); Nuclear.FuelPlants.Clear(); MiningMachines.All.Clear(); NextArea = 1; MiningMachines.NextId = 1; Base.Research.Reset(); }
+    public static void Reset() { Clock.Reset(); Base.Farms.All.Clear(); Base.Fridges.Reset(); Base.Factories.All.Clear(); Base.Drills.Reset(); Map.Clear(); Areas.Clear(); Plants.Clear(); Printers.Clear(); T2s.Clear(); Nuclear.Reactors.Clear(); Nuclear.FuelPlants.Clear(); MiningMachines.All.Clear(); NextArea = 1; MiningMachines.NextId = 1; Base.Research.Reset(); }
 
     public static void Load(Saved? f)
     {
@@ -997,6 +1122,10 @@ internal static class MiningWorld
         }
         Nuclear.Load(f.Nuke);
         Base.Research.Load(f.Research);
+        Base.Drills.Load(f.Drills);
+        foreach (Farm.Saved r in f.Farms ?? new()) Base.Farms.All[r.Site] = Farm.Load(r);
+        Base.Fridges.Load(f.Fridges);
+        foreach (RobotFactory.Saved r in f.Factories ?? new()) Base.Factories.All[r.Site] = RobotFactory.Load(r);
         MiningMachines.Load(f.Machines, f.NextMachine);
     }
 }

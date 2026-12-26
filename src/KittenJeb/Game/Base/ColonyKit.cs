@@ -39,11 +39,11 @@ internal static class ColonyKit
 
     /// <summary>Not the processing lab (user 11-20: "no podríamos construirlo con los materiales sacados de la impresora 3d y mineros?"): its frame,
     /// plates, footing, tiles and interior are printed on the Moon; only its three rigs' systems kits come from the Earth, in the extras.
-    /// On top of them: spare parts (cable for the grid, footings, structure, two more solar arrays' wings), what only the Earth makes for
-    /// the next buildings (systems and airlock kits for a first habitat), and the printer's first ingots - so it prints while the refinery warms up.</summary>
+    /// On top of them: spare parts (cable for the grid, footings, structure, two more solar arrays' wings), the slowest parts to print for
+    /// the next buildings (systems and airlock kits for a first habitat; printed on the Moon too since 12-23), and the printer's first ingots - so it prints while the refinery warms up.</summary>
     public static readonly (Item item, int n)[] Extras =
     {
-        (Item.Cable, 12), (Item.Footing, 8), (Item.Beam, 12), (Item.Plate, 8), (Item.KitSolar, 16),
+        (Item.Cable, 20), (Item.Footing, 8), (Item.Beam, 12), (Item.Plate, 8), (Item.KitSolar, 16),
         (Item.KitSystems, 7), (Item.KitAirlock, 1), (Item.KitInterior, 2),
         (Item.MiniReactor, 1),
         (Item.IngotAl, 24), (Item.IngotFe, 12), (Item.IngotSi, 12), (Item.IngotTi, 4), (Item.FeedCrate, 6),
@@ -95,8 +95,11 @@ internal static class ColonyKit
     }
 
     /// <summary>The cargo set down: the container beside the Optimus crate, the four machines on its other side. Once per colony.</summary>
-    public static string Land()
+    public static string Land() => Land(out _);
+
+    public static string Land(out bool ok)
     {
+        ok = false;
         if (Sites.Any(Is)) return "the colony's starter cargo is already here";
         Vehicle? crate = Vehicles().FirstOrDefault(v => !v.IsDisposed && OptimusCrate.Is(v));
         if (crate == null || crate.Parent is not Celestial body) return "no Optimus crate on the ground: the starter cargo is set down beside it";
@@ -105,17 +108,35 @@ internal static class ColonyKit
         double3 e = double3.Normalize(double3.Cross(new double3(0, 0, 1), up));
         double3 n = double3.Cross(up, e);
         // the container 11 m to the crate's west, its open side toward the crate's south (where the stockpiles will likely go)
-        Site s = NewSite(BaseCatalog.Blueprints[BpId], body, c - e * 11 - n * 1.5, -n);
+        return Place(body, c - e * 11 - n * 1.5, -n, crate.Id, false, out ok);
+    }
+
+    /// <summary>The colony cargo ship's second load (user 12-22: "2 tipos de caja, una con materiales ... y la Optimus"): the container let go
+    /// off the cargo lift, set down at <paramref name="atCcf"/>, its open side toward <paramref name="openToward"/>.</summary>
+    public static string LandAt(Celestial body, double3 atCcf, double3 openToward, string near, out bool ok)
+    {
+        // a second cargo ship brings its own supplies (12-24: "20 HLS 20 Cargo en una base"); only the button's free one is once per colony
+        return Place(body, atCcf, -openToward, near, true, out ok);
+    }
+
+    private static string Place(Celestial body, double3 atCcf, double3 fwd, string near, bool crate, out bool ok)
+    {
+        Site s = NewSite(BaseCatalog.Blueprints[BpId], body, atCcf, fwd);
         CompleteNow(s);
         MakeSlots(s);
-        s.Kit = Manifest();
-        // the machines (MiningMachines.Deliver: east of the crate)
-        foreach (string kind in new[] { "prospector", "prospector", "excavator", "excavator" }) MiningMachines.Deliver(kind);
+        // what its ship was loaded with (user 12-25); the button's and a ship from before: the first base's
+        var (parts, machines, modules) = Econ.Cargo.Open(crate ? near : "");
+        s.Kit = parts;
+        // the machines (MiningMachines.Deliver: east of the Optimus crate, or of this one if there is none)
+        foreach (string kind in machines) MiningMachines.Deliver(kind, (body, atCcf));
+        Econ.Money.S.Modules += modules;
         double kg = s.Kit.Sum(kv => kv.Value * BaseCatalog.Of(kv.Key).MassKg);
-        Log.Info($"ColonyKit: starter cargo set down beside {crate.Id}: {s.Name}, {s.Kit.Values.Sum()} parts, {kg / 1000:0.0} t: " +
+        ok = true;
+        Log.Info($"ColonyKit: starter cargo set down beside {near}: {s.Name}, {s.Kit.Values.Sum()} parts, {kg / 1000:0.0} t: " +
                  string.Join(", ", s.Kit.OrderByDescending(kv => kv.Value * BaseCatalog.Of(kv.Key).MassKg).Select(kv => $"{kv.Value} {BaseCatalog.Of(kv.Key).Name}")));
         _logged.Clear();
-        return $"starter cargo set down: {s.Name} ({s.Kit.Values.Sum()} parts, {kg / 1000:0.0} t), 2 prospectors, 2 excavators - stake out the stockpiles";
+        string with = string.Join(", ", machines.GroupBy(m => m).Select(g => $"{g.Count()} x {(Econ.Cargo.Of(g.Key)?.Name ?? g.Key).ToLowerInvariant()}")) + (modules > 0 ? (machines.Count > 0 ? ", " : "") + "a T4 reactor module (POWER, Reactor module sets it on its cradle)" : "");
+        return $"cargo set down: {s.Name} ({s.Kit.Values.Sum()} parts, {kg / 1000:0.0} t){(with.Length > 0 ? ", " + with : "")} - stake out the stockpiles";
     }
 
     private static double _nextWall;
@@ -140,7 +161,7 @@ internal static class ColonyKit
             var wanted = new Dictionary<Item, int>();
             foreach (Site o in Sites)
             {
-                if (o.Complete || o.Kind == "zone" || o.Current == null) continue;
+                if (!o.Building || o.Kind == "zone" || o.Current == null) continue;
                 for (int i = 0; i < o.Current.Elements.Count; i++)
                 {
                     ElementDef el = o.Current.Elements[i];

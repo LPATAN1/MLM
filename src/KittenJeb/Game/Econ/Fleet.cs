@@ -1,0 +1,51 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using KittenJeb.Util;
+using KSA;
+
+namespace KittenJeb.Game.Econ;
+
+/// <summary>What the rockets cost (user 12-25: "las v3 más baratas, las cargo algo más unos 150M, y la HLS unos 200M"; a booster 100 M; filling both 0.5 M) and the
+/// hangar (Hangar.cs): what came back can fly again.</summary>
+internal static partial class Fleet
+{
+    public const double Booster = 100e6, Ship = 100e6, Depot = 100e6, CargoShip = 150e6, Hls = 200e6, Sat = 1e6, Fill = 0.5e6;
+    /// <summary>The flights that fill a ship in orbit for the Moon.</summary>
+    public const int Tankers = 12;
+
+    public enum Upper { None, Ship, Hls, Depot, Cargo }
+
+    /// <summary>What a vehicle is made of, for the books.</summary>
+    public readonly record struct Made(bool Booster, Upper Upper, int Sats);
+
+    /// <summary>How many of each stage a vehicle holds (two ships docked are one vehicle).</summary>
+    public readonly record struct Census(int Boosters, int Ships, int Hls, int Cargo, int Depots, int Sats)
+    {
+        public int Of(Upper u) => u switch { Upper.Ship => Ships, Upper.Hls => Hls, Upper.Cargo => Cargo, Upper.Depot => Depots, _ => Boosters };
+        public int Uppers => Ships + Hls + Cargo + Depots;
+        public bool Any => Boosters + Uppers > 0;
+        public Upper Top => Depots > 0 ? Upper.Depot : Cargo > 0 ? Upper.Cargo : Hls > 0 ? Upper.Hls : Ships > 0 ? Upper.Ship : Upper.None;
+    }
+
+    public static Census Count(IEnumerable<string> parts)
+    {
+        int b = 0, tanks = 0, depot = 0, ship = 0, cargo = 0, sats = 0;
+        foreach (string id in parts)
+        {
+            if (id == "KJV3_BOOSTER_CORE") b++;
+            else if (id.StartsWith("KJ_DEPOT_TANK", StringComparison.Ordinal)) depot++;
+            else if (id == CargoLiftGeo.Nose) cargo++;
+            else if (id == "KJHLS_TANK") tanks++;
+            else if (id is "KJ_STARLINK_V3" or "KJ_STARLINK_V3C") sats++;
+            else if (id == "KJV3_SHIP_CORE") ship++;
+        }
+        return new Census(b, ship, Math.Max(0, tanks - cargo), cargo, depot, sats);
+    }
+
+    public static Made Of(IEnumerable<string> parts) { Census c = Count(parts); return new Made(c.Boosters > 0, c.Top, c.Sats); }
+    public static Census CountOf(Vehicle v) { var l = new List<string>(); foreach (Part p in v.Parts.Parts) l.Add(p.Template.Id); return Count(l); }
+
+    public static double PriceOf(Upper u) => u switch { Upper.Ship => Ship, Upper.Hls => Hls, Upper.Depot => Depot, Upper.Cargo => CargoShip, _ => 0 };
+    public static string NameOf(Upper u) => u switch { Upper.Ship => "Ship V3", Upper.Hls => "HLS", Upper.Depot => "Depot", Upper.Cargo => "Cargo ship", _ => "" };
+}

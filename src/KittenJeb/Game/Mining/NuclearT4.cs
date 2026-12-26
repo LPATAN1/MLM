@@ -500,7 +500,7 @@ internal static class Nuclear
     /// <summary>The module set down from the cargo onto a waiting T4 site (BUILD > POWER > the reactor module).</summary>
     public static string Deliver()
     {
-        Site? s = Sites.FirstOrDefault(x => x.Bp.Id == "nuke_t4" && !x.Complete && x.Current?.Elements.Any(e => e.Delivery) == true);
+        Site? s = Sites.FirstOrDefault(x => x.Bp.Id == "nuke_t4" && x.Building && x.Current?.Elements.Any(e => e.Delivery) == true);
         if (s == null)
         {
             var t4 = Sites.Where(x => x.Bp.Id == "nuke_t4").ToList();

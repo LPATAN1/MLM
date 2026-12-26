@@ -10,7 +10,7 @@ namespace KittenJeb.Game.Base;
 
 /// <summary>Draws the mining (BaseDraw's instanced models, KJBASE): the machines with their moving parts (wheels, arms, drums, the drill string),
 /// the dug ground of the mine zones (each cell's scraped patch on the ground's own slope) and the plant's reject pile. The map is drawn by MiningUi.</summary>
-internal static class MiningDraw
+internal static partial class MiningDraw
 {
     private static readonly double3 One = new(1, 1, 1);
     private static doubleQuat RotX(double a) => doubleQuat.CreateFromAxisAngle(new double3(1, 0, 0), a);
@@ -25,8 +25,10 @@ internal static class MiningDraw
             if (m.Kind == "prospector") Prospector(m, w, vp, frame);
             else if (m.Kind == "bwe") BucketWheel(m, w, vp, frame);
             else if (m.Kind == "truck") Truck(m, w, vp, frame);
+            else if (m.Kind == "hauler") Hauler(m, w, vp, frame);
             else Excavator(m, w, vp, frame);
         }
+        DrillSites(cam, vp, frame);
         foreach (Area a in Areas)
             if (a.Kind == "mine" && MiningWorld.BodyOf(a) is Celestial b) Dug(a, b, cam, vp, frame);
         foreach (BaseWorld.Site s in BaseWorld.Sites)

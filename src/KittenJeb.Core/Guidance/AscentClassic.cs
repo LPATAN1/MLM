@@ -5,29 +5,14 @@ using KittenJeb.Core.Physics;
 
 namespace KittenJeb.Core.Guidance;
 
-/// <summary>Which ascent guidance flies: the classic autopilot's classic ascent (default) or KittenJeb's closed-loop one.</summary>
 public enum AscentMode
 {
-    /// <summary>the classic autopilot classic path in the atmosphere; once in thin air, if the apoapsis is still short, a
-    /// closed-loop (PVG-like) insertion - what the classic autopilot itself uses on real-scale planets. Default.</summary>
     Classic,
     /// <summary>KittenJeb's flight-path-angle gravity turn + insertion.</summary>
     KittenJeb,
-    /// <summary>the classic autopilot classic exactly, to the letter (pitch 0 after the turn end until the apoapsis is reached).</summary>
     ClassicPure,
 }
 
-/// <summary>
-/// the classic autopilot 2's classic ascent path (the classic autopilotModuleAscentClassicPathMenu / AscentClassicProfile), same formulas and
-/// defaults, with its "auto path" scaled to the planet's own atmosphere (KSA real-scale Earth instead of Kerbin):
-///   vertical ascent until altitude >= 5 % of the atmosphere AND surface speed >= 18.5^3/64 = 98.9 m/s,
-///   pitch = 90 - ((h - start) / (end - start))^0.4 * (90 - endAngle), end = min(85 % of the atmosphere, target),
-///   attitude limited to 5 deg of angle of attack, the limit fading out (growing) below 2500 Pa like the classic autopilot,
-///   heading from the classic autopilot's HeadingForLaunchInclination (the horizontal velocity still missing for the target
-///   plane, not the present velocity: no yaw chasing), throttle cut when the apoapsis reaches the target
-///   (throttled down over the last part, ThrottleToRaiseApoapsis), coast to the edge of the atmosphere topping up
-///   the apoapsis, circularise at apoapsis.
-/// </summary>
 public sealed partial class AscentGuidance
 {
     public const double MjAutoTurnPercent = 0.05;
@@ -36,25 +21,18 @@ public sealed partial class AscentGuidance
 
     private double MjAtmo(PlanetModel p) => p.HasAtmosphere ? p.AtmosphereHeight : 0;
 
-    /// <summary>the classic autopilot VerticalAscentEnd(): turn start altitude.</summary>
     public double MjTurnStartAltitude(PlanetModel p) => Settings.MjAutoPath
         ? (p.HasAtmosphere ? MjAtmo(p) * MjAutoTurnPercent : 25)
         : Settings.MjTurnStartAltitude;
 
-    /// <summary>the classic autopilot autoTurnStartVelocity: 18.5^3 / 64 m/s.</summary>
     public double MjTurnStartVelocity(PlanetModel p) => Settings.MjAutoPath
         ? (p.HasAtmosphere ? MjAutoTurnSpdFactor * MjAutoTurnSpdFactor * MjAutoTurnSpdFactor * 0.015625 : 0)
         : Settings.MjTurnStartVelocity;
 
-    /// <summary>the classic autopilot autoTurnEndAltitude: min(85 % of the atmosphere, target altitude).</summary>
     public double MjTurnEndAltitude(PlanetModel p) => Settings.MjAutoPath
         ? (p.HasAtmosphere ? System.Math.Min(MjAtmo(p) * 0.85, Settings.TargetAltitude) : Settings.TargetAltitude * 0.3)
         : Settings.MjTurnEndAltitude;
 
-    /// <summary>
-    /// the classic autopilot's turn shape exponent (0.4). The profile selector only changes it, as a the classic autopilot pilot would: Lofted
-    /// (or Auto for a vehicle with a lot of KSA drag per mass) turns more slowly and leaves the dense air steeper.
-    /// </summary>
     public double MjShape => EffectiveProfile switch
     {
         AscentProfile.Lofted => System.Math.Max(Settings.MjTurnShapeExponent, LoftedShape),
@@ -64,7 +42,6 @@ public sealed partial class AscentGuidance
 
     public static double LoftedShape = 0.6;
 
-    /// <summary>the classic autopilot FlightPathAngle(altitude): the pitch the classic path flies.</summary>
     public double MjPitch(PlanetModel p, double altitude)
     {
         double start = MjTurnStartAltitude(p);
@@ -75,7 +52,6 @@ public sealed partial class AscentGuidance
         return MathUtil.Clamp(90.0 - f * (90.0 - Settings.MjTurnEndAngle), 0.01, 90.0);
     }
 
-    /// <summary>the classic autopilot HeadingForInclination (degrees from north).</summary>
     private static double MjHeadingForInclination(double incDeg, double latDeg)
     {
         double c = System.Math.Cos(incDeg * MathUtil.Deg2Rad) / System.Math.Cos(latDeg * MathUtil.Deg2Rad);
@@ -89,11 +65,6 @@ public sealed partial class AscentGuidance
         return ((90 - angleFromEast) % 360 + 360) % 360;
     }
 
-    /// <summary>
-    /// the classic autopilot HeadingForLaunchInclination: steer the horizontal velocity towards the circular-orbit velocity of the
-    /// target plane (so the Earth's rotation is compensated); depends on the orbital velocity, not on where the nose
-    /// happens to point.
-    /// </summary>
     private double MjHeading(in LocalFrame frame, Vec3 r, Vec3 v, PlanetModel p)
     {
         var (lat, _) = Geo.LatLonFromDirection(r);
@@ -107,7 +78,6 @@ public sealed partial class AscentGuidance
         return (hd % 360 + 360) % 360;
     }
 
-    /// <summary>the classic autopilot's AoA limiter: keep the attitude within maxAoA of the surface velocity; the limit grows below the fade-out pressure.</summary>
     private Vec3 MjLimitAoA(Vec3 desired, Vec3 vSurf, double q)
     {
         if (!(Settings.MaxAoA > 0) || vSurf.Length < 1) return desired;
@@ -117,7 +87,6 @@ public sealed partial class AscentGuidance
         return MathUtil.LimitAngle(desired, vSurf.Normalized(), limit);
     }
 
-    /// <summary>the classic autopilot ThrottleToRaiseApoapsis: full throttle while the apoapsis is in the atmosphere, then ease off as it nears the target.</summary>
     private double MjThrottleToRaiseApoapsis(PlanetModel p, double ap)
     {
         double target = Settings.TargetAltitude;
@@ -142,7 +111,6 @@ public sealed partial class AscentGuidance
             Events.Add(s.Time, Inv($"liftoff (classic path: turn from {MjTurnStartAltitude(planet) / 1000:0.0} km / {MjTurnStartVelocity(planet):0} m/s to {MjTurnEndAltitude(planet) / 1000:0.0} km, shape {MjShape:0.00})"));
             Phase = AscentPhase.VerticalClimb;
         }
-        // stop the intermediate burn when the apoapsis reaches the target (the classic autopilot: mode = CoastToApoapsis)
         if (ap > Settings.TargetAltitude && Phase is AscentPhase.VerticalClimb or AscentPhase.GravityTurn)
         {
             Events.Add(s.Time, Inv($"MECO: apoapsis {ap / 1000:0.0} km reached, coasting to apoapsis"));
@@ -171,9 +139,6 @@ public sealed partial class AscentGuidance
             }
         }
 
-        // real-scale planets: past the classic turn (or out of the dense air past max-Q) with the apoapsis still
-        // short, the classic path would push horizontally and a low-thrust upper stage falls back - hand over to
-        // the closed-loop insertion, as the classic autopilot does with PVG on real-scale planets
         if (Settings.Mode == AscentMode.Classic && Phase == AscentPhase.GravityTurn)
         {
             bool thinAir = Diag.MaxQSeen > 0 && q < 0.1 * Diag.MaxQSeen && alt > 0.35 * MjTurnEndAltitude(planet);

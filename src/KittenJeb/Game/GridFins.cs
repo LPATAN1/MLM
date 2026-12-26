@@ -26,14 +26,8 @@ namespace KittenJeb.Game;
 internal static class GridFins
 {
 
-    /// <summary>Panel of a fin inside a part (part frame), for parts converted from the old part format.</summary>
     internal readonly record struct PanelDef(double3 Position, double3 Hinge, double3 Through, double Area, double MaxDeflection, bool Gimbal, double Dlc = 0);
 
-    /// <summary>
-    /// Fin panels per part template: KittenJeb's own fins (Parts/GridFins/gridfins.json, written by
-    /// tools/gridfins/generate_kre.py) and parts converted from the old part format (mods/KittenJebParts/gridfins.json). A panel
-    /// with "gimbal" is drawn on a gimbaled subpart that KittenJeb turns with the deflection.
-    /// </summary>
     private static Dictionary<string, PanelDef[]>? _panels;
 
     internal static Dictionary<string, PanelDef[]> Panels
@@ -340,12 +334,6 @@ internal static class GridFins
     /// <summary>LAND (or any KittenJeb autopilot) is flying the fins this tick; manual/SAS fin control stands by.</summary>
     public static void MarkAutopilot(State st) => st.AutopilotAt = KsaBridge.Now;
 
-    /// <summary>
-    /// Fins as the old part format control surfaces when no autopilot drives them: the pilot's pitch/yaw/roll keys deflect them
-    /// for the corresponding torque (full key = full deflection), and with no input they damp the rotation
-    /// (like SAS acting through the old part format control surfaces). Deployed automatically while descending through the air
-    /// unless the pilot chose otherwise.
-    /// </summary>
     private static void ManualControl(Vehicle vehicle, State st, double now)
     {
         double dt = double.IsFinite(st.LastManual) ? System.Math.Clamp(now - st.LastManual, 0, 0.2) : 0;
@@ -380,8 +368,6 @@ internal static class GridFins
             Vec3 torque;
             if (ctrl.LengthSquared > 0)
             {
-                // same mapping as KSA's own TVC: control-frame command -> body frame. Ask for more torque than the
-                // fins can give so they go to full deflection, like a the old part format control surface at full stick.
                 Vec3 dir = KsaBridge.V(KsaBridge.D(ctrl).Transform(vehicle.Helm2Body));
                 double q = 0.5 * c.density * c.airBody.LengthSquared;
                 double lever = System.Math.Sqrt(System.Math.Max(st.Body.PlanformArea, 1));
@@ -418,7 +404,7 @@ internal static class GridFins
         {
             if (!Panels.TryGetValue(part.Template.Id, out var panels)) continue;
             doubleQuat r = part.Asmb2VehicleAsmb;
-            double ks = PartScale.Of(part);   // PartScale: panel positions s, area s^2 (the old part format ctrlSurfaceArea / dlc)
+            double ks = PartScale.Of(part);
             foreach (KeyframeAnimationModule a in part.Modules.Get<KeyframeAnimationModule>()) anims.Add(a);
             var subGimbals = new List<GimbalController>();
             foreach (Part sp in part.SubParts)
@@ -476,7 +462,6 @@ internal static class GridFins
         // flies the vehicle (it steers the glide with it). Never on a normal ascent.
         double now = KsaBridge.Now;
         bool landing = now - st.AutopilotAt < 1.0 && now >= st.AutopilotAt;
-        // with the experimental the old part format aerodynamics on, the body's lift comes from the part model instead
         bool body = Config.Current.BodyLift && !AeroCubes.Active && st.Body.Valid && (fins || landing);
         st.Physics = fins || body
             ? new Snapshot

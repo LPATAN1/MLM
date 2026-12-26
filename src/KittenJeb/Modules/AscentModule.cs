@@ -62,7 +62,6 @@ internal sealed class AscentModule : AutopilotModule
         {
             Log.Info($"'{Vehicle.Id}': launch - activating first stage");
             VehicleControl.ActivateNextStage(Vehicle);
-            // the old tower set launch mount: its "Trench Effect" engine is staged with the rocket (flame-bucket steam)
             foreach (KSA.Part pp in Vehicle.Parts.Parts)
                 if (pp.Template.Id.StartsWith("KJGSE_PAD", System.StringComparison.Ordinal) && !Game.PadLaunch.NoWater) Game.PadEffects.OnLiftoff(pp);
             if (_starship && !Config.Current.Starship.StaggeredStart && EngineModes.Read(Vehicle).Middle > 0)

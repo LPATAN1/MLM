@@ -68,7 +68,6 @@ public sealed class CameraDef
     public float FovDeg { get; set; } = 60;
     /// <summary>Size of this camera's feed in the mission-control grid, as a share of one column (1 = one column).</summary>
     public float FeedScale { get; set; } = 1;
-    /// <summary>Built-in camera of a converted part (cameras.json, the old part format HullCamera modules): its index, -1 = none.</summary>
     public int CamIndex { get; set; } = -1;
 }
 
@@ -89,8 +88,9 @@ public sealed class Settings
     public bool FeedPlumes { get; set; } = true;
     /// <summary>Sky, clouds and ocean in the feeds (Scene.cs: copies of KSA's renderers per feed).</summary>
     public bool FeedSky { get; set; } = true;
-    /// <summary>KittenCam's windows stay on screen (and the feeds keep updating) when the HUD is hidden with F2.</summary>
-    public bool ShowWithoutHud { get; set; } = true;
+    /// <summary>KittenCam's windows stay on screen when the HUD is hidden with F2 (off by default, user 12-22: F2 hides
+    /// every menu; the camera keys and the main-view camera keep working either way).</summary>
+    public bool KeepWindowsOnF2 { get; set; } = false;
     /// <summary>Cameras per vehicle name.</summary>
     public Dictionary<string, List<CameraDef>> Vehicles { get; set; } = new();
 

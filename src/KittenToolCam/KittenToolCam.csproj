@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    KittenToolCam: cinematic cameras for Kitten Space Agency (in the spirit of old classic camera mods), loaded by StarMap.
+    KittenToolCam: cinematic cameras for Kitten Space Agency, loaded by StarMap.
     Stationary fly-by, chase and keyframed path cameras on the main view. Stand-alone; plays along with KittenCam.
   -->
   <PropertyGroup>

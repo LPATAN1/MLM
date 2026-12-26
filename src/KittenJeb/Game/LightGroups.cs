@@ -10,12 +10,6 @@ using KSA;
 
 namespace KittenJeb.Game;
 
-/// <summary>
-/// the old part format ModuleLight groups of converted parts (the launch tower set tower strip / core lights, launch-mount spotlights, chopstick and
-/// QD arm lights): each group switched on/off on its own, blinking, and scaled by its "Intensity Multiplier" (the old tower set
-/// ModuleLightIntensityTweaker, 0.1..30) - KSA has one light switch per part. mods/KittenJebParts/lights.json (written by
-/// tools/ksp2ksa) lists the KSA &lt;Light&gt; ids of every group. Like the old part format, every group starts switched off.
-/// </summary>
 internal static class LightGroups
 {
     internal sealed class Group
@@ -31,7 +25,7 @@ internal static class LightGroups
         public bool On;
         public double Multiplier = 1;
         public bool Blink;
-        public double BlinkRate = 1;       // Hz, old blink range 0.2..2
+        public double BlinkRate = 1;
     }
 
     private static Dictionary<string, List<Group>>? _parts;            // part template id -> groups
@@ -106,7 +100,6 @@ internal static class LightGroups
         return st;
     }
 
-    /// <summary>the old part format light groups of a part template (empty if none).</summary>
     public static IReadOnlyList<Group> GroupsOf(string partId)
     {
         Load();
@@ -126,7 +119,6 @@ internal static class LightGroups
                 double t = KsaBridge.Now * st.BlinkRate;
                 if (t - System.Math.Floor(t) >= 0.5) return false;
             }
-            // intensity: the converted value is for the the old part format default multiplier; scale to the chosen one
             if (!BaseIntensity.TryGetValue(__instance.TemplateId, out float baseI))
             {
                 baseI = __instance.Template.Intensity.Value;

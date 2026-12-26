@@ -35,8 +35,7 @@ internal static class StarAntRail
     {
         get
         {
-            Vehicle? ship = ShipNear();
-            if (ship != null && (CargoLift.Moving(ship) || CargoLift.Fetching || CargoLift.AutoText.Length > 0)) return 1;
+            if (CargoLift.AnyBusy()) return 1;
             if (StarAntCarry.Jobs.Any(j => j.Boarding)) return 1;
             if (AnyOnPlatform()) return 1;
             return Busy() ? MaxWarp : double.PositiveInfinity;
@@ -172,8 +171,7 @@ internal static class StarAntRail
     {
         why = "";
         double cap = double.PositiveInfinity;
-        Vehicle? ship = ShipNear();
-        if (ship != null && (CargoLift.Moving(ship) || CargoLift.Fetching || CargoLift.AutoText.Length > 0)) { why = "the lift is in use"; cap = 10; }
+        if (CargoLift.AnyBusy()) { why = "the lift is in use"; cap = 10; }
         bool moving = StarAntCarry.Jobs.Count > 0, onLift = false;
         if (Universe.CurrentSystem != null)
             foreach (Vehicle k in Universe.CurrentSystem.All.OfType<Vehicle>())

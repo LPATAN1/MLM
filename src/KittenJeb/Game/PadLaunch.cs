@@ -7,18 +7,6 @@ using KSA;
 
 namespace KittenJeb.Game;
 
-/// <summary>
-/// PADB launch sequence: a Starship / Super Heavy stack standing on the old tower set Pad B (launch mount the old tower body, tower the old tower body,
-/// ship quick-disconnect arm the old tower body) launches in the real Starbase order (user 10-09, Flight 14), quick - the engines
-/// burn only ~3 s on the pad (user 10-09); the animations keep their own speed, the steps overlap:
-///   T-10   pad connected (hold-down clamps extended on the booster, booster QDs in, ship QD on the ship)
-///   T-5    deluge: flame trench first, the mount's top deck ~0.6 s later
-///   T-3    ignition (centre ring); +0.6 s ship QD plate / hoses off; +0.85 s its arm swings away
-///   +1.2 s full thrust (outer ring): booster QDs retract; +0.2 s the hold-down clamps
-///   clamps 3/4 of the way out (~+3 s): the mount decoupler fires, the vehicle lifts off straight
-/// Clip directions measured on the the old tower set rigs (tools: 0 = connected / closed, 1 = retracted / open; platform 1 = out).
-/// Ascent tab: the "PADB" box is ticked by itself when a vehicle has the pad.
-/// </summary>
 internal static class PadLaunch
 {
     private const string Mount = "KJGSE_PAD", Sqd = "KJGSE_QD";
@@ -39,7 +27,6 @@ internal static class PadLaunch
 
     private static readonly ConditionalWeakTable<Vehicle, Seq> States = new();
 
-    /// <summary>The vehicle stands on the old tower set Pad B with a Starship booster or ship on it.</summary>
     public static bool Detect(Vehicle v)
     {
         try
@@ -175,7 +162,6 @@ internal static class PadLaunch
         {
             if (s.Step == 0)
             {
-                // the mount's decoupler (its docking node in the old part format) must not go with the first stage: only at release
                 SetDecoupler(v, s.Mount, false, false);
                 // KSA only poses a clip's subparts while it moves: a freshly spawned mount sat at time 0 shows the
                 // model's rest mesh (hold-downs retracted - user 10-09). A small move forces the connected pose first.
@@ -344,6 +330,7 @@ internal static class PadLaunch
             s.Status = "liftoff";
             s.LiftoffAt = KsaBridge.Now;
             HlsScreens.LiftoffAt = KsaBridge.Now;
+            Econ.Fleet.Liftoff(v.Id);
             PartFailureLog.Watch(v);     // CONTACT lines: which of the stack's parts touches the pad
             Log.Info($"'{v.Id}': PADB liftoff - the vehicle left the launch mount");
         }

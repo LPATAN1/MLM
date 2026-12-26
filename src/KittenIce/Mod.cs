@@ -25,9 +25,11 @@ public sealed class Mod
             bool shader = IceShader.Install(_harmony);
             bool render = IceRender.Install(_harmony);
             bool tanks = IceConvert.Install(_harmony);
+            IceConvert.ConvertWorn();
             bool menu = TryPatch(AccessTools.Method(typeof(Program), "DrawProgramMenusHook", Type.EmptyTypes), postfix: nameof(MenuPostfix));
             bool fps = TryPatch(AccessTools.Method(typeof(Program), "DrawFps", Type.EmptyTypes), postfix: nameof(DrawFpsPostfix));
-            Log.Info($"hooks: shader={shader} render={render} tanks={tanks} menu={menu} no-hud={fps}");
+            bool mirror = TryPatch(AccessTools.Method(typeof(KSA.Rendering.VesselReflectionProbe), "Excludes"), postfix: nameof(ProbeExcludesPostfix));
+            Log.Info($"hooks: mirror={mirror} shader={shader} render={render} tanks={tanks} menu={menu} no-hud={fps}");
         }
         catch (Exception ex)
         {
@@ -50,6 +52,20 @@ public sealed class Mod
             Log.Error($"hook {target.Name} failed", ex);
             return false;
         }
+    }
+
+    /// <summary>The cube the steel mirrors is filmed from the vessel's middle, as if all in it were far away. What stands beside the vessel came out
+    /// in the wrong place: the caught booster's dome mirrored the chopsticks and the tower from below (user 12-23: "como si ese reflejo no fuera
+    /// posible"). So vessels that close stay out of it; the sky, the clouds, the ground and what is farther off stay in.</summary>
+    private static void ProbeExcludesPostfix(KSA.Rendering.VesselReflectionProbe __instance, IViewport inViewport, Vehicle inVehicle, ref bool __result)
+    {
+        try
+        {
+            if (__result || Settings.Current.SteelMirror <= 0 || __instance.Target is not { } target || !inViewport.Is(ViewportType.ReflectionProbe)) return;
+            double near = 3.0 * target.BoundingSphereRadiusBody + inVehicle.BoundingSphereRadiusBody + 10;
+            __result = (inVehicle.GetPositionEcl() - target.GetPositionEcl()).Length() < near;
+        }
+        catch (Exception ex) { Log.Debug($"mirror filter: {ex.Message}"); }
     }
 
     private static void MenuPostfix()

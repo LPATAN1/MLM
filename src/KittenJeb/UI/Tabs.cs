@@ -169,7 +169,6 @@ internal static partial class MainWindow
         DrawAscentPlanner(v, s, engaged);
 
         ImGui.Spacing();
-        // the old tower set Pad B under the stack: Starbase-style countdown before the ascent (ticked by itself)
         bool padb = !engaged && PadLaunch.Detect(v);
         if (padb)
         {

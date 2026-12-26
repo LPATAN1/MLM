@@ -207,7 +207,7 @@ internal static class SciScreens
                 break;
         }
         // the tabs along the bottom, touched with the mouse
-        float2 mouse = ImGui.GetMousePos();
+        float2 mouse = HlsCrew.Pointer();
         for (int i = 0; i < 4; i++)
         {
             double u0 = i / 4.0 + 0.01, u1 = (i + 1) / 4.0 - 0.01, v0 = 0.86, v1 = 0.99;

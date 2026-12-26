@@ -361,7 +361,6 @@ internal static class StarshipControl
         Vec3 aAx = noseBody * Vec3.Dot(alpha, noseBody);
         Vec3 torque = aAx * iAx + (alpha - aAx) * iLat;
 
-        // flap trim by phase (the old ship parts: belly 50 deg / flip: fore 0, aft 90 / landing: the part's landing angle)
         double errDeg = e.Length * MathUtil.Rad2Deg;
         bool burning = cmd.EngineOn;
         // the flip trim (fore folded, aft out) pitches the nose up once: after the ship has come upright it would only
@@ -376,8 +375,6 @@ internal static class StarshipControl
         {
             var d = st.Units[i].Def;
             trim[i] = belly ? d.Deploy : flipping ? (flaps[i].Fore > 0 ? d.Lo : d.Hi) : d.Landing;
-            // tower catch: the the old ship parts V3 landing angle is the flaps' stop (78): with all four there they give no roll at all
-            // (the roll then hung 15-24 deg off the arms, 10-03 tests 6-7); some margin below it
             if (!belly && !flipping && guidance.UprightBellyAxis.IsFinite && Config.Current.Starship.ShipFlapRollMargin > 0)
                 trim[i] = System.Math.Max(d.Lo, System.Math.Min(trim[i], d.Hi - Config.Current.Starship.ShipFlapRollMargin));
         }

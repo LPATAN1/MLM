@@ -22,7 +22,7 @@ namespace KittenJeb.Game;
 ///  - Called back, it walks to the foot of the ramp, becomes drawn again there, walks up, in, to its place, turns, steps up onto its foot rest: back on charge.
 /// Every robot is drawn the same way: its 15 segments (KJ_OPTVIS) instanced, posed by OptimusAnim. The kitten model of the KittenEva is never drawn.
 /// </summary>
-internal static class Optimus
+internal static partial class Optimus
 {
     public enum Where { Seat, Inside, Out }
     public enum FallState { None, Down, GettingUp }
@@ -62,7 +62,7 @@ internal static class Optimus
         public double JumpAt;
         public bool JumpLatch;                       // the key still held after a jump: no second one until it is let go
         // walking smarter (user 11-10): stuck -> a detour to one side; blocked for good -> gives up
-        public double Speed, SlowFor, GoodFor, DetourUntil, UnstickWall;
+        public double Speed, SlowFor, GoodFor, DetourUntil, UnstickWall, GhostUntil;
         public int Detours, DetourSide = 1;
         // the base (user 11-10, Game/Base): the tool in its hand, the part it carries, how it works, where it faces while working
         public Base.Tool Tool;
@@ -85,6 +85,8 @@ internal static class Optimus
         public double YieldAt;                       // when it last stepped aside (not again for 3 s)
         // walking under a big warp (user 11-12): on rails, put on the ground where its own walk takes it (as the mining machines)
         public bool RailOn;
+        /// <summary>Parked on rails even if KSA does not call it Grounded (UpdateFrozen).</summary>
+        public volatile bool ForcePark;
         /// <summary>11-20 (user: LOX and water "tan irregular"): where its rail steps took it is still good - kept when KSA takes it off rails for a
         /// moment under warp (x86400 -> x120: all fourteen re-read KSA's stale body, the T2's crew sent back 350 m to the colony and the refinery
         /// left with no crew). Dropped when it goes in, and once back in physics.</summary>
@@ -98,10 +100,24 @@ internal static class Optimus
         public double AirSince = double.NaN;         // off the ground without a jump since (game time)
         public int Fetched;                          // how often it was set back on it
 
+        // a lunar robot (Farm/OptimusLunar.cs, 12-25): its factory; the crate whose racks it uses is its CrateId
+        public bool Lunar;
+        public int HomeSite, PortK = -1;
+        /// <summary>The charging station it is going to or standing at, and its place there (RobotChargers); 0: its own port.</summary>
+        public int ChargeSite, ChargeK;
+        public int DockK = -1;                       // a lunar robot's dock at its factory while it charges there (Optimus.DockOf)
+        public long ChargeRetry;
+        public double NoPowerS;                      // plugged in and getting nothing since (game seconds)
+        public long SpawnAsked, CrateLookAt;
+        /// <summary>Its place in the rows by a crate or a site: behind the crate's own 14.</summary>
+        public int Place => Lunar ? Seat + 14 : Seat;
+
         public Bot(int seed) { Anim = new OptimusAnim(seed); }
         public string VehicleId => $"Optimus {Name}";
     }
 
+    /// <summary>Kept back for the walk to its port (over the 2 % where it stops).</summary>
+    public const double ReserveFrac = 0.025;
     public const double WalkMps = 0.75, TurnRadS = 2.2, ChargeW = 2500, StepGapS = 2.5;
     public static double DrainW => 180 * Base.Research.M(Base.Stat.RobotDrain);
     public static double IdleW => 40 * Base.Research.M(Base.Stat.RobotDrain);
@@ -120,7 +136,7 @@ internal static class Optimus
     public static KittenLocomotionTuning TuningFor(Bot b)
     {
         KittenLocomotionTuning t = KittenLocomotionTuning.Current;
-        t.WalkSpeed = WalkSpeed * (float)Math.Clamp(b.WalkScale * b.ApproachScale, 0.2, 1.5);
+        t.WalkSpeed = WalkSpeed * (float)(Pace(b) * Math.Clamp(b.WalkScale * b.ApproachScale, 0.2, 1.5));
         t.RunSpeed = RunSpeed;
         t.TractionFrictionCoeff = 1.5f;
         t.JumpDeltaV = JumpDv;
@@ -210,8 +226,23 @@ internal static class Optimus
         // back to work only after 2 s at x10 or less (11-11 log: the warp went x30 / x10 / x30 within seconds - they woke and froze each time)
         if (want) _lowSince = double.NaN;
         else if (Frozen) { if (double.IsNaN(_lowSince)) _lowSince = wall; if (wall - _lowSince < 2) return; }
-        if (want == Frozen) return;
+        if (want == Frozen)
+        {
+            // 12-23: one that KSA's feet do not call Grounded (fallen, or put back a little high) was never parked: the whole colony waited for it in full
+            // physics (10 s and more). After a second it is parked as it is, on its feet
+            if (Frozen && wall - _frozenAt > 1)
+                foreach (Bot fb in AllBots())
+                    if (!fb.ForcePark && fb.At == Where.Out && fb.Body is KittenEva fk && !fk.IsDisposed && FrozenNow(fk) && !fk.Situation.IsOnRails())
+                    {
+                        Log.Info($"Optimus {fb.Name}: not on rails by itself ({fk.LocomotionState.Mode}, {fb.Fall}, {fk.Situation}) - parked on its feet");
+                        fb.Fall = FallState.None;
+                        fb.ForcePark = true;
+                    }
+            return;
+        }
         Frozen = want;
+        _frozenAt = wall;
+        if (!want) HlsPark.ReleaseShips();
         // back to physics (user 11-14: "al bajar el warp los robots se hacen tp hacia atrás, como un rollback"): KSA's own body may not be where our
         // rail steps took it (KSA 5707 steps landed vehicles on rails in their bubble and commits its states over a write from the main thread, as the
         // vent showed) - measured here, and the body put where the robot really is through KSA's own teleport queue before it takes it again
@@ -229,7 +260,7 @@ internal static class Optimus
                     }
                     catch (Exception ex) { Log.Debug($"Optimus {rb.Name}: rail drift check failed ({ex.Message})"); }
                 }
-        foreach (Bot rb in AllBots()) { rb.RailOn = false; rb.RailHas = false; }
+        foreach (Bot rb in AllBots()) { rb.RailOn = false; rb.RailHas = false; rb.ForcePark = false; }
         int n = 0;
         foreach (Bot b in AllBots())
         {
@@ -252,7 +283,7 @@ internal static class Optimus
         Log.Info($"Optimus: {(want ? (HoldAll ? "frozen in place" : "on rails, working under warp") : "back to physics")} ({n} out, warp x{speed:0}{(HoldAll ? ", held by the button" : "")})");
     }
 
-    private static double _frozenLogAt;
+    private static double _frozenLogAt, _frozenAt;
     private static double _lowSince = double.NaN;
 
     /// <summary>Frozen: every 5 s in the log how many are on rails, and whether KSA steps the bubble the cheap way (measuring the warp, 11-11).</summary>
@@ -340,7 +371,7 @@ internal static class Optimus
     private static double3 Muster(Bot b, int sy)
     {
         double rampRun = Math.Sqrt(C.RampL * C.RampL - C.RampZ * C.RampZ);
-        int i = b.Seat % 7, row = b.Seat / 7;
+        int i = b.Place % 7, row = b.Place / 7;
         int side = i % 2 == 0 ? -1 : 1, col = i / 2;
         return new double3(AisleX + side * (WayHalf + 0.5 + col * 0.75), sy * (C.L / 2 + rampRun + 1.0 + row * 0.9), 0);
     }
@@ -444,6 +475,7 @@ internal static class Optimus
     public static string Recall(Bot b)
     {
         if (b.At != Where.Out || b.Body == null) return "";
+        if (b.Lunar) return GoCharge(b);
         Vehicle? crate = CrateOf(b);
         if (crate == null) return "its crate is not here";
         BaseJobs.Release(b, "called back");
@@ -515,7 +547,7 @@ internal static class Optimus
     private static readonly doubleQuat RobotToBody = KittenJeb.Modules.DockJets.FromAxes(Ya, Xa, -Za);
     private static readonly doubleQuat CrateBToAsmb = KittenJeb.Modules.DockJets.FromAxes(Mb(Xa), Mb(Ya), Mb(Za));
 
-    private static double3 CrateToCcf(Vehicle crate, double3 b)
+    internal static double3 CrateToCcf(Vehicle crate, double3 b)
     {
         PhysicsStates st = crate.GetPhysicsStatesMutable();
         PhysicsStates.GetStatesCcf(in st.Origin, in st.Kinematic, out double3 pos, out double3 _, out doubleQuat body2Ccf);
@@ -580,6 +612,7 @@ internal static class Optimus
             foreach (Bot b in bots)
                 if (b.At == Where.Out && b.Body != null && !bodies.ContainsKey(b.VehicleId))
                 { b.Body = null; b.At = Where.Seat; (b.KinPos, b.KinYaw) = SeatPose(b.Seat); b.Task = "LOST"; }
+        UpdateLunar(crates);
         // under warp (Working): in steps of 0.25 s, up to 60 s a frame, the jobs stepped with them (BaseJobs, not from BaseWorld then); else one step a frame
         bool working = Working;
         int n = working ? Math.Clamp((int)Math.Ceiling(dt / RailStepS), 1, (int)(RailMaxFrameS / RailStepS)) : 1;
@@ -613,6 +646,7 @@ internal static class Optimus
         // "Optimus 1-3"
         if (!id.StartsWith("Optimus ", StringComparison.Ordinal)) return null;
         string[] p = id[8..].Split('-');
+        if (p.Length == 2 && p[0].StartsWith('L') && int.TryParse(p[0][1..], out int site) && int.TryParse(p[1], out int dock) && dock is >= 1 and <= MaxLunar) return LunarAt(site, dock - 1);
         if (p.Length != 2 || !int.TryParse(p[0], out int n) || !int.TryParse(p[1], out int k)) return null;
         foreach (Vehicle c in crates.Values)
             if (OptimusCrate.Of(c).Number == n && k >= 1 && k <= OptimusCrate.Seats) return BotsOf(c)[k - 1];
@@ -626,6 +660,7 @@ internal static class Optimus
         {
             case Where.Seat:
             {
+                if (b.Lunar) { b.Task = "AT THE FACTORY"; break; }
                 b.Task = b.Battery < 0.999 ? "CHARGING" : "STANDBY";
                 if (crate != null && dt > 0)
                 {
@@ -684,7 +719,7 @@ internal static class Optimus
                     if (Math.Abs(dy) > 0.02) b.KinYaw += Math.Sign(dy) * Math.Min(Math.Abs(dy), TurnRadS * dt);
                     else
                     {
-                        double sp = rest ? 0.35 : WalkMps;
+                        double sp = rest ? 0.35 : WalkMps * Pace(b);
                         double stepLen = Math.Min(sp * dt, d.Length());
                         double3 move = double3.Normalize(d) * stepLen;
                         b.KinPos += move;
@@ -824,19 +859,23 @@ internal static class Optimus
         double sp = new double3(vb.X, vb.Y, 0).Length();
         b.Speed = sp;
         if (!rail) Unstick(b, pos, upCcf, sp, dt);
-        b.Battery =Math.Max(0, b.Battery - (IdleW + DrainW * Math.Min(1, sp / 1.2)) * dt / CapJ);
+        // never under its reserve while its crate is there (12-23: at 2 % it stopped for good, even plugged in to its port, and no charge ever woke it)
+        b.Battery = Math.Max(crate != null || b.Lunar || b.ChargeSite != 0 ? ReserveFrac : 0, b.Battery - (IdleW + DrainW * Math.Min(1, sp / 1.2)) * dt / Cap(b));
         if (crate != null) b.TempC += ((rail ? SunlitThisFrame(crate) : CrateSunlit(crate) ? 45 : -40) - b.TempC) * Math.Min(1, dt / 3600);
-        if (charging && crate != null && dt > 0)
+        if (charging && (crate != null || b.Lunar || b.ChargeSite != 0) && dt > 0)
         {
-            OptimusCrate.State s = OptimusCrate.Of(crate);
-            double take = Math.Min(Math.Min(ChargeW * dt, (1 - b.Battery) * CapJ), s.BankJ);
-            s.BankJ -= take;
-            b.Battery = Math.Min(1, b.Battery + take / CapJ);
+            double take = PlugJ(b, crate, Math.Min(ChargeW * dt, (1 - b.Battery) * Cap(b)), dt);
+            b.Battery = Math.Min(1, b.Battery + take / Cap(b));
+            // plugged in and nothing comes (its crate's bank empty, the grid down): after two minutes to another place that has power, if there is one
+            b.NoPowerS = take > 0 || b.Battery >= 0.999 ? 0 : b.NoPowerS + dt;
+            if (b.NoPowerS > 120) { b.NoPowerS = 0; if (RobotChargers.Nearest(b, pos, k.Parent?.Id ?? "", 5000).s != null) GoCharge(b); }
             if (b.Battery >= 0.999)
             {
                 // full: unplugs and steps forward, away from the wall
+                b.Goal = PortCcf(b, crate, true);
                 b.Task = "WALKING";
-                b.Goal = CrateToCcf(crate, PortApproach(b.Seat));
+                b.PortK = b.DockK = -1;
+                b.ChargeSite = 0;
                 Log.Info($"Optimus {b.Name}: charged, unplugged");
             }
         }
@@ -862,12 +901,12 @@ internal static class Optimus
                 b.Goal = null;
                 b.Task = "IDLE";
                 if (b.Returning && crate != null) StepIn(b, crate, k);
-                else if (b.ToPort && crate != null)
+                else if (b.ToPort && PortCcf(b, crate, false) is double3 dock)
                 {
                     // at the port's front: turns its back to the wall and walks backwards onto the connector (user 11-06)
                     b.ToPort = false;
                     b.Backing = true;
-                    b.Goal = CrateToCcf(crate, PortDock(b.Seat));
+                    b.Goal = dock;
                     b.Task = "DOCKING";
                 }
                 else if (b.Backing)
@@ -880,7 +919,10 @@ internal static class Optimus
         }
         // low: to its port by itself
         // (user 11-11: "lo que baje del 20 % que se vaya a cargar solo"): any robot standing with nothing to do - idle, standing by, waiting - not only "IDLE"
-        if (b.Battery < 0.20 && b.Goal == null && !b.Task.StartsWith("CHARGING") && b.Task != "BATTERY FLAT" && Base.BaseJobs.Of(b) == null && crate != null) GoCharge(b);
+        // (12-24: 0.30 for the free hands, 0.22 for a crew: what BaseJobs asks of them to give them work - between 20 and 30 % they neither worked nor charged)
+        if (b.Battery < (Crews.IsCrew(b) ? 0.22 : 0.30) && b.Goal == null && !b.Task.StartsWith("CHARGING") && b.Task != "BATTERY FLAT" && Base.BaseJobs.Of(b) == null
+            && Environment.TickCount64 >= b.ChargeRetry && GoCharge(b).Length > 0) b.ChargeRetry = Environment.TickCount64 + 500;       // every place taken: it asks again
+        if (b.Task == "BATTERY FLAT" && b.Battery > 0.02) b.Task = "IDLE";
         if (b.Battery <= 0.02 && b.Goal == null && b.Task != "BATTERY FLAT") { b.Task = "BATTERY FLAT"; Log.Warn($"Optimus {b.Name}: battery flat"); }
     }
 
@@ -893,7 +935,8 @@ internal static class Optimus
 
     private static void StepRail(Bot b, Vehicle? crate, KittenEva k, double dt)
     {
-        if (k.Parent is not Celestial body || !k.Situation.IsOnRails()) { b.RailOn = false; return; }
+        // (its speed with it: left at a walk, the jobs' watchdog took it for walking and never let its job go, 12-23)
+        if (k.Parent is not Celestial body || !k.Situation.IsOnRails()) { b.RailOn = false; b.Speed = 0; return; }
         if (!b.RailOn)
         {
             PhysicsStates st0 = k.GetPhysicsStatesMutable();
@@ -909,7 +952,9 @@ internal static class Optimus
             }
             double3 u0 = double3.Normalize(p0);
             b.RailPos = p0;
-            b.RailHover = Math.Clamp(p0.Length() - MiningWorld.Ground(body, p0).Length(), 0, 3);
+            double3 g0 = MiningWorld.Ground(body, p0);
+            b.RailHover = Math.Clamp(p0.Length() - g0.Length() - Base.Solids.FloorOver(g0), 0, 3);
+            if (b.ForcePark) { b.ForcePark = false; if (b.RailHover is < 0.55 or > 0.8) b.RailHover = 0.69; }      // lying or in the air: at its standing height
             b.RailFwd = Flat(Ya.Transform(RobotToBody).Transform(q0), u0, double3.Normalize(double3.Cross(new double3(0, 0, 1), u0)));
             b.RailOn = true;
             b.RailHas = true;
@@ -929,7 +974,7 @@ internal static class Optimus
             if (dir.LengthSquared() > 0.5 && dist > 1e-3)
             {
                 b.ApproachScale = dist < 1.2 ? 0.5 : 1;
-                double v = WalkSpeed * Math.Clamp(b.WalkScale * b.ApproachScale, 0.2, 1.5);
+                double v = WalkSpeed * Pace(b) * Math.Clamp(b.WalkScale * b.ApproachScale, 0.2, 1.5);
                 double3 want = b.Backing ? -dir : dir;
                 double ang = Math.Atan2(double3.Dot(double3.Cross(fwd, want), up), double3.Dot(fwd, want));
                 double turn = Math.Clamp(ang, -TurnRadS * dt, TurnRadS * dt);
@@ -949,7 +994,7 @@ internal static class Optimus
         if (b.GroundFrame == _railFrame && pos == b.GroundIn) gp = b.GroundOut;
         else
         {
-            using (Perf.T("or.ground")) gp = MiningWorld.Ground(body, pos);
+            using (Perf.T("or.ground")) { gp = MiningWorld.Ground(body, pos); gp += double3.Normalize(gp) * Base.Solids.FloorOver(gp); }
             double3 stand = gp + double3.Normalize(gp) * b.RailHover;
             b.GroundIn = stand; b.GroundOut = gp; b.GroundFrame = _railFrame;
         }
@@ -982,6 +1027,26 @@ internal static class Optimus
         doubleQuat body2Cce = doubleQuat.Concatenate(body2Ccf.Concatenate(ccf2Cci), body.GetCci2Cce());
         Orbit orbit = Orbit.CreateFromStateCci(body, now, posCci, velCci, k.OrbitColor);
         InputEvents.TeleportInputBuffer.Add(new InputEvents.TeleportInputData { Vehicle = k, Orbit = orbit, Body2Cce = body2Cce, BodyRates = double3.Zero });
+    }
+
+    /// <summary>A crate is about to stand there (its CoM, up and long axis): the robots outside within its walls go to its nearer side.</summary>
+    internal static int StepAside(double3 at, double3 up, double3 along)
+    {
+        double3 across = double3.Normalize(double3.Cross(along, up));
+        int n = 0;
+        foreach (Bot b in AllBots())
+        {
+            if (b.At != Where.Out || b.Body is not KittenEva k || k.IsDisposed || k.Parent is not Celestial body) continue;
+            double3 p = CcfOf(k), d = p - at;
+            double x = double3.Dot(d, across), y = double3.Dot(d, along), hx = OptimusCrateGeo.W / 2 + 0.3, hy = OptimusCrateGeo.L / 2 + 0.3;
+            if (Math.Abs(x) > hx || Math.Abs(y) > hy || Math.Abs(double3.Dot(d, up)) > 4) continue;
+            double3 to = p + across * ((x >= 0 ? hx + 0.4 : -hx - 0.4) - x), u = double3.Normalize(to);
+            b.RailPos = MiningWorld.Ground(body, to) + u * 0.69;
+            b.RailFwd = Flat(across, u, across);
+            PutBodyAt(b, k);
+            n++;
+        }
+        return n;
     }
 
     /// <summary>The body on rails put where its steps took it (KSA's surface path takes the new place, as StarAnt.RailStep does).</summary>
@@ -1054,6 +1119,7 @@ internal static class Optimus
         // real seconds, not game time (11-10: under warp every frame looked like 1.5 s stuck: detours every frame, they gave up)
         double wallNow = Environment.TickCount64 / 1000.0, dt = Math.Clamp(wallNow - b.UnstickWall, 0, 0.5);
         b.UnstickWall = wallNow;
+        if (gameDt <= 0) return;                 // the game paused (saving, the menu): nobody is stuck (12-25: every robot "stuck" at each save)
         if (b.Goal is not double3 g || b.Fall != FallState.None || b.Backing || b.Battery <= 0.02 || Clock - b.Since < 2) { b.SlowFor = 0; return; }
         if (sp < 0.12) b.SlowFor += dt;
         else
@@ -1081,6 +1147,7 @@ internal static class Optimus
         {
             // stuck: plan again, the robots standing in the way now part of the map (no turning about at random, user 11-10)
             b.NavReplan = true;
+            if (b.Detours >= 2 && Base.Nav.InWall(pos)) b.GhostUntil = Clock + 6;       // left standing inside a building (off rails): out of it at once, not after five tries
             Log.Info($"Optimus {b.Name}: stuck, planning round what is in the way (try {b.Detours}){WhereLog(b, pos, g)}");
         }
         else
@@ -1088,6 +1155,7 @@ internal static class Optimus
             // still stuck: a step back, then plan again
             b.DetourSide = 0;
             b.DetourUntil = Clock + 0.7;
+            if (b.Detours >= 5) b.GhostUntil = Clock + 6;       // no way round a building's wall (Solids): through it, better than a job never done
             b.NavReplan = true;
             Log.Info($"Optimus {b.Name}: stuck, a step back (try {b.Detours})");
         }
@@ -1259,12 +1327,21 @@ internal static class Optimus
     {
         if (b.At != Where.Out || b.Body == null) return "";
         Vehicle? crate = CrateOf(b);
-        if (crate == null) return "its crate is not here";
+        // its own port or a place at a charging station, whichever is nearer (one that gives nothing now counts as far away)
+        b.ChargeSite = 0;
+        b.DockK = -1;
+        double3 at = CcfOf((KittenEva)b.Body);
+        double3? own = PortCcf(b, crate, true);
+        double far = own is double3 o ? (o - at).Length() + (PortDry(b, crate) ? 5000 : 0) : 5000;
+        var (st, place) = RobotChargers.Nearest(b, at, b.Body.Parent?.Id ?? "", far);
+        if (st != null) { b.ChargeSite = st.Id; b.ChargeK = place; b.PortK = b.DockK = -1; own = st.ToCcf(RobotChargers.Place(place, true)); }
+        if (own is not double3 port) return b.Lunar ? "no charging dock for it" : "its crate is not here";
+        b.NoPowerS = 0;
         BaseJobs.Release(b, "charging");
         b.Returning = false;
         b.Backing = false;
         b.ToPort = true;
-        b.Goal = CrateToCcf(crate, PortApproach(b.Seat));
+        b.Goal = port;
         b.Task = "TO PORT";
         return "";
     }
@@ -1302,6 +1379,7 @@ internal static class Optimus
     // ------------------------------------------------------------------ becoming real (in KSA's input events, where KSA makes its EVA kittens)
     private static void SpawnPostfix()
     {
+        SpawnLunar();
         if (Spawns.Count == 0) return;
         var list = Spawns.ToList();
         Spawns.Clear();
@@ -1360,6 +1438,7 @@ internal static class Optimus
                 rs.Kinematic.AngularVelocityPhys = double3.Zero;
                 PhysicsStates.GetStatesCcf(in rs.Origin, in rs.Kinematic, out double3 rp, out double3 _, out doubleQuat rq);
                 rs.UpdateFromSurface(Universe.GetElapsedTime(), cel, rp, rq, rs.Props.Situation);
+                HlsPark.LookNow();
                 Log.Info($"Optimus {b.Name}: made on rails (warp x{Universe.GetSimulationSpeed():0}), situation {k.Situation}");
             }
             catch (Exception ex) { Log.Warn($"Optimus {b.Name}: could not be put on rails at once: {ex.Message}"); }
@@ -1452,9 +1531,20 @@ internal static class Optimus
 
     /// <summary>KSA's kitten always faces the way it walks; an Optimus backing onto a charger faces away from it (user 11-06: "caminaran de espaldas").
     /// The flag: CameraUpCce longer than 1 (only StepMmu reads it, as a direction).</summary>
-    private static void StepGroundedPostfix(in CharacterControlInputs inputs, ref LocomotionState state, ref LocomotionCommand __result)
+    private static void StepGroundedPostfix(in CharacterControlInputs inputs, in LocomotionFacts facts, ref LocomotionState state, ref LocomotionCommand __result)
     {
         if (inputs.CameraUpCce.LengthSquared() < 2.25f) return;
+        // three times as long: in first person it faces where its eyes look, standing too, and goes sideways and backwards without turning (12-25)
+        if (inputs.CameraUpCce.LengthSquared() > 6.25f)
+        {
+            float3 f = inputs.CameraForwardCce.Transform(facts.Cce2Phys);
+            f -= facts.UpDirPhys * float3.Dot(f, facts.UpDirPhys);
+            if (f.LengthSquared() < 1e-4f) return;
+            f /= f.Length();
+            __result.FacingDirPhys = f;
+            state.FacingDirPhys = f;
+            return;
+        }
         float3 v = __result.TargetVelocityPhys;
         if (v.LengthSquared() < 1e-4f) return;
         float3 back = -v / v.Length();
@@ -1472,12 +1562,30 @@ internal static class Optimus
             __result = false;
             return false;
         }
+        if (vehicleState.ReadOnlyVehicle is Vehicle rv && HlsPark.Rests(rv))                       // a kitten standing still under warp (12-25)
+        {
+            vehicleState.GetNewStates().Props.MotionlessTime = 2f;
+            __result = false;
+            return false;
+        }
         if (vehicleState.ReadOnlyVehicle is not KittenEva k || Of(k) is not Bot b) return true;      // out of its crate: never parked (parked, an order took ~10 s to wake it, 11-06)
         // frozen (11-11): parked where it stands, on its feet - Landed on rails, fixed to the ground
-        bool park = FrozenNow(k) && b.Fall == FallState.None && k.LocomotionState.Mode == LocomotionMode.Grounded;
+        bool park = FrozenNow(k) && (b.ForcePark || b.Fall == FallState.None && k.LocomotionState.Mode == LocomotionMode.Grounded);
         vehicleState.GetNewStates().Props.MotionlessTime = park ? 2f : 0f;
         __result = false;
         return false;
+    }
+
+    /// <summary>12-23 (user: "el warp no sube, como si algo lo parase"): two robots stood 0.6 m apart when the warp began. With a body that near KSA runs its
+    /// contact simulation for the whole bubble, and reading it back takes every body still awake there off the rails again (ConstraintSim: WakeFromSim), each step:
+    /// parked, woken, parked... for ever. One robot of 14 like that kept the ship and the whole colony in full physics, and the lift waiting for its load. A
+    /// frozen robot (or its crate) that is on rails stays there: what the simulation did with its body is not read back. Only in the ground's own frame.</summary>
+    private static bool StayParkedPrefix(VehicleUpdateState vehicleState)
+    {
+        if (!vehicleState.GetReadOnlyProps().Situation.IsOnRails() || !vehicleState.Origin.BubFrame.IsCcf()) return true;
+        if (vehicleState.ReadOnlyVehicle is Vehicle rv && HlsPark.Rests(rv)) return false;
+        if (!Frozen || vehicleState.ReadOnlyVehicle is not Vehicle v || Program.ControlledVehicle == v) return true;
+        return !(OptimusCrate.Is(v) || v is KittenEva k && Of(k) != null);
     }
 
     /// <summary>An Optimus does not board seats as a kitten does.</summary>
@@ -1523,12 +1631,12 @@ internal static class Optimus
                         doubleQuat q = ORt.Nlerp(qBody, qAt, w);
                         double3 tr = double3.Lerp(feetEgo, egoAt, w);
                         double4x4 md = double4x4.CreateFromQuaternion(q) * double4x4.CreateTranslation(tr);
-                        Draw(b.Anim, float4x4.Pack(in md), viewport, frameIndex);
+                        Draw(b, float4x4.Pack(in md), viewport, frameIndex);
                         continue;
                     }
                     double4x4 yo = double4x4.CreateFromQuaternion(doubleQuat.CreateFromAxisAngle(Za, b.YawOff));
                     float4x4 r2e = float4x4.Pack(in yo) * r2b * m;
-                    Draw(b.Anim, r2e, viewport, frameIndex);
+                    Draw(b, r2e, viewport, frameIndex);
                     BaseDraw.Held(b, r2e, viewport, frameIndex);
                 }
             foreach (Vehicle crate in Universe.CurrentSystem.All.OfType<Vehicle>())
@@ -1541,12 +1649,12 @@ internal static class Optimus
                 a2e.Translation -= float3.Transform(crate.CenterOfMassAsmbF, a2e) - a2e.Translation;
                 double4x4 cb = double4x4.CreateFromQuaternion(CrateBToAsmb);
                 float4x4 cb2e = float4x4.Pack(in cb) * a2e;
-                foreach (Bot b in bots)
+                foreach (Bot b in bots.Concat(AllBots().Where(x => x.Lunar && x.At == Where.Inside && x.CrateId == crate.Id)))
                 {
                     if (b.At == Where.Out) continue;
                     double4x4 rob = ORt.Tr(b.KinPos).Then(ORt.Rot(Za, b.KinYaw)).Matrix();
                     float4x4 r2eIn = float4x4.Pack(in rob) * cb2e;
-                    Draw(b.Anim, r2eIn, viewport, frameIndex);
+                    Draw(b, r2eIn, viewport, frameIndex);
                     BaseDraw.Held(b, r2eIn, viewport, frameIndex);
                 }
             }
@@ -1557,8 +1665,10 @@ internal static class Optimus
     /// <summary>Near, middle and far (user 11-06: ~100 Optimus at work): ~51k, ~8k, ~2k triangles; past the last one not drawn.</summary>
     private const float Lod1M = 12, Lod2M = 45, CullM = 700;
 
-    private static void Draw(OptimusAnim a, float4x4 robot2Ego, IViewport viewport, int frameIndex)
+    private static void Draw(Bot b, float4x4 robot2Ego, IViewport viewport, int frameIndex)
     {
+        OptimusAnim a = b.Anim;
+        if (b.Lunar) { DrawLunar(a, robot2Ego, viewport, frameIndex); return; }
         float dist = robot2Ego.Translation.Length();
         if (dist > CullM) return;
         PartModelDynamic[]? models = Models(dist < Lod1M ? 0 : dist < Lod2M ? 1 : 2);
@@ -1639,6 +1749,12 @@ internal static class Optimus
             h.Patch(AccessTools.Method(typeof(KittenServoPrecomp), nameof(KittenServoPrecomp.Compute)), postfix: new HarmonyMethod(typeof(Optimus), nameof(ServoPostfix)));
         }
         catch (Exception ex) { Log.Error("Optimus: hooks failed", ex); }
+        try
+        {
+            foreach (string n in new[] { nameof(ConstraintSim.UpdateVehicleFromSim), nameof(ConstraintSim.ReadBackFromSim) })
+                h.Patch(AccessTools.Method(typeof(ConstraintSim), n), prefix: new HarmonyMethod(typeof(Optimus), nameof(StayParkedPrefix)));
+        }
+        catch (Exception ex) { Log.Error("Optimus: hook on the contact simulation failed", ex); }
     }
 
     // ------------------------------------------------------------------ the crate's controls (OptimusCrate.DrawControls)
@@ -1692,6 +1808,9 @@ internal static class Optimus
         public bool ToPort { get; set; }
         public bool Backing { get; set; }
         public bool Charging { get; set; }
+        public int ChargeSite { get; set; }
+        public int ChargeK { get; set; }
+        public int DockK { get; set; } = -1;
     }
 
     public static List<Saved> SaveAll()
@@ -1706,7 +1825,7 @@ internal static class Optimus
                     Crate = crate, Seat = b.Seat, Battery = b.Battery, TempC = b.TempC,
                     Goal = outside && b.Goal is double3 g ? new[] { g.X, g.Y, g.Z } : null,
                     Returning = outside && b.Returning, ToPort = outside && b.ToPort, Backing = outside && b.Backing,
-                    Charging = outside && b.Task == "CHARGING (PORT)",
+                    Charging = outside && b.Task == "CHARGING (PORT)", ChargeSite = outside ? b.ChargeSite : 0, ChargeK = b.ChargeK, DockK = outside ? DockOf(b) : -1,
                 });
             }
         return list;
@@ -1717,14 +1836,21 @@ internal static class Optimus
         int n = 0;
         foreach (Saved r in rows)
         {
-            if (byId(r.Crate) is not Vehicle crate || !OptimusCrate.Is(crate)) continue;
-            Bot[] bots = BotsOf(crate);
-            if (r.Seat < 0 || r.Seat >= bots.Length) continue;
-            Bot b = bots[r.Seat];
+            Bot b;
+            if (r.Crate.StartsWith('F') && int.TryParse(r.Crate[1..], out int home) && r.Seat is >= 0 and < MaxLunar) b = LunarAt(home, r.Seat);
+            else
+            {
+                if (byId(r.Crate) is not Vehicle crate || !OptimusCrate.Is(crate)) continue;
+                Bot[] bots = BotsOf(crate);
+                if (r.Seat < 0 || r.Seat >= bots.Length) continue;
+                b = bots[r.Seat];
+            }
             b.Battery = Math.Clamp(r.Battery, 0, 1);
             b.TempC = r.TempC;
             b.Goal = r.Goal is { Length: 3 } g ? new double3(g[0], g[1], g[2]) : null;
             b.Returning = r.Returning; b.ToPort = r.ToPort; b.Backing = r.Backing;
+            b.ChargeSite = r.ChargeSite; b.ChargeK = r.ChargeK;
+            b.DockK = r.DockK is >= 0 and < FactoryLayout.Docks ? r.DockK : -1;
             if (r.Charging) b.Task = "CHARGING (PORT)";
             else if (b.Goal != null) b.Task = b.Returning ? "RETURNING" : b.ToPort ? "TO PORT" : b.Backing ? "DOCKING" : "WALKING";
             n++;
@@ -1734,7 +1860,7 @@ internal static class Optimus
 
     public static void ResetForLoad()
     {
-        Crates.Clear(); ByVehicle.Clear(); ByRenderable.Clear(); Spawns.Clear();
+        Crates.Clear(); ByVehicle.Clear(); ByRenderable.Clear(); Spawns.Clear(); LunarSpawns.Clear();
         _lastT = double.NaN;
     }
 

@@ -57,7 +57,7 @@ internal static class Trailer
     public static void Update()
     {
         if (Scene == "") return;
-        try { if (Scene == "launch") UpdateLaunch(); else if (Scene == "ships") UpdateShips(); }
+        try { if (Scene == "launch") UpdateLaunch(); else if (Scene == "ships") UpdateShips(); else if (Scene == "dock") UpdateDock(); }
         catch (Exception ex) { Log.Debug($"trailer: {ex.Message}"); }
     }
 
@@ -242,12 +242,62 @@ internal static class Trailer
 
     private static double Agl(Vehicle v) { try { return v.GetRadarAltitude(); } catch { return Alt(v); } }
 
+    // ------------------------------------------------------------------ trailer=dock: the HLS meets the depot (outside shots)
+
+    private static Vehicle? _hls, _depot;
+    private static double _dockedAt = double.NaN;
+    private static double3 _lastAxis;
+
+    private static void UpdateDock()
+    {
+        if (_cue == "done") return;
+        Vehicle? me = Program.ControlledVehicle;
+        if (me == null) return;
+        if (_hls == null)
+        {
+            // the HLS (A, flown) and the depot (B) the dock test put 300 m apart; both in orbit
+            if (Alt(me) < 100_000) return;
+            Vehicle? other = Vehicles().Where(v => !ReferenceEquals(v, me) && v.Parent == me.Parent && (v.GetPositionEcl() - me.GetPositionEcl()).Length() < 5000)
+                                       .OrderBy(v => (v.GetPositionEcl() - me.GetPositionEcl()).Length()).FirstOrDefault();
+            if (other == null) return;
+            bool meIsDepot = (me.Id ?? "").Contains("DEPOT", StringComparison.OrdinalIgnoreCase);
+            _hls = meIsDepot ? other : me; _depot = meIsDepot ? me : other;
+            Film.Hud(false);
+            Cue("tr.dockfar");
+            Log.Info($"TRAILER: '{_hls.Id}' and '{_depot.Id}' {(other.GetPositionEcl() - me.GetPositionEcl()).Length():0} m apart");
+            return;
+        }
+        if (_hls.IsDisposed) _hls = me;
+        // the GO / NO-GO hold at ~100 m: its window is hidden while filming, the director answers GO (12-18 take: it waited)
+        if (HlsPoll.Open && Wall - _cueAt > 6) { HlsPoll.Reply(true); Log.Info("TRAILER: GO given for the docking"); }
+        bool merged = _depot == null || _depot.IsDisposed || ReferenceEquals(_depot, _hls);
+        double d = merged ? 0 : (_depot!.GetPositionEcl() - _hls.GetPositionEcl()).Length();
+        if (!merged) _lastAxis = (_depot!.GetPositionEcl() - _hls.GetPositionEcl()).Normalized();
+        switch (_cue)
+        {
+            case "tr.dockfar": if (merged || d < 120) Cue("tr.docknear"); break;
+            case "tr.docknear":
+                if (merged)
+                {
+                    if (double.IsNaN(_dockedAt)) { _dockedAt = Wall; Cue("tr.docked"); Log.Info("TRAILER: docked"); }
+                }
+                break;
+            case "tr.docked":
+                if (Wall - _dockedAt > 90) { Cue("done"); Film.Hud(true); Log.Info("TRAILER: done"); }
+                break;
+        }
+    }
+
     // ------------------------------------------------------------------ who is who
 
     private static object? Target(string name)
     {
         try
         {
+            if (name == "sun") return Universe.CurrentSystem!.All.TryGet("Sol", out Astronomical? sol) && sol != null ? sol.GetPositionEcl() : null;
+            if (name == "hls") return _hls != null && !_hls.IsDisposed ? _hls : Program.ControlledVehicle;
+            if (name == "depot") return _depot != null && !_depot.IsDisposed ? _depot : (_hls != null && !_hls.IsDisposed ? _hls : null);
+            if (name == "axis") return _lastAxis;
             if (name.Length < 2 || !char.IsDigit(name[^1])) return null;
             int pad = name[^1] - '0';
             string kind = name[..^1];

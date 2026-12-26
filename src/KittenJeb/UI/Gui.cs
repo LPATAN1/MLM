@@ -9,6 +9,10 @@ namespace KittenJeb.UI;
 /// <summary>Small ImGui helpers shared by the tabs.</summary>
 internal static class Gui
 {
+    /// <summary>F2 is hiding the interface (and the user did not ask to keep ours): no window, HUD, prompt or ring of
+    /// ours is drawn; everything keeps working underneath (user 12-22: F2 hides ALL the menus).</summary>
+    public static bool Hidden => !KSA.Program.DrawUI && !Config.Current.KeepWindowsOnF2;
+
     public static readonly float4 Green = new(0.35f, 0.9f, 0.45f, 1f);
     public static readonly float4 Yellow = new(1f, 0.85f, 0.3f, 1f);
     public static readonly float4 Red = new(1f, 0.4f, 0.35f, 1f);

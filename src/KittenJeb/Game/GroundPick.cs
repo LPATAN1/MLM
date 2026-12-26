@@ -8,12 +8,6 @@ using KSA;
 
 namespace KittenJeb.Game;
 
-/// <summary>
-/// KSA's flight mouse-over highlight (Vehicle.UpdateHighlight) casts the cursor ray against every subpart's full render
-/// mesh, triangle by triangle, every frame. the old tower set tower and launch mount: ~370 ms of each second (KPROF 10-09). For
-/// ground equipment the answer is reused for 0.2 s (highlight a few frames late on the tower). Only inside the flight
-/// highlight: the editor's own ray casts are untouched.
-/// </summary>
 internal static class GroundPick
 {
     private sealed class Hit

@@ -5,13 +5,18 @@
 A Starship mod pack for Kitten Space Agency. Launch Starship from a full-scale Starbase, catch both stages with the tower,
 deploy Starlink, refuel in orbit and fly the HLS to the Moon and back. Every flight can run on its own autopilot.
 
+> **MLM 1.1.0 only works with the latest version of the game: Kitten Space Agency 2026.12.16.6121 or newer.** Update the game first.
+> If you are still on 6067, use MLM 1.0.2.
+
 ## Highlights
 
 - **Both stages come home.** Super Heavy and Starship are caught by the tower arms. A typical catch puts the booster within
   about 0.4 m of the arms' centre and the ship within about 0.8 m.
 - **Two real towers at Starbase.** The site is placed at its real location with both launch pads. You can launch from either
   pad, or from both at once and catch two boosters and two ships in the same session.
-- **Missions menu.** Put a ready-made build on each pad and spawn a full depot in orbit, all without restarting the game.
+- **Missions menu.** Put a ready-made build on each pad, choose how many Starlinks it carries (0 to 58) and spawn a full depot in orbit, all without restarting the game.
+- **A company to run.** Rockets cost money. Starlinks and contracts pay for them, and anything you catch flies again. Turn it off and everything is free.
+- **Ships with a history.** Boosters and ships have names, keep a record of their flights and come home with marks of the re-entry, different on each one.
 - **Orbital refuelling.** A ship launched to a depot reaches orbit about 700 to 900 m from it, then approaches, docks and
   transfers propellant on its own.
 - **A Moon lander you can walk in.** The HLS has a full interior: crew seats, decks, an airlock, a crew elevator that hangs on
@@ -40,14 +45,18 @@ The flight computer and the core of the pack.
 - Booster boostback, entry and catch; ship deorbit, belly-flop entry, flip and catch
 - Hot staging, staggered engine start-up and the full pad sequence (deluge, quick disconnect, hold-down release)
 - Starbase with its two towers, launch mounts, flame trenches and pad water
-- Missions menu for setting up launches and spawning a full depot
+- Missions menu for setting up launches, choosing what the Cargo carries and spawning a full depot
+- Money, contracts and a fleet of named boosters and ships
+- Its own flight screen, with a button to go back to the game's
+- A tutorial for the first base on the Moon
 - Rendezvous launches timed so the climb ends next to the target
 - Docking with a GO / NO-GO hold at 100 m, then propellant transfer
 - HLS Moon trip, with a GO / NO-GO poll before every major burn
 - HLS interior, airlock, crew elevator, solar arrays, life support and the surface science kit
 - Time warp that stays safe around burns, landings and catches
 - English and Spanish flight computer window
-- Colony: base building, Optimus robots, StarAnt movers, mining, industry and research (**experimental, still in development**)
+- Colony: base building, Optimus robots, StarAnt movers, mining and surface drills, industry, research, a hydroponic farm, a cold
+  store, a robot factory and a robot charging station (**experimental, still in development**)
 
 ### KittenJebParts
 All the vehicles and ground hardware.
@@ -68,14 +77,16 @@ HLS cabin screens.
 Cinematic cameras for videos: stationary, chase, path and random shots, with Doppler sound.
 
 ### KittenIce
-Frost that forms on the tanks while they hold cryogenic propellant and fades as they empty.
+Frost that forms on the tanks while they hold cryogenic propellant and fades as they empty, re-entry wear on the ships, and near-mirror steel (needs
+"Cubemap Reflections" on in the graphics settings).
 
 ### KittenPlasma
-Re-entry plasma around the ships and vapour cones in transonic flight.
+Re-entry gas around the ships, hot staging, launch pad steam and water, Raptor heat glow and frost, and vapour cones in transonic
+flight.
 
 ### Ready-made builds
-Starship with 58 Starlink, Starship with a smaller Starlink load, Starship tanker, Starship HLS, depot launcher, depot, cargo
-ship and the second launch tower. They appear in the Missions menu.
+Starship with 0 to 58 Starlink, Starship tanker, Starship HLS, depot launcher, depot, cargo
+ship (on its booster or already in space) and the second launch tower. They appear in the Missions menu.
 
 ## Controls
 
@@ -85,14 +96,15 @@ The game's own keys still work as usual. These are the ones MLM adds or changes.
 | Key | What it does |
 |---|---|
 | **Y** | Sit down in the nearest free seat, or stand up from your seat |
-| **V** | In a seat: seat view. Walking: first-person view |
+| **V** | In a seat: seat view. Walking: first-person view. The mouse looks, **W A S D** walks where you look, **left click** uses what the dot is on, hold **Alt** for the cursor |
 | **B** | Board (the game's key). On the HLS it waits until the airlock hatch is open; press it twice to go straight to a seat |
 | **Mouse click** | Press the buttons on the HLS panels: airlock, elevator, lights, cabin screens |
 
 ### Missions and time warp
 | Key | What it does |
 |---|---|
-| **M** | Map view. The Missions menu opens with it |
+| **M** | Map view |
+| **F2** | Hide the game's HUD and the windows of the mods |
 | Warp keys | Your warp is kept during automatic phases. Speeding up at the limit hands the warp back to the autopilot |
 
 ### Colony (experimental)
@@ -112,14 +124,14 @@ When you drive a StarAnt yourself, it uses the normal flight keys: forward and b
 
 ## Requirements
 
-- Kitten Space Agency v2026.12.7.6067
+- Kitten Space Agency 2026.12.16.6121 or newer. It does not work on older versions
 - StarMap mod loader
 - A graphics card with plenty of video memory. Two launches at once with full effects are heavy; close other programs that use
   video memory (video players, browsers) for the best frame rate.
 
 ## Installation
 
-1. Download `MLM-1.0.1.zip` from the [Releases](../../releases) page.
+1. Download `MLM-1.1.0.zip` from the [Releases](../../releases) page.
 2. Extract the zip.
 3. Open your game folder: `Documents/My Games/Kitten Space Agency/`.
 4. Copy the `mods` and `Vehicles` folders from the zip into it. Merge them with the folders that are already there.
@@ -145,7 +157,8 @@ The manual explains every other ship and option.
 ## Updating
 
 Delete the six mod folders listed above from `Documents/My Games/Kitten Space Agency/mods/`, then install the new version the
-same way. Saved games with a colony may not load the same after an update.
+same way. Make a copy of your saves first. The colony, the money and the satellites are inside the save; settings go back to default.
+With Borea, update the game first and then the whole pack, not one mod at a time.
 
 ## Uninstalling
 
@@ -177,4 +190,5 @@ See [LICENSE](LICENSE).
 
 The source of the five code mods (KittenJeb with KittenJeb.Core, KittenCam, KittenToolCam, KittenIce, KittenPlasma) is in [`src/`](src).
 Build with the .NET 10 SDK against your own copy of the game: `dotnet build src/KittenJeb/KittenJeb.csproj -c Release -p:KsaGameDir="<KSA folder>" -p:InstallMod=false`.
+`hotstage.bin` (KittenPlasma) is too big for the source folder: take it from the release zip.
 The source is published so you can read it; the [MLM License](LICENSE) still applies (no redistribution or modified versions without permission).

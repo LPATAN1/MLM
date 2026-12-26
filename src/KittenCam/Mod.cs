@@ -87,14 +87,14 @@ public sealed class Mod
     /// hidden we run from there and the windows and feeds stay.</summary>
     private static void DrawFpsPostfix()
     {
-        if (Program.DrawUI || !Settings.Current.ShowWithoutHud) return;
-        Frame();
+        if (Program.DrawUI) return;
+        Frame(drawWindows: Settings.Current.KeepWindowsOnF2);
     }
 
     [StarMapAfterGui]
-    public void OnAfterGui(double dt) => Frame();
+    public void OnAfterGui(double dt) => Frame(drawWindows: true);
 
-    private static void Frame()
+    private static void Frame(bool drawWindows)
     {
         Watch.Restart();
         try
@@ -106,8 +106,8 @@ public sealed class Mod
             MainView.Keys(allCams);
             string? far = Virtuals.Update();
             if (far != null) Window.Message = far;
-            Window.Draw();
-            bool shown = Settings.Current.WindowVisible || Feeds.Open.Exists(f => f.Detached);
+            if (drawWindows) Window.Draw();
+            bool shown = drawWindows && (Settings.Current.WindowVisible || Feeds.Open.Exists(f => f.Detached));
             Feeds.Update(shown);
             Plumes.Prepare();
             Scene.Prepare();

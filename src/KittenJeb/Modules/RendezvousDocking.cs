@@ -47,21 +47,6 @@ internal sealed class RendezvousModule : AutopilotModule
     }
 }
 
-/// <summary>
-/// Docking autopilot. With KSA docking ports on both vehicles (e.g. the Starship ship-to-ship hardware, the old ship parts
-/// an old ship part = active, _F = passive) it flies our port onto the target's one with KSA's own
-/// mating rule (our connector frame = theirs turned 180 deg about Z, Part.Connector.ConnectAndMerge), the active
-/// hardware's animation out (drogues), and the KSA dock (InputEvents.VehicleDockingInputBuffer, the context menu's
-/// "Dock") once the ports are within capture range.
-/// Port mode flies our jets itself (DockJets: pulse milliseconds per thruster group from KSA's exact RCS model; KSA's
-/// flight computer was no use on the Starship): we turn to the mating attitude and fly onto the target's port; the
-/// target is the receiver of the propellant and fires nothing (its RCS burns the main tanks), except in an emergency
-/// (turning > 0.05 deg/s or > 2 deg off): then it stops the turn without pushing (user 10-15: the passive one stays
-/// still, stable, RCS only in an emergency). A the old ship parts ship has next to no backward push (0.5 % of
-/// its forward one): braking always uses the strong side, the weak side only starts slow motions. Slow: 10 cm/s, 3 cm/s inside 5 m, 2 cm/s for
-/// the last 0.6 m; captured within 5 cm, 0.3 deg and 3 cm/s.
-/// Without ports on both sides: the old assistant (target part + "control from here" frame).
-/// </summary>
 internal sealed class DockingModule : AutopilotModule
 {
     public DockingModule(VehicleAutopilot owner) : base(owner)
@@ -121,17 +106,9 @@ internal sealed class DockingModule : AutopilotModule
     /// <summary>The glide's gate (m out of the port) and where the controller takes over (m): room to brake from ~1.5 m/s.</summary>
     private const double GateM = 10, GlideEndM = 30;
 
-    // ---- the classic autopilot2's docking autopilot (the classic autopilotModuleDockingAutopilot.Drive / OnFixedUpdate), on our jets -------------
-    // Its frame: zSep = how far in front of the target port we are (m, our port X out of theirs), lateralSep = our offset
-    // from the docking axis. Its speeds: sqrt(2 a d) on each axis (a: what our jets give that way), capped at the speed
-    // limit. targetSize / safeDistance: the bounding boxes as the classic autopilot sizes them. Its RCS controller holds the target's
-    // velocity + the adjustment; here the same velocity in the target's turning frame (Coriolis included) goes to
-    // DockJets.Solve.
     private enum MjStep { Init, WrongSideBackingUp, WrongSideLateral, WrongSideSwitchSide, BackingUp, MovingToStart, Docking }
     private MjStep _mj = MjStep.Init;
     private double _targetSize = 10, _safeDistance = 20;
-    // half the jets' push (the classic autopilot's rcsAccelFactor): its bare sqrt(2 a d) brought a full ship (1690 t) in at 1.7 m/s to the
-    // 10 m hand-over and it touched the passive at 0.5 m/s (10-20 test 5)
     private const double MjCorridor = 1.0, MjFineM = 15, MjAccelFactor = 0.5;
     /// <summary>Docking step: the speed onto the axis at most this x the distance off it (1/s).</summary>
     private const double MjLatRate = 0.05;   // the pilot: our precise way for the last 10-20 m
@@ -159,8 +136,6 @@ internal sealed class DockingModule : AutopilotModule
         {
             _targetSize = BoxSize(_target!);
             _safeDistance = BoxSize(Vehicle) + _targetSize + 0.5;
-            // behind the port's plane but already further off its axis than the safe distance: nothing to back away
-            // from - straight to the classic autopilot's switch-side step (test 6: 506 m off the axis, it backed away 80 m first)
             if (zSep < 0 && latM > _safeDistance) _mj = MjStep.WrongSideSwitchSide;
             else if (zSep < 0) _mj = System.Math.Abs(zSep) > BoxSize(Vehicle) * 0.5 ? MjStep.WrongSideBackingUp : MjStep.BackingUp;
             else if (latM > MjCorridor) _mj = zSep < _targetSize ? MjStep.BackingUp : MjStep.MovingToStart;
@@ -177,8 +152,6 @@ internal sealed class DockingModule : AutopilotModule
             case MjStep.WrongSideSwitchSide: if (zSep > 0) _mj = MjStep.BackingUp; break;
             case MjStep.BackingUp: if (zSep > _targetSize) _mj = MjStep.MovingToStart; break;
             case MjStep.MovingToStart:
-                // behind the port's plane (the passive turned under it): round it as the classic autopilot's wrong-side steps do - it held
-                // still 300 m behind the port with nothing to do (10-22)
                 if (zSep < 0) _mj = latM > _safeDistance ? MjStep.WrongSideSwitchSide : -zSep > _safeDistance ? MjStep.WrongSideLateral : MjStep.WrongSideBackingUp;
                 else if (latM < MjCorridor && zSep >= _targetSize) _mj = MjStep.Docking;
                 break;
@@ -192,8 +165,6 @@ internal sealed class DockingModule : AutopilotModule
         }
         if (_mj != before) Log.Info(string.Create(System.Globalization.CultureInfo.InvariantCulture,
             $"'{Vehicle.Id}': DOCK step: {before} -> {_mj} ({zSep:0} m in front, {latM:0.0} m off the axis)"));
-        // Drive's speeds (z > 0: towards the port; lateral > 0: towards the axis); braking axes: out of the port / off the axis
-        // to the precise controller's hand-over MjFineM out (the classic autopilot: to its acquire range) - it starts there nearly still
         double zSpeed = MjMaxSpeed(System.Math.Max(zSep - MjFineM, 0), x, now);
         double latSpeed = MjMaxSpeed(latM, latHat, now);
         switch (_mj)
@@ -240,8 +211,6 @@ internal sealed class DockingModule : AutopilotModule
     private double _glideAt = double.NaN;      // game s of the planned arrival at the gate
     private bool _gliding;                     // pushing onto the glide's velocity
     private double _gateOut = double.NaN, _pushStart, _pushPlanned;      // the gate of this glide (m out of the port): 150 m from afar, then 10 m
-    /// <summary>From beyond this (m) the glide goes first to a gate StageGateM out of the port (up to 2-3 m/s), then a
-    /// second one at <= 1 m/s to the GateM gate: never fast into the last 30 m (user 10-20: the classic autopilot-style RCS approach).</summary>
     private const double StageFromM = 300, StageGateM = 150;
 
     /// <summary>The velocity change (CCI) of the glide this plan: zero while coasting on course.</summary>
@@ -289,10 +258,6 @@ internal sealed class DockingModule : AutopilotModule
         return ex * dvL.X + ey * dvL.Y + ez * dvL.Z;
     }
 
-    /// <summary>The glide's time to the gate (s): of the transfers that average at most 1-1.5 m/s, the one whose push now
-    /// and brake at the gate the jets give fastest - a the old ship parts ship has no push towards its engines (body -X), so a glide that
-    /// needs one never ends (the 10-18 flight drifted 80 m along the hull at 0.27 m/s it could not take off), plus a
-    /// small price on the time.</summary>
     private double GlideTime(double3 r0, double3 v0, double n, double dist, double3 ex, double3 ey, double3 ez, double gate, out double pushS)
     {
         double3 noseA = double3.Normalize(double3.UnitX.Transform(Vehicle.GetBody2Cci()));
@@ -584,13 +549,7 @@ internal sealed class DockingModule : AutopilotModule
             // far off: coast while the velocity is near the wanted one (it fired near 100 % all the way in)
             if (Distance > FarM && dvRel.Length() < FarDeadV) dvRel = double3.Zero;
             _stage = lined ? "Final approach" : "Lining up beside the port";
-            // beyond the gate: the glide (the classic autopilot's closing burn, small): one push to the gate point GateM out of the port,
-            // coast with nothing firing (time warp), re-aimed only when the prediction misses; the controller above from
-            // GlideEndM in (the pilot, 10-17: "warp fast until it has to be precise, ~10 m")
-            // the classic autopilot2's docking autopilot (the classic autopilotModuleDockingAutopilot) everywhere but the last MjFineM metres of its
-            // DOCKING step, where the precise controller above captures (user 10-20: "como en the classic autopilot2", the ship now has
-            // jets in all six directions)
-            if (_mj != MjStep.Docking || Distance > MjFineM + 3)        // the classic autopilot brakes to MjFineM: handed over just before
+            if (_mj != MjStep.Docking || Distance > MjFineM + 3)
             {
                 dvRel = MjDrive(now, p, relV, x, y, z);
                 // coast through small drifts far off (the pilot, 10-20: "fires, stops, fires" - each touch dropped x30 to
@@ -703,7 +662,6 @@ internal sealed class DockingModule : AutopilotModule
         double3 toUs = portA - comB;
         double dist = toUs.Length();
         double off = System.Math.Acos(System.Math.Clamp(double3.Dot(n, toUs / dist), -1, 1)) * 180 / System.Math.PI;
-        // close in a turn would swing its hull into us: there the the classic autopilot steps go round instead
         double room = BoxSize(Vehicle) + BoxSize(t) + 20;
         if (double.IsNaN(_aimSince))
         {
@@ -800,8 +758,6 @@ internal sealed class DockingModule : AutopilotModule
         foreach (DockingPort d in Vehicle.Parts.DockingPorts.Modules)
         {
             if (d.Docked) continue;
-            // the active refuelling hardware first (the HLS tank, the old ship parts _M), then any other animated port (the HLS nose-tip
-            // port has a cover clip and would otherwise win when listed first, 10-30)
             if (ours == null || PortRank(d.Parent.FullPart) > PortRank(ours.Parent.FullPart)) ours = d;
         }
         if (ours == null) { error = "No free docking port on this vehicle"; return false; }
@@ -840,12 +796,9 @@ internal sealed class DockingModule : AutopilotModule
         return IsActiveHardware(id) ? 'M' : id.EndsWith("_F", StringComparison.Ordinal) ? 'F' : '?';
     }
 
-    /// <summary>A part carrying ACTIVE docking hardware (the arms that reach out): the old ship parts's _M part, or the HLS V3 tank,
-    /// which has the same hardware built in (tools/hls/build_hls.py).</summary>
     internal static bool IsActiveHardware(string id) =>
         id.EndsWith("_M", StringComparison.Ordinal) || id == "KJHLS_TANK";
 
-    /// <summary>The active hardware's animation (the old ship parts "Docking": the two drogues swing out, then their nubs extend).</summary>
     private bool _hwWaitArrays;
 
     private void DeployHardware(Part part, bool open)

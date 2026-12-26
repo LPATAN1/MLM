@@ -114,7 +114,8 @@ public sealed class CameraPath
 public sealed class Settings
 {
     public bool WindowVisible { get; set; } = true;
-    public bool ShowWithoutHud { get; set; } = true;
+    /// <summary>Window kept on screen under F2 (off by default, user 12-22: F2 hides every menu).</summary>
+    public bool KeepWindowsOnF2 { get; set; } = false;
     public ToolMode Mode { get; set; } = ToolMode.Stationary;
 
     // ---- stationary

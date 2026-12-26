@@ -58,22 +58,35 @@ internal static class SciArms
     }
 
     /// <summary>Our processor in this kitten's model (once per renderable: KSA makes a new one when the kitten changes).</summary>
-    public static void Ensure(KittenEva k)
+    public static void Ensure(KittenEva k) => Ensure(k.Renderable, k.Id);
+
+    /// <summary>The same for a kitten that is only drawn (the farm's: LabFx.DrawKitten).</summary>
+    public static void Set(Base.ScienceLab.Sci k, double3? left, double3? right)
+    {
+        if (k.Renderable is not KittenRenderable r) return;
+        string id = "drawn " + RuntimeHelpers.GetHashCode(k);
+        Ensure(r, id);
+        if (!Goals.TryGetValue(id, out Goal? g)) Goals[id] = g = new Goal();
+        g.L = left; g.R = right;
+        g.DirL = g.DirR = new double3(0, 1, 0);
+        g.Frame = Program.FrameNumber;
+    }
+
+    private static void Ensure(KittenRenderable r, string id)
     {
         if (_failed) return;
         try
         {
-            KittenRenderable r = k.Renderable;
             if (r == null || Attached.TryGetValue(r, out _)) return;
             _avatar ??= AccessTools.FieldRefAccess<KittenRenderable, CharacterAvatar>("_characterAvatar");
             CharacterAvatar av = _avatar(r);
             if (av == null) return;
             AnimatedRenderable model = av.Core.CharacterModel;
-            var p = new Proc(k.Id, av.Core.Scale, model);
-            if (!p.Ok) { Attached.Add(r, p); Log.Warn($"science arms: '{k.Id}': arm bones not found - no arm poses"); return; }
+            var p = new Proc(id, av.Core.Scale, model);
+            if (!p.Ok) { Attached.Add(r, p); Log.Warn($"science arms: '{id}': arm bones not found - no arm poses"); return; }
             model.AnimProcessors.Add(p);
             Attached.Add(r, p);
-            Log.Info($"science arms: '{k.Id}' ready (scale {av.Core.Scale})");
+            Log.Info($"science arms: '{id}' ready (scale {av.Core.Scale})");
         }
         catch (Exception ex) { _failed = true; Log.Error("science arms: could not attach", ex); }
     }

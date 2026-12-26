@@ -9,11 +9,6 @@ using KSA;
 
 namespace KittenJeb.Game;
 
-/// <summary>
-/// A bigger VAB: KSA's editor camera stops at 100 m (Shift + wheel / zoom drag) and the wheel moves the view at
-/// most 50 m up or down, 1 m per notch. A Starship stack (124 m) next to the the old tower parts tower (~146 m) does not fit.
-/// Limits come from Config.Editor, and the wheel step grows with the camera distance.
-/// </summary>
 internal static class EditorCamera
 {
     public static bool Hooked { get; private set; }

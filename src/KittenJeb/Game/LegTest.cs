@@ -146,6 +146,8 @@ internal static partial class LegTest
                     else if (k == "ropes") Config.Current.Starship.HlsElevatorRopes = v != "0";
                     else if (k == "orbit") _orbitKm = double.Parse(v, inv);   // the cage on real ropes (HlsRope)
                     else if (k == "manual") _manual = v != "0";
+                    else if (k == "shiporbit") { _soKm = double.Parse(v, inv); _manual = true; }   // the ship in orbit over Starbase, the user flies it home (LegTestOrbit)
+                    else if (k == "shipt") _soTonnes = double.Parse(v, inv);
                     else if (k == "battery") _batteryFull = v != "0";     // the vehicle's batteries kept full all the test (user 12-14)
                     else if (k == "batteryset") { _batterySet = double.Parse(v, inv); _batterySetDone = false; }
                     else if (k == "starter") _starter = v != "0";
@@ -168,6 +170,8 @@ internal static partial class LegTest
                     else if (k == "ascent") _ascent = v != "0";
                     else if (k == "padhold") _padHold = v != "0";
                     else if (k == "padlaunch") { _padLaunch = v != "0"; _padOrbit = v == "2"; }
+                    else if (k == "hsshots") _hsShots = v != "0";   // padlaunch=2: photos of the booster's dome after hot staging (KittenPlasma marks)
+                    else if (k == "padcam") _padCam = v != "0";    // padlaunch=1: the camera stays on the pad (the tower) after the liftoff
                     else if (k == "padsecs") _padSecs = double.Parse(v, inv);   // padlaunch=1: seconds flown after liftoff
                     else if (k == "padwarp") { _padWarp = v != "0"; _pwClean = v == "2"; }
                     else if (k == "padplan") _padPlan = v != "0";
@@ -283,6 +287,7 @@ internal static partial class LegTest
                 case Stage.Spawn:
                     if (t < 2) break;
                     if (MakeCrafts()) break;
+                    if (!double.IsNaN(_soKm)) { ShipOrbitTick(t); break; }
                     if (_shipCatch) { ShipCatchSpawn(t); break; }
                     if (!_spawnRequested) { _spawnRequested = true; Spawn(); }
                     _veh = Find();
@@ -384,9 +389,6 @@ internal static partial class LegTest
                     if (_stacks)
                     {
                         if (t < 2) break;
-                        StackTest(new[] { ("TE_19_F9_S1_Tank", "_c2_node_down", ""), ("TE_TE2_19_F9_Merlin_1D", "_c0_top", "") });
-                        StackTest(new[] { ("TE_19_F9_S1_Tank", "_c2_node_down", ""), ("TE_19_F9_S1_Octaweb", "_c0_node_top", "_c2_node_engine_01"), ("TE_TE2_19_F9_Merlin_1D", "_c0_top", "") });
-                        StackTest(new[] { ("TE_19_F9_S2_Tank", "_c2_node_down", ""), ("TE_19_F9_S1_Interstage", "_c0_node_top", "_c1_node_down"), ("TE_19_F9_S2_Engine", "_c0_node_top", "") });
                         Finish("stacks done");
                         break;
                     }
@@ -718,7 +720,7 @@ internal static partial class LegTest
             tree = save.Load(Program.MainViewport);
         }
         if (tree == null) { Finish("vehicle save did not load"); return; }
-        if (_dock && (_attachHw != null || _dockA == null)) AttachHardware(tree, _attachHw ?? HwM);
+        if (_dock && (_attachHw != null || _dockA == null) && !(_dockRaw && _attachHw == HwF)) AttachHardware(tree, _attachHw ?? HwM);
         if (_addLegs) AddHlsLegs(tree);
         if (_crew) AddInternals(tree);
         // savecraft=NAME: saved with those added, for flying it outside the tests
@@ -1034,7 +1036,6 @@ internal static partial class LegTest
                 double r = 6371000;
                 double lat = _lat + _offN / r * 180 / System.Math.PI;
                 double lon = _lon + _offE / (r * System.Math.Cos(_lat * System.Math.PI / 180)) * 180 / System.Math.PI;
-                // the arms' axis of this tower (the old tower set at Starbase: not the reference tower's): release out along it
                 var tm = Tower.Nearest(KsaBridge.V(_tower.Orbit.StateVectors.PositionCci), 2000);
                 if (tm != null && Tower.CatchPoint(tm.Value.tower, tm.Value.mz, 1, out var cp))
                 {
@@ -1955,7 +1956,7 @@ internal static partial class LegTest
         {
             _ctLog = Wall + 5;
             StarAntCarry.Job? shown = job ?? StarAntCarry.BoardingOf(ship);
-            string line = $"CARGOTEST stage {_ctStage} t {since:0} warp x{Universe.GetSimulationSpeed():0.0} lift dt {StarAnt.MaxDt:0.000}: lift {CargoLift.Text(ship)}, {CargoLift.AutoText}; aboard {CargoLift.AntsAboard}; out {ants.Count}; job {(shown != null ? shown.Stage.ToString() + FormattableString.Invariant($" line {shown.Line:0.00} off {StarAntCarry.MaxOff(shown):0.00} ") + StarAntCarry.Text(shown) : "none")}";
+            string line = $"CARGOTEST stage {_ctStage} t {since:0} warp x{Universe.GetSimulationSpeed():0.0} lift dt {StarAnt.MaxDt:0.000}: lift {CargoLift.Text(ship)}, {CargoLift.AutoText(ship)}; aboard {CargoLift.AntsAboard(ship)}; out {ants.Count}; job {(shown != null ? shown.Stage.ToString() + FormattableString.Invariant($" line {shown.Line:0.00} off {StarAntCarry.MaxOff(shown):0.00} ") + StarAntCarry.Text(shown) : "none")}";
             if (crate != null) line += FormattableString.Invariant($"; crate radar {crate.GetRadarAltitude():0.00}");
             foreach (Vehicle a in ants)
                 line += FormattableString.Invariant($" | {a.Id[^1]}: radar {a.GetRadarAltitude():0.00} ride {StarAnt.RideOf(a):0.00} rails {a.Situation.IsOnRails()} {StarAnt.WheelText(a)}");
@@ -1980,7 +1981,7 @@ internal static partial class LegTest
             case 1:     // down, with crate and units on it: LIFT, and off by the ramp
             case 7:
                 if (since > 60) CtShot($"lift on its way {_ctStage}");
-                if (crate != null && job == null && ants.Count >= 4 && CargoLift.AutoText.Length == 0 && since > 3)
+                if (crate != null && job == null && ants.Count >= 4 && CargoLift.AutoText(ship).Length == 0 && since > 3)
                     Log.Info($"CARGOTEST lift: {StarAntCarry.Start(crate, ants)}");
                 else if (crate != null && job is { Stage: StarAntCarry.Stage.Carry, HasGoal: false })
                 {
@@ -2026,7 +2027,7 @@ internal static partial class LegTest
                         _ctPlaced = crate != null && crate.Id == _ctPlacedId ? crate : null;
                         // still on its way with the blueprint, or already setting it down (it got there in the 12 s)
                         CtCheck(job is { HasPlace: true } or { Stage: >= StarAntCarry.Stage.Lower }, "the team lost on reload", job == null ? "no team" : $"stage {job.Stage}, blueprint {job.HasPlace}");
-                        Log.Info($"CARGOTEST reload: back, team {(job == null ? "none" : job.Stage + (job.HasPlace ? " with its blueprint" : " NO blueprint"))}, units out {ants.Count}, aboard {CargoLift.AntsAboard}");
+                        Log.Info($"CARGOTEST reload: back, team {(job == null ? "none" : job.Stage + (job.HasPlace ? " with its blueprint" : " NO blueprint"))}, units out {ants.Count}, aboard {CargoLift.AntsAboard(ship)}");
                         _ctRl = 3;
                     }
                     if (_ctRl is 1 or 2) break;
@@ -2068,13 +2069,13 @@ internal static partial class LegTest
                 else if (since > 90) { CtCheck(false, "never got round the crate", ""); CtShot("never got round"); CtNext(9); }
                 break;
             case 3:     // back aboard, by itself
-                if (CargoLift.CanRaise)
+                if (CargoLift.CanRaise(ship))
                 {
                     CtShot("on the platform");
                     CargoLift.Raise(ship);
                 }
                 if (StarAntCarry.BoardingOf(ship)?.Stage == StarAntCarry.Stage.Rider && CargoLift.Time(ship) < CargoLiftGeo.End - 40) CtShot("going up");
-                if (CargoLift.AntsAboard >= 4)
+                if (CargoLift.AntsAboard(ship) >= 4)
                 {
                     CtShot("aboard");
                     Log.Info($"CARGOTEST aboard after {since:0} s");
@@ -2915,8 +2916,6 @@ internal static partial class LegTest
         if (t > 26) Finish("satctl done");
     }
 
-    // "padfx=pad_deluge,pad_trench": the old tower set pad water effects switched on 3 s after the spawn, photos from 8 s
-    // (shots=az,el,dp;... or four around), finished after the last
     private static string[]? _padFx;
     private static bool _padFxOn, _fxFpsLogged;
     private static int _fxFrames;
@@ -2942,12 +2941,62 @@ internal static partial class LegTest
 
     // "padlaunch=1": the PADB countdown from 2 s after the spawn, photos through it (shots=... at T-x: az,el,dp,tminus),
     // finished 25 s after liftoff
-    private static bool _padLaunch, _padStarted;
+    private static bool _padLaunch, _padStarted, _padCam, _padCamSet;
+    private static Vehicle? PadNear(Vehicle v)
+    {
+        Vehicle? best = null; double d = 2000;
+        foreach (Vehicle x in Universe.CurrentSystem!.All.OfType<Vehicle>())
+            if (!x.IsDisposed && !ReferenceEquals(x, v) && HasPad(x) && (x.GetPositionEcl() - v.GetPositionEcl()).Length() is var e && e < d) { d = e; best = x; }
+        return best;
+    }
+    private static double _padShotAt; private static bool HasPad(Vehicle x) { foreach (Part q in x.Parts.Parts) if (q.Template.Id.StartsWith("KJGSE_PAD")) return true; return false; }
     // "padhold=1" with padlaunch (12-17): the stack on the pad and nothing else - the pilot launches when they want
     private static bool _padHold;
     private static double _padSecs = 25;
     // "padlaunch=2" (10-15, RVac Isp x1.75): the PADB launch flown on to orbit, then the ship's propellant there
     private static bool _padOrbit;
+
+    // "hsshots=1" (12-23, KittenPlasma's hot-staging marks): once the booster flies apart from the ship, the camera follows it and photographs
+    // its forward dome from above while the ship's jets still hit it, then the marks they left; the test ends after the last photo
+    private static bool _hsShots;
+    private static double _hsAt = double.NaN;
+    private static int _hsN;
+    // (t after the split s, azimuth, elevation, distance): side views of the ring while the jets still hit the dome (12-23: the first try,
+    // close in, put the camera inside the booster's engine bay)
+    private static readonly double[][] HsList =
+    {
+        new[] { 0.3, 0.6, 0.0, 0.55 }, new[] { 0.9, 0.9, -0.1, 1.1 }, new[] { 1.5, 2.2, 0.1, 1.0 }, new[] { 2.1, 3.8, -0.2, 1.2 },
+        new[] { 2.7, 5.2, 0.0, 1.0 }, new[] { 3.4, 0.9, -0.15, 1.1 }, new[] { 4.4, 2.6, 0.35, 1.3 }, new[] { 6.0, 1.5, 0.3, 1.6 },
+    };
+
+    private static bool HotStageShots()
+    {
+        Vehicle? booster = null, ship = null;
+        foreach (Vehicle x in Universe.CurrentSystem!.All.OfType<Vehicle>())
+        {
+            if (x.IsDisposed || x is KittenEva) continue;
+            bool b = StarshipControl.IsBooster(x), sh = StarshipControl.IsShipStage(x);
+            if (b && !sh) booster = x;
+            else if (sh && !b) ship = x;
+        }
+        if (booster == null || ship == null) return false;
+        if (double.IsNaN(_hsAt))
+        {
+            _hsAt = Wall;
+            Log.Info($"LEGTEST hsshots: booster '{booster.Id}' apart from ship '{ship.Id}', {(ship.GetPositionCce() - booster.GetPositionCce()).Length():0.0} m - camera on the booster");
+        }
+        double dt = Wall - _hsAt;
+        if (_hsN < HsList.Length && dt >= HsList[_hsN][0])
+        {
+            // (the ship: its aft end sits on the ring, and its centre is not in the booster's empty engine end)
+            try { Program.GetMainCamera().SetFollow(ship, tidalLocking: true, changeControl: false); } catch (Exception ex) { Log.Info($"LEGTEST hsshots: follow failed {ex.Message}"); }
+            var sh = HsList[_hsN++];
+            Log.Info($"LEGTEST hsshots t+{dt:0.0} s: ship {(ship.GetPositionCce() - booster.GetPositionCce()).Length():0.0} m away");
+            Shot(sh[1], sh[2], sh[3]);
+        }
+        if (_hsN >= HsList.Length && dt > HsList[^1][0] + 2) Finish("hot staging photographed");
+        return true;
+    }
     private static double _padLiftoffAt = double.NaN;
 
     private static void PadLaunchFly(Vehicle v, double t)
@@ -2971,7 +3020,13 @@ internal static partial class LegTest
         double tm = PadLaunch.TMinus(v);
         var list = _shotList ?? new[] { new[] { 0.6, 0.25, 0.75, 22 }, new[] { 2.2, 0.3, 0.6, 12 }, new[] { 0.6, 0.2, 0.75, 4 },
                                         new[] { 0.6, 0.2, 0.8, -2 }, new[] { 3.8, 0.3, 0.8, -6 } };
-        if (_shots < list.Length && list[_shots].Length > 3 && tm <= list[_shots][3]) { var s = list[_shots]; Shot(s[0], s[1], s[2]); }
+        if (_padCam && !_padCamSet && tm < -0.4 && PadNear(v) is { } pad)
+        {
+            _padCamSet = true;
+            try { Program.GetMainCamera().SetFollow(pad, tidalLocking: true, changeControl: false); Log.Info($"LEGTEST padcam: camera on '{pad.Id}'"); }
+            catch (Exception ex) { Log.Info($"LEGTEST padcam: {ex.Message}"); }
+        }
+        if (_shots < list.Length && list[_shots].Length > 3 && tm <= list[_shots][3] && Wall - _padShotAt > 0.7) { _padShotAt = Wall; var s = list[_shots]; Shot(s[0], s[1], s[2]); }
         if (Wall - _lastLog >= 1)
         {
             _lastLog = Wall;
@@ -2979,6 +3034,7 @@ internal static partial class LegTest
             Log.Info($"PADTEST T{-tm:+0.0;-0.0} alt {st.Position.Length - KsaBridge.Planet(v.Orbit.Parent).Radius:0.0} v {st.Velocity.Length:0.0} parts {v.Parts.Parts.Length} | {PadLaunch.Status(v)}");
         }
         if (double.IsNaN(_padLiftoffAt) && PadLaunch.Status(v) == "liftoff") _padLiftoffAt = t;
+        if (_hsShots && HotStageShots()) return;
         if (_padOrbit)
         {
             var ap = Autopilots.For(v);

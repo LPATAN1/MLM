@@ -285,7 +285,7 @@ internal static class SciLamp
         if (k.Id != _kitten || t.W != Where.Ground || t.K == Kind.Lamp && (!t.Deployed || t.Folding) || SciWorld.BodyOf(t) is not Celestial body) { _aim = null; return false; }
         IGameViewport vp = Program.MainViewport;
         Camera cam = vp.GetCamera();
-        float2 mouse = ImGui.GetMousePos();
+        float2 mouse = HlsCrew.Pointer();
         if (ImGui.IsKeyPressed(ImGuiKey.Escape)) { Point(t, _yaw0, _el0); _aim = null; return true; }
         doubleQuat cce2Ccf = body.GetCcf2Cce().Inverse();
         double3 from = (cam.PositionEcl - body.GetPositionEcl()).Transform(cce2Ccf);

@@ -41,6 +41,9 @@ internal static class SciLedger
     {
         if (pts <= 0 || double.IsNaN(pts)) return;
         Points += pts;
+        // (12-25) and money: what is home already is paid at once, the rest when somebody sends it to NASA
+        if (what.StartsWith("samples on Earth", StringComparison.Ordinal)) Econ.Money.Gain(pts * 5 * Econ.Findings.PerPoint, "Samples brought to the Earth");
+        else Econ.Findings.Add(char.ToUpperInvariant(what[0]) + what[1..], pts * Econ.Findings.PerPoint);
         if (Enabled) { Bank += pts; if (Auto) Spend(Bank, ""); }
         ByWhat[what] = (ByWhat.TryGetValue(what, out double v) ? v : 0) + pts;
         // the log keeps one line per kind of event per game hour (the data trickle in every second)

@@ -9,6 +9,7 @@ internal enum Kind
     Tongs, Scoop, Rake, Hammer, CoreTube, SampleBox, ColdBox, Gnomon, Flag,
     CaseS, CaseM, CaseL, CaseTall, CaseLong,
     Lamp, Flood, Air,                   // (saved by number: new ones at the end)
+    DeepCore, WaterBottle, O2Bottle, H2Bottle,       // the drill sites (12-23)
 }
 
 /// <summary>How a kitten holds it.</summary>
@@ -86,6 +87,15 @@ internal static class SciCatalog
             SciGeo.FloodFrame, SciGeo.FloodPacked, 3, Hold.Arms, false, Setup.None, 0, 0, true, 0, 0.16));
         D(new(Kind.Air, "Air and water station", "Four cylinders with 96 kitten-hours of oxygen and water, and the CO2 cartridges. Two 15 m hoses: connect one to refill the suit, or leave it on and work around. Filled again aboard the ship.",
             SciGeo.LsStation, SciGeo.LsStation, 46, Hold.Arms, false, Setup.None, 0, 0, false, 0, 0.29));
+        // the drill sites (12-23, docs/DRILLS.md): drawn with the base's models (SciDraw.BasePack)
+        D(new(Kind.DeepCore, "Deep core", "Three metres of the ground in its case, in sections. Studied on the bench of a habitat or the science module, it tells what a drill will bring up there.",
+            SciDraw.BasePack + Base.BaseGeo.CoreTube, SciDraw.BasePack + Base.BaseGeo.CoreTube, 9, Hold.Arms, false, Setup.None, 0, 0, false, 0, 0.21));
+        D(new(Kind.WaterBottle, "Bottle of water", "40 kg of clean water. For a splitter, an air and water station, or the stockpile.",
+            SciDraw.BasePack + Base.BaseGeo.ItemBottleWater, SciDraw.BasePack + Base.BaseGeo.ItemBottleWater, 46, Hold.Arms, false, Setup.None, 0, 0, false, 0, 0.3));
+        D(new(Kind.O2Bottle, "Bottle of oxygen", "10 kg of oxygen. For a habitat, an air and water station, or the stockpile.",
+            SciDraw.BasePack + Base.BaseGeo.ItemBottleO2, SciDraw.BasePack + Base.BaseGeo.ItemBottleO2, 18, Hold.Arms, false, Setup.None, 0, 0, false, 0, 0.3));
+        D(new(Kind.H2Bottle, "Bottle of hydrogen", "1 kg of hydrogen, for the stockpile.",
+            SciDraw.BasePack + Base.BaseGeo.ItemBottleH2, SciDraw.BasePack + Base.BaseGeo.ItemBottleH2, 9, Hold.Arms, false, Setup.None, 0, 0, false, 0, 0.3));
         D(new(Kind.Flag, "Marker flag", "Marks a work site with its number.", SciGeo.Flag, SciGeo.Flag, 0.2, Hold.Hand, false, Setup.None, 0, 0, false, 6, 0.05));
     }
 
@@ -124,6 +134,8 @@ internal static class SciCatalog
         Kind.CaseL => (0.78, 0.58, 0.44),
         Kind.CaseTall => (0.46, 0.46, 0.76),
         Kind.CaseLong => (0.30, 1.04, 0.26),
+        Kind.DeepCore => (0.42, 0.10, 0.16),
+        Kind.WaterBottle or Kind.O2Bottle or Kind.H2Bottle => (0.94, 0.28, 0.30),
         _ => (0.10, 0.10, 0.10),
     };
 

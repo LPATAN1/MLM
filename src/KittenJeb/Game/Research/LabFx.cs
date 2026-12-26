@@ -326,7 +326,7 @@ internal static class LabFx
         AttachF.SetValue(a, att);
     }
 
-    private static void DrawKitten(Camera cam, BaseWorld.Site s, Celestial body, ScienceLab.Sci k, IViewport vp, int frame)
+    internal static void DrawKitten(Camera cam, BaseWorld.Site s, Celestial body, ScienceLab.Sci k, IViewport vp, int frame)
     {
         if (_kittensFailed) return;
         try

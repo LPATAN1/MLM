@@ -88,8 +88,6 @@ internal static class RendezvousMission
         WarpPilot.Reset();
         var m = new Mission { Chaser = chaser, Target = target, Jets = new DockJets(chaser) };
         m.RelInclDeg = RelInclDeg(chaser, target);
-        // next to it already (a direct launch): the the classic autopilot steps match the velocity, plane included - no plane burn at
-        // the node first (up to an orbit away)
         double startDist = (chaser.GetPositionCci() - target.GetPositionCci()).Length();
         m.Ph = m.RelInclDeg > PlaneTolDeg && startDist > 20_000 ? Phase.Plane : Phase.Mj;
         MissionList.Add(m);
@@ -285,7 +283,6 @@ internal static class RendezvousMission
                 double needDv = c.GetVelocityCci().Length() * m.RelInclDeg * Math.PI / 180;
                 double acc = Accel(m, double3.Normalize(double3.Cross(ht - hc, double3.Normalize(c.GetPositionCci())) + double3.UnitX * 1e-9));
                 double half = 0.5 * needDv / acc;
-                // a big plane change: the engines at the relative node (the the classic autopilot way); small ones on the RCS
                 if (needDv > EngineDv && double.IsNaN(m.BurnStart))
                 {
                     var (r1p, v1p) = OrbitMath.Propagate(KsaBridge.V(c.GetPositionCci()), KsaBridge.V(c.GetVelocityCci()), mu, inS);
@@ -728,11 +725,6 @@ internal static class RendezvousMission
         Burn(m, dirCci, 0);
     }
 
-    /// <summary>One control period of a burn: the velocity change asked ('dv' m/s along 'dirCci') from whatever mix of
-    /// jets gives it best, the attitude only held still. Turning the nose along the burn first took ~3 min per burn
-    /// (0.5 deg/s), the node went by, and the plane match crept 0.020 -> 0.013 deg in ten passes (10-15 test); the
-    /// the old ship parts ship's side jets are its strongest anyway.</summary>
-    /// <summary>Changes above this (m/s) go to the engines; the RCS only trims (it burns far more for the same push).</summary>
     public const double EngineDv = 3.0;
 
     /// <summary>Close range (Clohessy-Wiltshire) only within this distance (m) and below this change (m/s): 10-16, after a
@@ -882,27 +874,17 @@ internal static class RendezvousMission
         return l;
     }
 
-    // ---- the classic autopilot2's rendezvous autopilot (the classic autopilotModuleRendezvousAutopilot.Drive), on our engine executor --------------
-    // Every decision is one engine burn (our EngineBurn: turn, burn, the last ~0.7 m/s on the RCS), coasting with time
-    // warp in between; in the classic autopilot's order: done / match velocities now / close: match at the closest approach if it comes
-    // soon and close, else a closing burn (intercept in distance / closing speed) / intercept course: match at the
-    // closest approach / far: Hohmann. Distances are to the hold point MjHoldM in front of the passive's port (the classic autopilot:
-    // the target, its "desired distance" 100 m); the classic autopilot's Radius/25 and SMA/25 are Kerbin-sized - here fixed km.
 
     /// <summary>The hold point (m out of the passive's port) the rendezvous ends at; the docking autopilot from there.</summary>
     public const double MjHoldM = 150;
     /// <summary>Within this of the hold point it is there (m); slower than MjDoneV (m/s) it is done.</summary>
     public const double MjNearM = 60, MjDoneV = 0.3, MjDockFromM = 400;
-    /// <summary>Close range (m), the closing speed (m/s): the classic autopilot's distance/100 s, capped (fuel: a full ship).</summary>
-    // close range up to 50 km (a direct launch reaches orbit a few km off, at the target's altitude, where a Hohmann
-    // has nothing to do); the passive turns within PassiveTurnM
     public const double MjCloseM = 50_000, MjMinClose = 0.5, MjMaxClose = 3.0, PassiveTurnM = 10_000;
     /// <summary>A closest approach under this (m) is an intercept course; "soon" for the close-range match (s).</summary>
     public const double MjInterceptM = 10_000, MjSoonS = 150;
     /// <summary>Within this (m) of the target and slower than MjRcsMaxV (m/s, its orbital frame) the docking autopilot's
     /// RCS approach takes over.</summary>
     public const double MjRcsFromM = 1000, MjRcsMaxV = 5.0;   // over the 3 m/s of a closing burn (2 never handed over, 10-20)
-    /// <summary>Lead for a burn planned now (s): the turn onto it (the classic autopilot places the node 15 s out; our ship turns).</summary>
     public const double MjLeadS = 60;
 
     private static (double3 R, double3 V) Prop(double3 r, double3 v, double mu, double dt)
@@ -974,9 +956,6 @@ internal static class RendezvousMission
             return;
         }
         if (d < MjNearM) { MjMatchAt(m, now + MjLeadS, "match velocities"); return; }
-        // close and nearly still against the target's orbital frame: the docking autopilot's RCS glide from here (user
-        // 10-20, the classic autopilot's docking: no more engine burns near it - each one turned the whole ship for 1-3 m/s, ~2.5 t,
-        // and minutes; the RCS approach costs ~1 t)
         double rvL = RelVelLvlh(c, t).Length();
         if (distTarget < MjRcsFromM && rvL < MjRcsMaxV)
         {
@@ -1005,16 +984,12 @@ internal static class RendezvousMission
         }
         if (closePath)
         {
-            // on course for the hold point (the classic autopilot: within 150 s - its closing burns take distance/100 = 100 s; ours are
-            // capped at MjMaxClose for the fuel, so the coast is longer): coast to it and match there
             if (cd < Math.Max(MjNearM, 0.02 * d) && ct < Math.Max(MjSoonS, d / MjMinClose))   // 2 % of the way: from 8 km it re-burned every minute for a 60 m miss (10-20)
             { MjMatchAt(m, now + Math.Max(ct, MjLeadS), "match velocities at the closest approach"); return; }
             double speed = Math.Clamp(d / 100, MjMinClose, MjMaxClose);
             // at most 0.3 orbit: the 10-18 flight's 45 min from 8 km was half an orbit, where the plane term is singular
             double closeT = Math.Min(d / speed, 0.3 * period);
             speed = d / closeT;
-            // the intercept in closeT (the classic autopilot's DeltaVToInterceptAtTime): close in, the relative-motion (Clohessy-
-            // Wiltshire) form - Lambert has no solution for a few hundred metres along the orbit (10-17)
             double3 dv = CwDepartureDvAt(c, t, m.HoldL, MjLeadS + closeT, MjLeadS);
             Log.Info(string.Create(inv, $"RDV '{c.Id}': {d:0} m from the hold point: closing at {speed:0.0} m/s ({KittenJeb.Util.Dur.Of(closeT)}), {dv.Length():0.00} m/s"));
             EngineBurn(m, now + MjLeadS, KsaBridge.V(dv), Phase.Mj, "closing burn");
@@ -1071,7 +1046,6 @@ internal static class RendezvousMission
 
     private static double t_SemiMajor(Vehicle t) => t.Orbit.SemiMajorAxis;
 
-    /// <summary>A burn at 'at' (game s) to the target's velocity there (the classic autopilot's DeltaVToMatchVelocities).</summary>
     private static void MjMatchAt(Mission m, double at, string label)
     {
         Vehicle c = m.Chaser, t = m.Target;
@@ -1154,8 +1128,6 @@ internal static class RendezvousMission
         m.Jets.Fire(hz);
     }
 
-    /// <summary>The body axis (of the six) along which the jets push hardest without turning the ship (KSA's exact
-    /// model, the solver with the turn rows weighted). A full the old ship parts ship pushes ~3x more sideways (Up/Down) than forward.</summary>
     private static double3 BestAxis(Mission m)
     {
         if (m.HasBurnAxis) return m.BurnAxisBody;

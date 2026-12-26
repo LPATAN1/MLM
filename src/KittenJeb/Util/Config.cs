@@ -16,21 +16,15 @@ internal sealed class Config
     public DockingSettings Docking { get; set; } = new();
 
     public bool WindowVisible { get; set; } = true;
+    /// <summary>Our own flight screen instead of KSA's gauges (Game/Hud).</summary>
+    public bool OwnHud { get; set; } = true;
     public string Language { get; set; } = "en";           // the KittenJeb window: "en" or "es" (UI/Lang.cs)
 
-    /// <summary>
-    /// Slender-body lift for every vehicle (KSA only models drag): a rocket flying at an angle of attack gets a
-    /// sideways force, as in the old part format. Needed for aerodynamic steering without grid fins.
-    /// </summary>
     public bool BodyLift { get; set; } = true;
 
     /// <summary>Let LAND steer with body lift (attitude from RCS / reaction control) when there are no grid fins.</summary>
     public bool AeroSteeringWithoutFins { get; set; } = true;
 
-    /// <summary>
-    /// Engine clusters converted from the old part format (centre + outer controllers): after the entry burn, land on the
-    /// centre engine(s) only, like a Falcon 9, whenever they can hold the booster up.
-    /// </summary>
     public bool LandOnCenterEngines { get; set; } = true;
 
     /// <summary>Give landing legs a realistic crash tolerance (stock legs break on gentle touchdowns).</summary>
@@ -50,34 +44,27 @@ internal sealed class Config
     /// flights can still be analysed from mods\KittenJeb\logs).</summary>
     public bool ShowInGameLog { get; set; } = true;
 
-    /// <summary>KittenJeb stays on screen (and keeps working) when the game's interface is hidden with F2.</summary>
-    public bool ShowWithoutHud { get; set; } = true;
+    /// <summary>KittenJeb's windows stay on screen when the game's interface is hidden with F2 (off by default, user 12-22:
+    /// F2 hides every menu). KittenJeb keeps WORKING either way; this is only the drawing.</summary>
+    public bool KeepWindowsOnF2 { get; set; } = false;
 
-    /// <summary>Grid fins use old control-surface lift (Q * 0.036 * deflectionLiftCoeff * Cl): the old part format-strength steering.</summary>
     public bool GridFinPanelLift { get; set; } = true;
 
-    /// <summary>Extra multiplier on grid fin force (pilot preference, 1 = the old part format / physical).</summary>
     public double GridFinAuthority { get; set; } = 1.0;
 
-    /// <summary>EXPERIMENTAL the old part format-style per-part aerodynamics (replaces KSA's single drag force).</summary>
     public AeroSettings Aero { get; set; } = new();
 
-    /// <summary>Landing-leg suspension of legs converted from the old part format (spring, damper, stroke, friction).</summary>
     public SuspensionSettings Suspension { get; set; } = new();
 
     /// <summary>Engine gimbal / fin actuator dynamics (KSA's are instantaneous).</summary>
     public GimbalSettings Gimbal { get; set; } = new();
 
-    /// <summary>the old part format radial crossfeed: parts attached to the side of a tank draw propellant from it (not through decouplers).
-    /// Off by default: KSA's own rule (no flow across side attachments) is what vehicles were built and flown with.</summary>
     public bool RadialCrossfeed { get; set; } = false;
 
     /// <summary>Keep KSA's drag box in step with animated parts (legs, fins...). KSA only measures it when the vehicle
     /// is assembled or staged, so folded legs could count as spread for the whole flight.</summary>
     public bool AeroBoxFollowsAnimation { get; set; } = true;
 
-    /// <summary>the old tower parts towers / launch mounts stay fixed to the ground once standing on it (the old tower parts's
-    /// kinematic tower), so a caught booster cannot push them over.</summary>
     public bool AnchorLaunchTowers { get; set; } = true;
 
     /// <summary>Flight recorder: full-rate state of the controlled vehicle to logs/flight_*.csv (see FlightRecorder).</summary>
@@ -126,6 +113,8 @@ internal sealed class Config
 
     /// <summary>The colony's game HUD (GameHud): where each panel was dragged to and whether it is locked there (user 11-12).</summary>
     public HudLayoutSettings HudLayout { get; set; } = new();
+    /// <summary>The first base's tutorial (Game/Base/Tutorial) finished or skipped once: not shown again. The BASE window turns it back on.</summary>
+    public bool TutorialOff { get; set; }
 
     public static Config Current { get; private set; } = new();
 
@@ -370,10 +359,6 @@ internal sealed class Config
     }
 }
 
-/// <summary>
-/// the old part format leg suspension tweakables (the same as old per-leg "Spring Strength" / "Damper Strength" sliders);
-/// each leg brings its own the old part format springRatio, damperRatio, boostRatio and suspensionDistance.
-/// </summary>
 internal sealed class TrajectoriesSettings
 {
     public bool Enabled { get; set; } = false;   // off as all the 12-17 flights were flown
@@ -408,7 +393,6 @@ internal sealed class GimbalSettings
     /// </summary>
     public bool SmoothActuators { get; set; } = false;
 
-    /// <summary>the old part format ModuleGimbal gimbalResponseSpeed (1/s): fraction of the remaining angle covered per second.</summary>
     public double ResponseSpeed { get; set; } = 10;
 
     /// <summary>Engine gimbal slew-rate limit (deg/s).</summary>
@@ -427,28 +411,22 @@ internal sealed class SuspensionSettings
 {
     public bool Enabled { get; set; } = true;
 
-    /// <summary>the old part format springTweakable ("Spring Strength", 1 = the old part format default).</summary>
     public double SpringScale { get; set; } = 1.0;
 
-    /// <summary>the old part format damperTweakable ("Damper Strength", 1 = the old part format default).</summary>
     public double DamperScale { get; set; } = 1.0;
 
-    /// <summary>Multiplies each leg's suspension travel (1 = the old part format suspensionDistance).</summary>
     public double TravelScale { get; set; } = 1.0;
 
     /// <summary>Foot-ground friction coefficient.</summary>
     public double Friction { get; set; } = 0.9;
 
-    /// <summary>Minimum damping per leg, as a fraction of critical (old damper saturates for heavy real-scale vehicles).</summary>
     public double MinDamping { get; set; } = 1.5;
 }
 
-/// <summary>Experimental the old part format-style aerodynamics.</summary>
 internal sealed class AeroSettings
 {
     public bool Enabled { get; set; } = false;
 
-    /// <summary>Multiplies every part's drag-cube area (old drag multiplier).</summary>
     public double DragScale { get; set; } = 1.0;
 
     /// <summary>Multiplies the lift of thin parts (fins, wings).</summary>
@@ -459,7 +437,6 @@ public enum StarshipRecovery
 {
     /// <summary>Land on the target (legs, or the engines on a pad).</summary>
     Pad,
-    /// <summary>Caught by the nearest the old tower parts Mechazilla (chopsticks) at the target.</summary>
     Tower,
     /// <summary>Splash down where the trajectory falls (booster: no boostback) or at the chosen ocean point (ship).</summary>
     Ocean,
@@ -476,8 +453,6 @@ public sealed class EditorSettings
     /// <summary>Wheel step as a fraction of the camera distance (KSA: always 1 m).</summary>
     public double ScrollStepFraction { get; set; } = 0.05;
 
-    /// <summary>Connectors mate only when facing each other within ~45 deg, as in the old part format (KSA also mates perpendicular ones:
-    /// the Mechazilla jumped onto the tower's top node).</summary>
     public bool StrictConnectorSnap { get; set; } = true;
 }
 
@@ -529,6 +504,10 @@ public sealed class StarshipSettings
     /// <summary>The last ascent measured, any craft (same layout): what a craft not measured yet is planned with - its node
     /// shift too (0 left a 2.5 deg node shift and a 150 m/s plane change, 10-20).</summary>
     public double[] RdvLastAscent { get; set; } = System.Array.Empty<double>();
+    /// <summary>Mission menu: the ships it sets up are named by number (S42, S43...), the next one, and which build each was ("S42=STARLINK 58").</summary>
+    public bool NumberShips { get; set; } = true;
+    public int NextShipNumber { get; set; } = 42;
+    public System.Collections.Generic.List<string> ShipCrafts { get; set; } = new();
     /// <summary>The craft last planned as the active ship (PREPARE MEETING plans for its ascent).</summary>
     public string RdvActiveCraft { get; set; } = "";
     /// <summary>The launch window PREPARE MEETING put the tanker on (game s of T-0), NaN: none.</summary>
@@ -659,6 +638,7 @@ public sealed class StarshipSettings
     /// rope joints (HlsRope) - it swings, sets down, the ropes go slack. Off: the animated cage.</summary>
     public bool HlsElevatorRopes { get; set; } = true;
     /// <summary>HLS elevator: height of a riding kitten's centre of mass over the cage floor (m): its feet on the floor.</summary>
+    public double BaseLight { get; set; } = 1;             // the base's lamps and work lights: x their brightness (BaseLights)
     public double BigBellLight { get; set; } = 0;          // the light KSA puts at a vacuum Raptor's exit: x its intensity, 0 = none (LightShadows)
     public double HlsElevatorKittenHeight { get; set; } = 0.41;   // measured 10-28: a kitten resting on a real floor (airlock, rope cage) has its body 0.41 m over it; 0.55 floated it over the drawn cage
 
@@ -747,8 +727,6 @@ public sealed class StarshipSettings
     public double CatchPreCloseGap { get; set; } = 3.0;
     public double CatchCloseHeight { get; set; } = 10;
     public double CatchArmClearance { get; set; } = 1.4;   // 0 squeezed the booster once the arm table was measured (10-13); 1.0 still pressed it 2.4 m up the arms with the engines off (10-15 05:50, user: "unos centímetros de cortesía")
-    /// <summary>Booster catch: each chopstick closes to the hull where the booster really is across the gap (not both to
-    /// the hull's diameter round the catch point: off-centre one arm shoved it and broke the the old tower set tower, 10-11).</summary>
     public bool BoosterArmsFollow { get; set; } = true;
     /// <summary>Booster catch: once caught it is left to the physics on the landing rails (not pinned); the rails come down with it.</summary>
     public bool BoosterFreeAfterCatch { get; set; } = true;
@@ -961,15 +939,8 @@ public sealed class StarshipSettings
     public double ShipFinalCrossTolerance { get; set; } = 20;   // 5 tried (test 16), back to the test-14 value
     /// <summary>Stop lateral corrections once the arms shut (tried in tests 15-16, off until validated).</summary>
     public bool ShipFreezeLateralInArms { get; set; }
-    /// <summary>Ship catch pins below the nose tip (m): the old ship parts V3 "Catch Pin" on the payload section, 35.6 m above the bottom of
-    /// the 50.9 m ship. 0 = the generic guess (8 % of the length, 11 m too high for the ship).</summary>
     public double ShipCatchPinsFromTop { get; set; } = 13.6;
-    /// <summary>Ship catch: the (flush) catch pins rest on the arms' top face, this far above the catch point (m; the old tower set measured
-    /// 0.55-0.65 with rays, 10-13).</summary>
-    /// <summary>Ship catch: caught (engines cut, held) once the arms are shut and it is this low over its catch height (m):
-    /// the pins touch the arms' top at ~0.6 (10-13 drops).</summary>
     public double ShipCaughtBelow { get; set; } = 0.8;
-    /// <summary>Ship catch: outer hull diameter at the catch pins (m; the old ship parts model 9.65, the tank is 8.81).</summary>
     public double ShipHullDiameterAtPins { get; set; } = 9.65;
     public double ShipPinsAboveCatchPoint { get; set; } = -0.2;   // pins at the arm top (+0.6) when caught at 0.8 (10-13; +0.6 / +0.22 left them too high)
     /// <summary>Ship catch: the arms close in only below this height above the catch (m): its aft flaps (lowest ~14 m of the
@@ -1029,8 +1000,6 @@ public sealed class StarshipSettings
     public bool AutoRetractCrewArm { get; set; } = true;
     /// <summary>Ship catch: tilt limit of the terminal descent to the arms (deg): upright and steady, no sway.</summary>
     public double ShipTerminalMaxTiltDeg { get; set; } = 0;     // 5 tried (10-03 15:45 runs): worse
-    /// <summary>Ship catch: terminal centring as a damped loop with gentle lean changes (tools/terminal_sim.py), instead
-    /// of the generic terminal lateral law (it swayed and slid into the the old tower set tower, 10-10 drop).</summary>
     public bool ShipTerminalCentring { get; set; } = true;
     /// <summary>Ship catch: below ShipFinalHeadingLockHeight the flaps steer along the arms only (no bank): the flip then
     /// pitches up straight along them instead of throwing the ship to one side (10-10 drops).</summary>
@@ -1038,7 +1007,7 @@ public sealed class StarshipSettings
     /// <summary>Ship catch: arms close progressively with height from ShipCatchPreCloseHeight down.</summary>
     public bool ShipProgressiveArms { get; set; }     // tried 10-03 15:45: worse
     /// <summary>Ship catch: each arm closes centred on the ship's real position across the gap.</summary>
-    public bool ShipArmsFollowShip { get; set; } = true;   // the arms shift together towards the ship (pilot, the old ship parts kOS); the 15:45 batch mixed it with 2 other changes
+    public bool ShipArmsFollowShip { get; set; } = true;
     /// <summary>Ship catch: centre on the chopsticks with RCS translation below this height above the pins (m).</summary>
     /// <summary>Ship catch: the landing burn ends (terminal phase) this far above the pins' height (m, negative = below it:
     /// part of the body already between the open arms).</summary>
@@ -1073,11 +1042,7 @@ public sealed class StarshipSettings
     /// <summary>Ship catch: the arms shut only with the ship at most this far (m) on the TOWER side along the arms -
     /// closing, they pushed a ship 6.2 m in on towards the tower (10-08 17:34). Outwards 8 m is allowed.</summary>
     public double ShipCatchArmsInwardTolerance { get; set; } = 3;
-    /// <summary>Starbase OLM A is the launch tower set Pad B site: trench cut in the terrain, KSA's concrete pad there hidden,
-    /// vehicles with an the old tower body placed in the cut (Game/StarbasePad.cs). Needs a game restart.</summary>
     public bool StarbasePadInTrench { get; set; } = true;
-    /// <summary>Engine exhaust striking the ground / the the old tower set flame trench: steam sheet, dust ring, hot core, rising clouds
-    /// (Game/PlumeGround.cs). Scale multiplies the particle rates (fps vs looks).</summary>
     public bool PlumeGroundFx { get; set; } = true;
     public double PlumeGroundFxScale { get; set; } = 1.0;
     /// <summary>Volumetric particles (smoke, steam) ray-marched at 1/N screen resolution per axis: KSA uses 4 (pixelated,
@@ -1137,4 +1102,6 @@ public sealed class HudLayoutSettings
     public HudPanelPlace Resources { get; set; } = new();
     public HudPanelPlace Build { get; set; } = new();
     public HudPanelPlace Colony { get; set; } = new();
+    /// <summary>The panels that open (a machine, a tank, the reactor, research, crew, objectives): where the player dragged each one; none = its own place.</summary>
+    public Dictionary<string, HudPanelPlace> Floats { get; set; } = new();
 }

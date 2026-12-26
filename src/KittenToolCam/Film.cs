@@ -111,6 +111,7 @@ internal static partial class Film
             Ride("burn from above", 14, t => (0, 60, 350), fill: 0.30),
             Ride("along the hull", 12, t => (-50, 30, 18), fov: 62, look: t => (60, 0, 0)),
             Ride("long lens", 14, t => (-400 + 10 * t, -2500, 400), fill: 0.20),
+            Onboard("engines camera", 10, "me", "KJHLS_TANK", "Engines"),
             Ride("chase low", 12, t => (-200, -40, -25), fill: 0.35),
             Circle("around the burn", 18, radius: 220, height: 30, deg0: 30, degPerSec: 4, fov: 45),
         },
@@ -130,6 +131,7 @@ internal static partial class Film
         {
             Ground("wide A", 18, dist: 110, azDeg: 0, height: 2.5, fov: 40),
             Ride("the legs", 12, t => (25, 30, -15), fov: 55, look: t => (0, 0, -15)),
+            Onboard("touchdown camera", 10, "me", "KJHLS_TANK", "Touchdown 1"),
             Ground("wide B", 15, dist: 90, azDeg: 120, height: 2, fill: 0.50),
             Ride("from above", 12, t => (-20, 40, 70), fov: 55),
             Ground("wide C", 15, dist: 140, azDeg: 240, height: 3, fill: 0.35),
@@ -139,6 +141,7 @@ internal static partial class Film
             Ground("settling", 14, dist: 95, azDeg: 60, height: 2, fov: 38),
             GroundCircle("walk around", 30, radius: 90, height: 4, deg0: 60, degPerSec: 3, fov: 45),
             Ground("hero", 20, dist: 60, azDeg: 200, height: 1.5, fov: 50, lookUp: 6),
+            Onboard("hull camera", 10, "me", "KJHLS_TANK", "Hull"),
             Ground("alone on the Moon", 30, dist: 450, azDeg: 300, height: 4, fill: 0.25),
         },
         _ when cue.StartsWith("tr.", StringComparison.Ordinal) => TrailerShots(cue),

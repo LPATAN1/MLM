@@ -109,7 +109,7 @@ internal static class Quality
             }
             break;
         }
-        if (!_slotsAdded) Log.Warn("shader slots: KSA's slot count not found, no real terrain in the feeds");
+        if (!_slotsAdded) Log.Info("shader slots: KSA has a view's terrain of its own (6067 on), the feeds use it");
         return list;
     }
 
@@ -120,6 +120,7 @@ internal static class Quality
     /// </summary>
     private static void InitializePrefix(object renderer)
     {
+        if (!_slotsAdded) return;               // KSA's own sets fit its own count
         VkShaderStageFlags stages = Program.Instance.IsRaytracingActive
             ? VkShaderStageFlags.RaygenBitKHR | VkShaderStageFlags.AnyHitBitKHR | VkShaderStageFlags.ClosestHitBitKHR
             : VkShaderStageFlags.None;

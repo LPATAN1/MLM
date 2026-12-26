@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using Brutal.ImGuiApi;
 using Brutal.Numerics;
 
@@ -30,7 +30,7 @@ internal static class Window
         if (!s.WindowVisible) return;
         ImGui.SetNextWindowSize(new float2(520, 520), ImGuiCond.FirstUseEver);
         bool open = true;
-        if (ImGui.Begin("KittenPlasma", ref open))
+        if (ImGui.Begin("KittenPlasma", ref open) & WinSize.Keep("plasma"))
         {
             try { Body(); }
             catch (Exception ex) { ImGui.Text("error: " + ex.Message); Log.Debug("UI: " + ex); }
@@ -50,17 +50,14 @@ internal static class Window
         changed |= Slider("Wake length (x)", s.WakeLength, 0, 4, v => s.WakeLength = v);
         if (ImGui.CollapsingHeader("When it glows"))
         {
-            changed |= Slider("Glow starts at (kW/m2)", s.GlowStartFlux / 1000, 1, 300, v => s.GlowStartFlux = v * 1000);
-            changed |= Slider("Full glow at (kW/m2)", s.GlowFullFlux / 1000, 50, 2000, v => s.GlowFullFlux = v * 1000);
+            changed |= Slider("Glow starts at (kW/m2)", s.GasStartFlux / 1000, 0.5f, 50, v => s.GasStartFlux = v * 1000);
+            changed |= Slider("Full glow at (kW/m2)", s.GasFullFlux / 1000, 20, 500, v => s.GasFullFlux = v * 1000);
             changed |= Slider("Ionises above (m/s)", s.IonisationSpeed, 1000, 6000, v => s.IonisationSpeed = v);
         }
-        if (ImGui.CollapsingHeader("Flow streaks"))
+        if (ImGui.CollapsingHeader("Re-entry gas"))
         {
-            float cnt = s.StreakCount;
-            if (ImGui.SliderFloat("Streaks per vehicle", ref cnt, 0, 256)) { s.StreakCount = (int)cnt; changed = true; }
-            changed |= Slider("Streak length (x trail)", s.StreakLength, 0.05f, 2, v => s.StreakLength = v);
-            changed |= Slider("Streak width (m)", s.StreakWidth, 0.02f, 2, v => s.StreakWidth = v);
-            changed |= Slider("Streak brightness (x)", s.StreakBrightness, 0, 4, v => s.StreakBrightness = v);
+            changed |= Slider("Gas brightness (x)", s.GasBrightness, 0, 4, v => s.GasBrightness = v);
+            changed |= Slider("Gas thickness (x)", s.GasThickness, 0.3f, 3, v => s.GasThickness = v);
         }
         if (ImGui.CollapsingHeader("Vapour collars (transonic)"))
         {
@@ -77,16 +74,42 @@ internal static class Window
             ImGui.Text($"collars drawn: {FxRenderer.LastCollars}");
             foreach (var vv in Vapor.Render) ImGui.TextWrapped($"'{vv.Vehicle.Id}' {vv.Status}");
         }
+        if (ImGui.CollapsingHeader("Raptor glow and frost"))
+        {
+            bool rl = s.RaptorLook;
+            if (ImGui.Checkbox("Realistic Raptor plumes (Raptor 3 look)", ref rl)) { s.RaptorLook = rl; changed = true; }
+            bool rf = s.RaptorFold;
+            if (ImGui.Checkbox("Raptor plumes fold back in the wind (KSA's effect)", ref rf)) { s.RaptorFold = rf; changed = true; }
+            bool eg = s.EngineGlow;
+            if (ImGui.Checkbox("Hot powerheads (rise with burn time, fade when off)", ref eg)) { s.EngineGlow = eg; changed = true; }
+            changed |= Slider("Glow brightness (x)", s.EngineGlowBrightness, 0, 4, v => s.EngineGlowBrightness = v);
+            bool ef = s.EngineFrost;
+            if (ImGui.Checkbox("Frost on the cold engines on the pad", ref ef)) { s.EngineFrost = ef; changed = true; }
+            changed |= Slider("Frost opacity (x)", s.EngineFrostOpacity, 0, 2, v => s.EngineFrostOpacity = v);
+            ImGui.TextWrapped(EngineGlow.Status);
+            bool hs = s.HotStageScorch;
+            if (ImGui.Checkbox("Hot staging marks on the booster dome", ref hs)) { s.HotStageScorch = hs; changed = true; }
+            changed |= Slider("Marks opacity (x)", s.ScorchOpacity, 0, 2, v => s.ScorchOpacity = v);
+            changed |= Slider("Splash flames brightness (x)", s.SplashBrightness, 0, 3, v => s.SplashBrightness = v);
+            ImGui.TextWrapped(HotStageScorch.Status);
+        }
+        if (ImGui.CollapsingHeader("Launch pad steam and water"))
+        {
+            bool pv = s.PadVolumes;
+            if (ImGui.Checkbox("Simulated steam and water (off: the game's particles)", ref pv)) { s.PadVolumes = pv; changed = true; }
+            changed |= Slider("Steam amount (x)", s.PadSteamAmount, 0, 2, v => s.PadSteamAmount = v);
+            changed |= Slider("Steam thickness (x)", s.PadSteamDensity, 0.2f, 3, v => s.PadSteamDensity = v);
+            changed |= Slider("Steam brightness (x)", s.PadSteamBrightness, 0.2f, 2, v => s.PadSteamBrightness = v);
+            changed |= Slider("Water opacity (x)", s.PadWater, 0, 1, v => s.PadWater = v);
+            ImGui.TextWrapped(PadFx.Status);
+        }
         if (ImGui.CollapsingHeader("Colours"))
         {
             bool pc = s.PlanetColors;
             if (ImGui.Checkbox("Colour from the planet's air", ref pc)) { s.PlanetColors = pc; changed = true; }
-            changed |= Color("Glow", s.GlowColor);
-            changed |= Color("Hot glow", s.HotGlowColor);
-            changed |= Color("Trail", s.TrailColor);
-            changed |= Color("Outer trail", s.TrailColor2);
-            changed |= Color("Wrap rim", s.WrapColor);
-            changed |= Color("Tail", s.TailColor);
+            changed |= Color("On the hull", s.GasHotColor);
+            changed |= Color("Gas layer", s.GasColor);
+            changed |= Color("Outskirts", s.GasOuterColor);
             if (s.UseVolumes)
             {
                 changed |= Color("Volume core", s.CoreColor);
@@ -97,7 +120,7 @@ internal static class Window
         if (ImGui.Button("Reset to defaults")) { Settings.ResetToDefaults(); return; }
         ImGui.SeparatorText("Status");
         ImGui.Text("raymarcher: " + PlasmaShader.Status);
-        ImGui.Text($"effect: {FxRenderer.Status}, streaks drawn: {FxRenderer.LastStreaks}");
+        ImGui.Text($"effect: {FxRenderer.Status}, vehicles with gas drawn: {FxRenderer.LastGas}");
         if (s.UseVolumes) ImGui.Text($"volumes drawn last frame: {Plasma.LastSegments}");
         int n = 0;
         foreach (var pv in Plasma.All) { n++; ImGui.TextWrapped($"'{pv.Vehicle.Id}' {pv.Status} | {Palette.Name(pv.Parent)}"); }

@@ -103,7 +103,7 @@ internal static class WarpPilot
             int n = 0;
             foreach (Vehicle v in Universe.CurrentSystem!.All.OfType<Vehicle>())
                 if (!v.IsDisposed && !v.Situation.IsOnRails() && ++n <= 8) sb.Append($" '{v.Id}' ({v.Situation})");
-            Util.Log.Info($"warp: {n} vehicle(s) in full physics:{sb}");
+            Util.Log.Info($"warp: {n} vehicle(s) in full physics:{sb}; last full step: {HlsPark.LastFullReason}");
         }
         catch { }
         _keyedSpeed = -1;                                                         // said once per key press

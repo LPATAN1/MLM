@@ -6,14 +6,6 @@ using KSA;
 
 namespace KittenJeb.Game;
 
-/// <summary>
-/// Gimbal actuators with real dynamics. Stock KSA sets every gimbal straight to its commanded angle
-/// (GimbalAxis.UpdateState: angle = clamp(command)), and the flight computer only refreshes that command every
-/// ~0.1 s, so a 15 deg Raptor gimbal snaps between extremes in one physics step: it looks wild and, with a cluster of
-/// big engines, the attitude loop chatters (terminal-descent wobble). This replaces Gimbal.UpdateModules with the same
-/// logic plus an actuator: old ModuleGimbal response (angle += (target - angle) * min(1, gimbalResponseSpeed * dt))
-/// and a slew-rate limit (deg/s), as a real TVC actuator has. Grid fin panels (thrustless gimbals) use their own rate.
-/// </summary>
 internal static class GimbalActuator
 {
     public static bool Hooked { get; private set; }
@@ -148,7 +140,7 @@ internal static class GimbalActuator
         if (!float.IsFinite(angle)) angle = 0;
         double d = target - angle;
         if (Math.Abs(d) < 1e-6) return target;
-        if (resp > 0) d *= Math.Min(1, resp * dt);          // the old part format gimbalResponseSpeed lag
+        if (resp > 0) d *= Math.Min(1, resp * dt);
         if (rate > 0) d = Math.Clamp(d, -rate * dt, rate * dt); // actuator slew limit
         return Math.Clamp(angle + (float)d, -max, max);
     }

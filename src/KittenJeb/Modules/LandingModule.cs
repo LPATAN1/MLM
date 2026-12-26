@@ -46,6 +46,11 @@ internal static class LaunchSites
     {
         var body = v.Orbit.Parent;
         var (lat, lon) = KsaBridge.LatLonOf(body, KsaBridge.V(v.Orbit.StateVectors.PositionCci));
+        Set(v, body, lat, lon);
+    }
+
+    public static void Set(Vehicle v, IParentBody body, double lat, double lon)
+    {
         var site = Sites.GetOrCreateValue(v);
         site.Body = body;
         site.Lat = lat;
@@ -1063,6 +1068,20 @@ internal sealed class LandingModule : AutopilotModule
             // inside KSA's atmosphere radius (+ the ship's size): full physics. In its thinnest top (< 1 Pa, an orbit's
             // perigee) a moderate x50 is fine; x600 there threw the orbit off (entry 70), x4 all orbit long was unusable
             bool inAtmosphere = planet.HasAtmosphere && alt < planet.AtmosphereHeight + 2_000;
+            // falling to it: slower and slower before it, as one long step inside is enough to miss the tower (WarpGuard)
+            if (planet.HasAtmosphere && !inAtmosphere && Guidance.Phase == LandingPhase.Coast)
+            {
+                double most = WarpGuard.BeforeTheAir(alt - planet.AtmosphereHeight - 2_000, Vec3.Dot(s.Velocity, s.Position.Normalized()), Config.Current.MaxWarpThinAir);
+                if (speed > most + 0.01)
+                {
+                    if (KSA.Universe.IsAutoWarpActive) KSA.Universe.AutoWarpStop(true);
+                    double to = KSA.Universe.GetNearestQuickSpeed(most);
+                    if (to > most + 0.01) to = KSA.Universe.GetNearestQuickSpeed(most / 2.5);
+                    KSA.Universe.SetSimulationSpeed(to, false);
+                    speed = to;
+                    Log.Info(string.Create(CultureInfo.InvariantCulture, $"'{Vehicle.Id}': time warp down to x{to:0} before the air ({alt / 1000:0} km, atmosphere top {planet.AtmosphereHeight / 1000:0} km)"));
+                }
+            }
             // the vacuum attitude hold only counts out of the air: once in it the entry flies (14:15-14:34: a turn that never
             // settled kept "holding the deorbit attitude" down to 24 km, x4 instead of x50 in the thin top)
             bool holdingForDeorbit = Guidance.Phase == LandingPhase.Deorbit && !Guidance.DeorbitDrifting
@@ -1092,7 +1111,6 @@ internal sealed class LandingModule : AutopilotModule
     private bool? _vacOn;
     private bool _slOn;
 
-    // ---- tower catch (the old tower parts Mechazilla) ----------------------------------------------
     private (Vehicle tower, Part mz)? _catch, _catchPreset;
 
     /// <summary>The tower the pilot picked for the catch (its vehicle id), "" = automatic: the one at the launch site,
@@ -1170,8 +1188,6 @@ internal sealed class LandingModule : AutopilotModule
         // the real hull: the box counts the grid fins (13 m of gap for a 9 m booster left 2 m each side)
         double tank = KsaBridge.TankDiameter(Vehicle);
         if (tank > 3 && tank < 15) _catchDiameter = tank;
-        // a ship: the hull you SEE at the catch pins is wider than its tank (the old ship parts payload section: radius 3.084 x 9/5.75 =
-        // 4.83 m -> 9.65 m vs the tank's 8.81): sized on the tank, the arms shut 0.27 m into the hull (user 10-13 screenshot)
         if (_ship && Config.Current.Starship.ShipHullDiameterAtPins > _catchDiameter) _catchDiameter = Config.Current.Starship.ShipHullDiameterAtPins;
         _catchPinDrop = System.Math.Max(length - System.Math.Max(4.0, 0.08 * length), 1);
         // a Super Heavy's catch pins sit just under its grid fins: the fins must pass ABOVE the closed arms (with the
@@ -1195,9 +1211,6 @@ internal sealed class LandingModule : AutopilotModule
                 _catchPinDrop = pins;
             }
         }
-        // a Starship ship's catch pins (the the old ship parts V3 model's "Catch Pin", on the payload section) sit ~15 m below its nose
-        // tip: 35.6 m above the bottom of the 50.9 m ship. The 8 %-of-length guess put them 11 m too high: the arms
-        // shut after the real pins had gone past and the ship hung on its forward flaps 8.5 m up (10-03 drop tests)
         if (_ship && Config.Current.Starship.ShipCatchPinsFromTop > 0)
         {
             double pins = System.Math.Max(length - Config.Current.Starship.ShipCatchPinsFromTop, 1);
@@ -1212,8 +1225,6 @@ internal sealed class LandingModule : AutopilotModule
         if (!Tower.CatchPoint(tower, mz, closed, out armsPoint)) return false;
         Vec3 up = armsPoint.Normalized();
         site = armsPoint - up * _catchPinDrop;
-        // a ship's catch pins sit flush with its hull: they rest ON the arms' top face, measured 0.55-0.65 m above the
-        // converter's catch point on the old tower set chopsticks (rays, 10-13) - caught there the pins were 0.2 m inside the arms
         if (_ship) site += up * Config.Current.Starship.ShipPinsAboveCatchPoint;
         // The tower is anchored to the ground: keep its catch point in planet-fixed coordinates. In the 04:01 flight the
         // tower's state vectors stopped following the ground 50 m above the catch (the target ran off at the Earth's
@@ -1327,12 +1338,6 @@ internal sealed class LandingModule : AutopilotModule
         }
         bool armsFit = across < (Config.Current.Starship.CatchEntryGate ? 1.0 : 3.0) && along < 8.0;
         var cfg = Config.Current.Starship;
-        // a ship: the old tower set landing rails stay down - raised (for a booster's grid fins) they stood inside the ship's hull once
-        // the arms hugged it (user 10-13: "uno de los landing rails atraviesa")
-        // ...and once the arms stand open, the rails go up and down once so they are re-posed on the OPEN arms: lowered while
-        // the arms were shut on a booster they stayed there when the arms reopened - in the middle, under the ship's
-        // hull (A1/A15 measured 2.4-5.9 m from its axis); the ship sat on them at 37.9 m (10-15 flight + 5 chained tests).
-        // The clean test, where the rails moved with the arms already open, caught.
         if (_ship)
         {
             double railsGoal = 0;
@@ -1420,8 +1425,6 @@ internal sealed class LandingModule : AutopilotModule
         double rollErr = _ship ? StarshipControl.RollErrorDeg(Vehicle) : double.NaN;
         Guidance.CatchAlignHold = _ship && cfg.ShipCatchEntryGate && cfg.ShipCatchRollHold && !_caught && double.IsFinite(rollErr) && System.Math.Abs(rollErr) > cfg.ShipCatchRollTolerance;
         double goal = _armsClosing ? closed : _armsPreClose ? pre : open;
-        // a ship: the arms close in progressively as it comes down (the the old ship parts kOS tower closes by height), centring it
-        // smoothly, instead of a 3 m step at 5 m that knocked it sideways
         if (_ship && _armsPreClose && !_armsClosing && cfg.ShipProgressiveArms)
         {
             double f = MathUtil.Clamp(hBottom / System.Math.Max(preCloseHeight, 1), 0, 1);
@@ -1430,11 +1433,6 @@ internal sealed class LandingModule : AutopilotModule
         // caught ship: the arms finish closing round the hull (not touching: shut onto it they crushed a ship, test 9)
         if (_caught && _ship) goal = Tower.ArmsForGap(mz, _catchDiameter + cfg.ShipCaughtArmClearance);
 
-        // a ship: each arm closes to its own distance, centred on where the ship really is across the gap (the the old ship parts kOS
-        // tower turns its arms towards the ship): off-centre it is no longer pushed by one arm and knocked aside
-        // a booster too: both arms shut to exactly the hull's diameter round the catch point, so 1.1-1.7 m across the
-        // gap one arm shoved 370 t sideways with the tower pinned to the ground - KSA broke the the old tower set chopsticks off the
-        // tower (10-11 flights 10:10 / 10:24, 10-09 21:59 drop). Each arm now stops at the hull where it really is.
         bool follow = _ship ? cfg.ShipArmsFollowShip : cfg.BoosterArmsFollow;
         // caught booster: the arms stay where they shut - moving under the pinned booster they rammed a grid fin
         if (follow && !_ship && _caught && !double.IsNaN(_armGoalL) && !double.IsNaN(_armGoalR))
@@ -1660,6 +1658,7 @@ internal sealed class LandingModule : AutopilotModule
             {
                 Log.Info(string.Create(CultureInfo.InvariantCulture, $"'{Vehicle.Id}': CAUGHT by the tower ({hBottom:0.00} m, {vRel.Length:0.0} m/s)"));
                 Tower.OnCaught(_catch.Value.tower, _catch.Value.mz, Vehicle, s.BottomOffset, _catchDiameter, hBottom);
+                Game.Econ.Fleet.Caught(Vehicle.Id, StarshipControl.IsBooster(Vehicle));
             }
             if (!_caught) _caughtAt = s.Time;
             _caught = true;

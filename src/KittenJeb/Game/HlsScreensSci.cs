@@ -20,6 +20,12 @@ internal static partial class HlsScreens
         Text(30, 150, 15, "SCIENCE POINTS", GreyC);
         Text(30, 184, 16, F($"{SciLedger.ReturnedKg:0.00} KG ON EARTH"), WhiteC);
 
+        if (Econ.Money.On)
+        {
+            Text(30, 210, 13, F($"RESULTS TO SEND: {Econ.Money.Str(Econ.Findings.Waiting).ToUpperInvariant()}"), Econ.Findings.Waiting >= 1 ? AmberC : GreyC);
+            if (Button(30, 228, 282, 28, "SEND TO NASA", Econ.Findings.Waiting >= 1)) Econ.Findings.Send("HLS");
+        }
+
         Card(336, 58, 648, 204, "SURFACE KIT");
         int locker = SciWorld.Things.Count(t => t.W == Where.Locker && t.Host == id);
         int cage = SciWorld.Things.Count(t => t.W == Where.Cage && t.Host == id);

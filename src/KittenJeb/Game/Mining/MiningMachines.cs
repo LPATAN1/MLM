@@ -20,7 +20,7 @@ namespace KittenJeb.Game.Base;
 /// They keep clear of each other (the lower number has the way) and stop for the Optimus. They run through any warp, in steps of 0.25 s, up to 60 s
 /// of game time a frame (above that they fall behind the clock: docs/MINING.md 7).
 /// </summary>
-internal static class MiningMachines
+internal static partial class MiningMachines
 {
     public sealed class Machine
     {
@@ -52,6 +52,10 @@ internal static class MiningMachines
         public double StillT;                // 11-19 watchdog: s standing still on the way somewhere (a "to..." state with a goal)
         public int YieldFor;
         public double YieldT;
+        /// <summary>Asked by another to leave the place it stands on (12-25): for AsideT s more it goes to AsideTo.</summary>
+        public double AsideT;
+        public double3 AsideTo;
+        public string AsideFor = "";
         // the excavator's load (kg of each species)
         public double LoadKg, LFeO, LTiO2, LAl, LFe, LH2O, LRocks;
         public int Lane = -1, AreaId2;      // the lane it digs, in this zone
@@ -70,14 +74,17 @@ internal static class MiningMachines
         public int LoadingId;
         /// <summary>A truck bound for the refinery T2's run-of-mine stockpile (its bunker full) rather than its dump.</summary>
         public bool Rom;
-        public string Name => Kind switch { "prospector" => $"Prospector {Id}", "bwe" => $"Bucket-wheel excavator {Id}", "truck" => $"Haul truck {Id}", _ => $"Excavator {Id}" };
+        /// <summary>The mini hauler's bed raised on its scissor lift (m); in line with a drill's chute, on the last straight metres; its load came from a drill.</summary>
+        public double BedLift;
+        public bool Lined, Drilled;
+        public string Name => Kind switch { "prospector" => $"Prospector {Id}", "bwe" => $"Bucket-wheel excavator {Id}", "truck" => $"Haul truck {Id}", "hauler" => $"Mini hauler {Id}", _ => $"Excavator {Id}" };
     }
 
     public static readonly List<Machine> All = new();
     public static int NextId = 1;
 
     public const double ProspectorCapJ = 6 * 3.6e6, ExcavatorCapJ = 8 * 3.6e6, BigCapJ = 400 * 3.6e6;
-    public static double CapOf(string kind) => kind switch { "prospector" => ProspectorCapJ, "bwe" or "truck" => BigCapJ, _ => ExcavatorCapJ };
+    public static double CapOf(string kind) => kind switch { "prospector" => ProspectorCapJ, "bwe" or "truck" => BigCapJ, "hauler" => HaulerCapJ, _ => ExcavatorCapJ };
     public const double DrumW = 0.9, PassM = 0.03;
     public static double DrumCapKg => 90 * Research.M(Stat.DrumLoad);          // RASSOR 2.0: ~90 kg a trip; drums 0.9 m wide; 3 cm a pass
     public const double WheelR = 0.25;
@@ -85,23 +92,33 @@ internal static class MiningMachines
     public static Celestial? BodyOf(Machine m) => Universe.CurrentSystem != null && Universe.CurrentSystem.All.TryGet(m.Body, out Astronomical? a) ? a as Celestial : null;
 
     // ------------------------------------------------------------------ delivered (the cargo ship's: beside the Optimus crate, docs/MINING.md 7)
-    public static string Deliver(string kind)
+    public static string Deliver(string kind, (Celestial body, double3 at)? beside = null)
     {
-        Vehicle? crate = BaseWorld.Vehicles().FirstOrDefault(v => !v.IsDisposed && OptimusCrate.Is(v));
-        if (crate == null || crate.Parent is not Celestial body) return "no Optimus crate on the ground: the machines are unloaded beside it";
-        double3 c = Optimus.CcfOf(crate);
+        Vehicle? crate = BaseWorld.Vehicles().FirstOrDefault(v => !v.IsDisposed && OptimusCrate.Is(v) && v.Parent is Celestial);
+        // (12-25) a ship that brought only supplies: beside its own container; also when the robots' crate is far from it
+        if (beside is var (bb, bat) && (crate == null || crate.Parent != bb || (Optimus.CcfOf(crate) - bat).Length() > 200)) crate = null; else beside = null;
+        if (crate == null && beside == null) return "no Optimus crate on the ground: the machines are unloaded beside it";
+        Celestial body = crate != null ? (Celestial)crate.Parent! : beside!.Value.body;
+        double3 c = crate != null ? Optimus.CcfOf(crate) : beside!.Value.at;
         double3 up = double3.Normalize(c);
         double3 e = double3.Normalize(double3.Cross(new double3(0, 0, 1), up));
         double3 n = double3.Cross(up, e);
         int k = All.Count;
+        if (kind == "hauler") return Drills.DeployHauler();
         double3 at = kind is "bwe" or "truck" ? c + e * (22 + (k % 4) * 9) + n * (6 + (k / 4) * 10) : c + e * (7 + (k % 4) * 2.4) + n * (-4 - (k / 4) * 2.6);
-        var m = new Machine { Id = NextId++, Kind = kind, Body = body.Id, Pos = Ground(body, at), Fwd = n, CapJ = CapOf(kind) };
+        Machine m = New(kind, body, Ground(body, at), n);
+        Log.Info($"Mining: {m.Name} unloaded beside {crate?.Id ?? "its container"}");
+        return $"{m.Name} unloaded beside the Optimus crate";
+    }
+
+    private static Machine New(string kind, Celestial body, double3 at, double3 fwd)
+    {
+        var m = new Machine { Id = NextId++, Kind = kind, Body = body.Id, Pos = at, Fwd = fwd, CapJ = CapOf(kind) };
         m.BatteryJ = m.CapJ;
         m.ArmF = m.ArmR = 0.17;
         UpdateRot(m, body);
         All.Add(m);
-        Log.Info($"Mining: {m.Name} unloaded beside {crate.Id}");
-        return $"{m.Name} unloaded beside the Optimus crate";
+        return m;
     }
 
     // ------------------------------------------------------------------ every frame: in steps of 0.25 s
@@ -189,9 +206,40 @@ internal static class MiningMachines
         if (far > 120 || m.Path.Count == 0) m.Path.Add(goal);
     }
 
-    private static double HalfL(Machine m) => m.Kind switch { "prospector" => 0.70, "bwe" => 3.8, "truck" => 3.9, _ => 0.50 };
-    private static double HalfW(Machine m) => m.Kind switch { "prospector" => 0.75, "bwe" => 3.3, "truck" => 1.6, _ => 0.50 };
-    private static double Rad(Machine m) => m.Kind switch { "prospector" => 0.95, "bwe" => 4.6, "truck" => 3.2, _ => 0.65 };
+    private static double HalfL(Machine m) => m.Kind switch { "prospector" => 0.70, "bwe" => 3.8, "truck" => 3.9, "hauler" => 0.80, _ => 0.50 };
+    private static double HalfW(Machine m) => m.Kind switch { "prospector" => 0.75, "bwe" => 3.3, "truck" => 1.6, "hauler" => 0.56, _ => 0.50 };
+    private static double Rad(Machine m) => m.Kind switch { "prospector" => 0.95, "bwe" => 4.6, "truck" => 3.2, "hauler" => 0.90, _ => 0.65 };
+
+    private static bool Big(Machine m) => m.Kind is "bwe" or "truck";
+
+    /// <summary>How deep p is inside o's outline grown by grow (m; negative: outside).</summary>
+    private static double Inside(Machine o, double3 p, double grow)
+    {
+        double3 up = double3.Normalize(o.Pos), r = Flat(p - o.Pos, o.Pos), f = double3.Normalize(Flat(o.Fwd, o.Pos));
+        return Math.Min(HalfL(o) + grow - Math.Abs(double3.Dot(r, f)), HalfW(o) + grow - Math.Abs(double3.Dot(r, double3.Cross(f, up))));
+    }
+
+    /// <summary>Straight on, as far as its next point (far m), it would drive into o (deeper into its outline than it is now: out of it is always free).</summary>
+    private static bool IntoBox(Machine m, Machine o, double far)
+    {
+        double grow = Math.Min(HalfW(m) + 0.1, 0.7), now = Inside(o, m.Pos, grow);
+        for (double s = 0.3; s < Math.Min(1.6, far + 0.1); s += 0.3)
+            if (Inside(o, m.Pos + m.Fwd * s, grow) is > 0 and var d && d > now + 0.02) return true;
+        return false;
+    }
+
+    /// <summary>The far side of the big machine standing on a lane at 'along' metres (or within 'look' m ahead); 'along' itself when the lane is clear there.</summary>
+    private static double PastStanding(Machine m, double3 s0, double3 dir, double along, double len, double look)
+    {
+        double to = along;
+        for (double t = along; t <= Math.Min(len, to + look) + 1e-6; t += 0.25)
+        {
+            double3 p = s0 + dir * t;
+            if (All.Any(o => o != m && Big(o) && o.Body == m.Body && Math.Abs(o.Speed) < 0.05 && (o.Goal == null || o.StillT > 60) && Inside(o, p, StandClear) > 0)) to = t + 0.25;
+        }
+        return Math.Min(to, len);
+    }
+    private const double StandClear = 1.25;          // a little more than the planner's own margin (Nav: 0.30 + ExtraR 0.75)
 
     /// <summary>Who has the way: at work in a lane (digging, scanning, drilling) > carrying a load to the hopper > the rest; then the lower number.</summary>
     private static int Prio(Machine m) => m.State is "dig" or "scan" or "drill" ? 3 : m.State == "todump" ? 2 : 1;
@@ -214,6 +262,24 @@ internal static class MiningMachines
         }
         o.Add(pts[^1]);
         return o;
+    }
+
+    /// <summary>The one standing where this one has to go, with nothing in hand there: 5 m off to the side with more room, for half a minute.</summary>
+    private static bool AskAside(Machine m, Machine o, double3 goal)
+    {
+        if (o.Hold || o.Charging || o.AsideT > 0 || o.Goal != null || o.Kind is "bwe" or "truck" || o.State is "dig" or "scan" or "drill" or "dump" or "loading") return false;
+        double3 up = double3.Normalize(goal);
+        double3 way = Flat(goal - m.Pos, goal);
+        way = way.Length() > 0.1 ? double3.Normalize(way) : m.Fwd;
+        double3 side = double3.Normalize(double3.Cross(way, up));
+        double Room(double3 p) => All.Where(x => x != o && x.Body == o.Body).Select(x => (x.Pos - p).Length()).DefaultIfEmpty(99).Min();
+        double3 a = goal + side * 5 + way * 1.5, b = goal - side * 5 + way * 1.5, c = goal + way * 5;
+        double3 best = new[] { a, b, c }.OrderByDescending(p => Math.Min(Room(p), 6)).ThenBy(p => (p - o.Pos).Length()).First();
+        o.AsideTo = BodyOf(o) is Celestial body ? Ground(body, best) : best;
+        o.AsideT = 30;
+        o.AsideFor = m.Name;
+        Log.Info($"Mining: {m.Name} asks {o.Name} to leave the place it has to go to ({o.State})");
+        return true;
     }
 
     private static double _diagAt;
@@ -288,6 +354,9 @@ internal static class MiningMachines
                 double ahead = double3.Dot(r, m.Fwd), lat = Math.Abs(double3.Dot(r, right));
                 if (ahead <= 0 || lat > Rad(m) + Rad(o) + 0.2) continue;
                 bool oStill = Math.Abs(o.Speed) < 0.05;
+                // a big machine standing: its real outline, as the way was planned (12-25, base5: the way went past its side, this circle of 5.6 m
+                // stopped the excavator short of it: 10 000 plans in 45 min, and no mining)
+                if (oStill && Big(o) && !Big(m)) { if (want > 0 && IntoBox(m, o, dist)) { blocker = o; break; } continue; }
                 if (!oStill && double3.Dot(o.Fwd, m.Fwd) > 0.7 && dl > clear) { want = Math.Min(want, Math.Max(0, o.Speed)); continue; }
                 bool theyFirst = Prio(o) > Prio(m) || Prio(o) == Prio(m) && o.Id < m.Id;
                 if (oStill || theyFirst || dl < clear) { blocker = o; break; }
@@ -334,7 +403,13 @@ internal static class MiningMachines
                     bool mutual = blocker.BlockedBy == m.Id && blocker.StuckT > 1.5 && m.StuckT > 1.5;
                     bool iGive = Prio(m) < Prio(blocker) || Prio(m) == Prio(blocker) && m.Id > blocker.Id;
                     // a machine standing at its goal (two parked side by side, 11-14 test 3: a prospector stepped aside and back 10 times): it is there
-                    if (still && Flat(g - m.Pos, m.Pos).Length() < Rad(m) + Rad(blocker) + 1.5)
+                    // (12-25: only at a place where it just waits. Bound for a charging pad with a charged excavator left standing on it, four machines
+                    // "arrived" 2.5 m short, asked for the pad again and arrived again, ten times a second for good: no mining, and no watchdog)
+                    bool near = still && Flat(g - m.Pos, m.Pos).Length() < Rad(m) + Rad(blocker) + 1.5;
+                    bool waits = m.State == "park" || m.AsideT > 0 || m.Task.StartsWith("WAITING")
+                                 || m.State == "todump" && All.Any(o => o != m && o.State == "dump" && o.PlantId == m.PlantId);
+                    if (near && !waits && m.StuckT > 3 && AskAside(m, blocker, g)) { m.StuckT = 0; m.WaitFor = 0; }
+                    if (near && waits)
                     {
                         m.Arrived = true;
                         m.Goal = null;
@@ -380,7 +455,7 @@ internal static class MiningMachines
         }
         m.WheelAng += Math.Abs(turn) * dt * 0.5 / WheelR;
         // energy: driving and working, the prospector's panels in the sun
-        double w = 60 + Math.Abs(m.Speed) * 900;
+        double w = m.Kind == "hauler" ? 35 + Math.Abs(m.Speed) * (380 + m.LoadKg * 0.6) : 60 + Math.Abs(m.Speed) * 900;
         if (m.State == "dig") w += 1200;
         if (m.State == "drill") w += 800;
         if (m.Kind == "prospector") { w += 150; if (SunUp(body, m.Pos)) w -= 420; }
@@ -394,7 +469,7 @@ internal static class MiningMachines
     {
         double3 up0 = double3.Normalize(m.Pos);
         double3 right0 = double3.Normalize(double3.Cross(m.Fwd, up0));
-        double a = m.Kind switch { "prospector" => 0.60, "bwe" => 3.0, "truck" => 2.55, _ => 0.38 }, b = m.Kind switch { "prospector" => 0.62, "bwe" => 2.6, "truck" => 1.27, _ => 0.42 };
+        double a = m.Kind switch { "prospector" => 0.60, "bwe" => 3.0, "truck" => 2.55, "hauler" => 0.50, _ => 0.38 }, b = m.Kind switch { "prospector" => 0.62, "bwe" => 2.6, "truck" => 1.27, "hauler" => 0.44, _ => 0.42 };
         double3 f = Ground(body, m.Pos + m.Fwd * a), bk = Ground(body, m.Pos - m.Fwd * a), r = Ground(body, m.Pos + right0 * b), l = Ground(body, m.Pos - right0 * b);
         double3 fwd = double3.Normalize(f - bk);
         double3 side = double3.Normalize(r - l);
@@ -469,8 +544,12 @@ internal static class MiningMachines
     private static bool Charge(Machine m)
     {
         double frac = m.BatteryJ / m.CapJ;
+        if (m.Kind == "hauler" && (m.Lined || m.State is "dump" or "loading" or "toexit") && frac > 0.05) return false;        // it finishes the load it is at first (12-23)
         if (m.State != "charge" && m.State != "tocharge" && frac > 0.20) return false;          // under 20 %: to charge by itself (user 11-11)
         if (m.State != "charge" && m.State != "tocharge") m.Topup = false;                     // a real need
+        // on its way or waiting for the pad (12-25): full by now (the panels), or only topping up and one that needs the pad wants it
+        if (m.State == "tocharge" && (frac >= (m.Topup ? 0.93 : 0.95) || m.Topup && All.Any(o => o != m && !o.Topup && o.PlantId == m.PlantId && (o.State == "tocharge" || o.Charging))))
+        { m.State = "idle"; m.Topup = false; Stop(m); return false; }
         var pads = Pads(m).ToList();
         if (pads.Count == 0) { m.Task = "LOW BATTERY: no charging pad (build a charging pad, or the plant's receiving stage)"; Stop(m); m.State = "idle"; return true; }
         // the one it is on; else the nearest with power, free first (else the nearest at all)
@@ -577,10 +656,20 @@ internal static class MiningMachines
     {
         _h = dt;
         if (m.Hold) { m.Task = "STOPPED (player)"; m.Speed = 0; return; }
+        if (m.AsideT > 0)
+        {
+            m.AsideT -= dt;
+            m.Task = "OUT OF THE WAY OF " + m.AsideFor.ToUpperInvariant();
+            GoTo(m, m.AsideTo, 0.6);
+            if (m.AsideT <= 0) Stop(m);
+            return;
+        }
+        if (m.Kind is "truck" or "hauler" && !(m.State is "toloader" or "loading" or "todump")) m.Lined = false;
+        if (m.Kind == "hauler" && m.State != "dump") { m.BedTip = Math.Max(0, m.BedTip - 0.5 * dt); if (m.BedTip <= 0) m.BedLift = Math.Max(0, m.BedLift - 0.3 * dt); }
         if (Charge(m)) return;
         if (m.Kind == "prospector") Prospect(m, body, dt);
         else if (m.Kind == "bwe") BucketWheel(m, body, dt);
-        else if (m.Kind == "truck") Haul(m, body, dt);
+        else if (m.Kind is "truck" or "hauler") Haul(m, body, dt);
         else Excavate(m, body, dt);
     }
 
@@ -680,7 +769,7 @@ internal static class MiningMachines
                    : m.LoadKg > 1 ? $"NO ZONE LEFT - {m.LoadKg / 1000:0.0} t in the bin for the trucks" : "PARKED: no mine zone with regolith left";
             m.State = "idle"; Stop(m); return;
         }
-        if (m.LoadKg >= BwBinKg - 1) { m.Task = $"BIN FULL ({m.LoadKg / 1000:0.0} t): WAITING FOR A TRUCK"; m.State = "wait"; m.Speed = 0; return; }
+        if (m.LoadKg >= BwBinKg - 1) { m.Task = $"BIN FULL ({m.LoadKg / 1000:0.0} t): " + (All.Any(t => t.Kind == "truck" && t.Body == m.Body) ? "WAITING FOR A TRUCK" : "NO HAUL TRUCK IN THE BASE, ASSEMBLE ONE"); m.State = "wait"; m.Speed = 0; return; }
         double colW = BwColW;
         double3 spot = Ground(body, a.ToCcf(new double3(m.BwX, m.BwY, 0)));
         if (m.State != "dig")
@@ -859,8 +948,21 @@ internal static class MiningMachines
                    .OrderBy(b => (b.State == "idle" && b.LoadKg < 1 ? 1e6 : 0)
                                + All.Count(t => t != m && t.Kind == "truck" && t.LoadingId == b.Id && t.State is "toloader" or "loading") * 300
                                + (b.Pos - m.Pos).Length() - b.LoadKg / 100).FirstOrDefault();
-        bool bweDone = bwe == null || bwe.State is "idle" && bwe.LoadKg < 1;
-        if (m.State is "todump" or "dump" || m.LoadKg >= TruckCapKg - 20 || m.LoadKg > 500 && bweDone)
+        bool mini = m.Kind == "hauler";
+        double capKg = CapKgOf(m), speed = mini ? HaulerSpeed : TruckSpeed;
+        if (mini) bwe = null;                                                  // it is far too small for a bucket wheel's chute
+        // a drill of its size (12-23): the one it is at, else the better of the two by the same measure
+        Site? rig = RigFor(m, out double rigScore);
+        if (rig != null && bwe != null && !(m.LoadingId < 0 && m.State is "toloader" or "loading"))
+        {
+            double bs = (bwe.State == "idle" && bwe.LoadKg < 1 ? 1e6 : 0) + All.Count(t => t != m && t.Kind == "truck" && t.LoadingId == bwe.Id && t.State is "toloader" or "loading") * 300 + (bwe.Pos - m.Pos).Length() - bwe.LoadKg / 100;
+            if (m.State is "toloader" or "loading" || bs <= rigScore) rig = null;
+        }
+        if (m.State == "toexit") { Exit(m); return; }
+        // under a chute: filled there and driven straight out, whatever it holds (never turning under the drill)
+        if (rig != null && m.State == "loading" && m.LoadingId == -rig.Id) { LoadAtRig(m, rig, body, dt); return; }
+        bool bweDone = rig != null ? Drills.Dry(rig) : bwe == null || bwe.State is "idle" && bwe.LoadKg < 1;
+        if (m.State is "todump" or "dump" || m.LoadKg >= capKg - (mini ? 3 : 20) || m.LoadKg > (mini ? 20 : 500) && bweDone)
         {
             if (plant == null) { m.Task = $"LOADED ({m.LoadKg / 1000:0.0} t): no receiving hopper built"; m.State = "full"; Stop(m); return; }
             RefineryT2? t2 = T2Of(plant);
@@ -869,18 +971,28 @@ internal static class MiningMachines
             if (m.State != "dump" && m.State != "todump") m.Rom = t2 != null && t2.BunkerRoom < m.LoadKg && t2.RomKg < RefineryT2.RomCapKg - m.LoadKg;
             if (t2 == null) m.Rom = false;
             var (at, face) = m.Rom ? RomOf(plant) : DumpOf(plant);
-            double3 bay = at - face * 4.0;                                       // its rear to the hopper: it stands 4 m off, facing away
+            double3 bay = at - face * (mini ? t2 != null ? 0.9 : 0.7 : 4.0);          // its rear to the hopper: a truck stands 4 m off, a mini hauler close to it, facing away
             string where = m.Rom ? "THE STOCKPILE" : "THE HOPPER";
             if (m.State != "dump")
             {
+                if (m.State != "todump") m.Lined = false;
                 m.State = "todump";
-                bool busy = All.Any(o => o != m && o.Kind == "truck" && o.State == "dump" && o.PlantId == plant.Id && o.Rom == m.Rom);
+                // the mini hauler turned round a little way off: it backs up to the hopper, straight
+                if (mini && m.Lined)
+                {
+                    m.Task = $"BACKING UP TO {where}";
+                    if (double3.Dot(Flat(bay - m.Pos, m.Pos), face) > 0.03 && Flat(bay - m.Pos, m.Pos).Length() < 2.5) { m.BackT = 2 * dt; return; }
+                    m.BackT = 0; m.State = "dump"; m.T = 0;
+                    return;
+                }
+                bool busy = All.Any(o => o != m && (mini || o.Kind is "truck" or "hauler") && o.State == "dump" && o.PlantId == plant.Id && o.Rom == m.Rom) || mini && !m.Rom && RoomOf(plant) < m.LoadKg;
                 m.PlantId = plant.Id;
                 m.Task = busy ? $"WAITING FOR {where}" : $"TO {where} ({m.LoadKg / 1000:0.0} t)";
-                GoTo(m, busy ? bay - face * 12 : bay, TruckSpeed);
+                GoTo(m, busy ? bay - face * (mini ? 4 : 12) : mini ? bay - face * 0.9 : bay, speed);
                 if (m.Arrived && !busy)
                 {
                     if (!Face(m, -face, dt)) return;
+                    if (mini) { m.Lined = true; return; }
                     m.State = "dump"; m.T = 0;
                 }
                 return;
@@ -889,12 +1001,14 @@ internal static class MiningMachines
             m.Speed = 0;
             if (m.LoadKg > 1)
             {
-                m.BedTip = Math.Min(0.85, m.BedTip + 0.12 * dt);
+                // the mini hauler lifts its bed over the T1 hopper's rim first (the T2's dump is at ground level)
+                if (mini && t2 == null && m.BedLift < HaulerLift) { m.BedLift = Math.Min(HaulerLift, m.BedLift + 0.3 * dt); m.Task = "RAISING THE BED"; return; }
+                m.BedTip = Math.Min(0.85, m.BedTip + (mini ? 0.4 : 0.12) * dt);
                 m.Task = m.Rom ? $"TIPPING ONTO {plant.Name.ToUpperInvariant()}'S STOCKPILE ({m.LoadKg / 1000:0.0} t left)" : $"TIPPING INTO {plant.Name.ToUpperInvariant()}'S HOPPER ({m.LoadKg / 1000:0.0} t left)";
                 if (m.BedTip > 0.6)
                 {
                     double room = m.Rom && t2 != null ? RefineryT2.RomCapKg - t2.RomKg : RoomOf(plant);
-                    double kg = Math.Min(Math.Min(m.LoadKg, 600 * dt), room);
+                    double kg = Math.Min(Math.Min(m.LoadKg, (mini ? 45 : 600) * dt), room);
                     if (kg <= 0)
                     {
                         // the bunker filled while it tipped: the rest onto the stockpile
@@ -905,17 +1019,21 @@ internal static class MiningMachines
                     double f = kg / m.LoadKg;
                     if (m.Rom && t2 != null) t2.DeliverRom(kg, m.LFeO * f, m.LTiO2 * f, m.LAl * f, m.LFe * f, m.LH2O * f, m.LRocks * f);
                     else DeliverTo(plant, kg, m.LFeO * f, m.LTiO2 * f, m.LAl * f, m.LFe * f, m.LH2O * f, m.LRocks * f);
+                    if (m.Drilled && !(m.Rom && t2 != null)) CatchUp.NotDug(plant.Id, kg);
                     m.LoadKg -= kg; m.LFeO -= m.LFeO * f; m.LTiO2 -= m.LTiO2 * f; m.LAl -= m.LAl * f; m.LFe -= m.LFe * f; m.LH2O -= m.LH2O * f; m.LRocks -= m.LRocks * f;
                     if (m.LoadKg <= 1) Log.Info($"Mining: {m.Name} tipped its load {(m.Rom ? "onto" : "into")} {plant.Name}'s {(m.Rom ? "stockpile" : "hopper")}");
                 }
                 return;
             }
-            m.BedTip = Math.Max(0, m.BedTip - 0.15 * dt);
+            m.BedTip = Math.Max(0, m.BedTip - (mini ? 0.5 : 0.15) * dt);
+            if (m.BedTip <= 0) m.BedLift = Math.Max(0, m.BedLift - 0.3 * dt);
             m.Task = "LOWERING THE BODY";
-            if (m.BedTip <= 0) { m.LoadKg = m.LFeO = m.LTiO2 = m.LAl = m.LFe = m.LH2O = m.LRocks = 0; m.State = "idle"; }
+            if (m.BedTip <= 0 && m.BedLift <= 0) { m.Drilled = false; m.LoadKg = m.LFeO = m.LTiO2 = m.LAl = m.LFe = m.LH2O = m.LRocks = 0; m.State = "idle"; }
             return;
         }
-        if (bwe == null) { m.Task = "NO BUCKET-WHEEL EXCAVATOR TO LOAD FROM"; m.State = "idle"; Stop(m); return; }
+        if (rig != null) { LoadAtRig(m, rig, body, dt); return; }
+        if (mini) { Park(m, Sites.Any(s => s.Bp.Id == "drill_t1" && s.Complete && s.Body == m.Body) ? "the drills are stopped" : "no T1 drill to load from"); return; }
+        if (bwe == null) { m.Task = "NO BUCKET-WHEEL EXCAVATOR OR T2 DRILL TO LOAD FROM"; m.State = "idle"; Stop(m); return; }
         // to the excavator's chute; one truck under it at a time, the next waits 15 m off
         double3 chute = ChutePoint(bwe, body);
         bool taken = All.Any(o => o != m && o.Kind == "truck" && o.LoadingId == bwe.Id && o.State == "loading");
@@ -1204,7 +1322,7 @@ internal static class MiningMachines
             Park(m, "no mine zone with regolith left");
             return;
         }
-        if (m.State == "park") m.State = "tolane";             // back to work (its lane kept)
+        if (m.State == "park" && m.Lane >= 0) m.State = "tolane";             // back to work (its lane kept)
         if (m.AreaId2 != a.Id) { m.AreaId2 = a.Id; m.Lane = -1; }
         if (m.Lane < 0)
         {
@@ -1222,8 +1340,8 @@ internal static class MiningMachines
                 }
             if (lane < 0)
             {
-                m.Task = DugOut(a) ? $"{a.Name.ToUpperInvariant()} DUG OUT (down to its limits)" : $"WAITING: the others finish layer {a.Layer + 1} of panel {a.Panel + 1} of {a.Name}";
-                m.State = "idle";
+                // (12-25: it stood still wherever it was, on the charging pad the others needed)
+                Park(m, DugOut(a) ? $"{a.Name} dug out (down to its limits)" : $"the others finish layer {a.Layer + 1} of panel {a.Panel + 1} of {a.Name}");
                 return;
             }
             m.Lane = lane;
@@ -1239,6 +1357,14 @@ internal static class MiningMachines
         if (m.State is "tolane" or "idle" or "full")
         {
             m.State = "tolane";
+            // a big machine standing on the lane there: from its far side on; nothing left of the lane: done for this layer
+            double past = PastStanding(m, s0, dir, m.LaneAt, len, 0.5);
+            if (past > m.LaneAt + 0.01)
+            {
+                Log.Info($"Mining: {m.Name} leaves out {past - m.LaneAt:0} m of lane {m.Lane + 1} of {a.Name}: a machine stands on it");
+                m.LaneAt = past + 0.2;
+            }
+            if (m.LaneAt >= len - 0.35) { a.LanesDone.Add(m.Lane); m.Lane = -1; m.State = "idle"; Stop(m); return; }
             m.Task = $"TO {a.Name.ToUpperInvariant()}, PANEL {a.Panel + 1}, LANE {m.Lane + 1}, LAYER {a.Layer + 1}";
             double3 start = s0 + dir * Math.Max(0, m.LaneAt - 0.2);
             GoTo(m, start, 0.8);
@@ -1256,6 +1382,7 @@ internal static class MiningMachines
             // straight along the lane, at digging speed: it heads for a point 1.5 m ahead ON the lane's line, so it drives on and settles onto the line
             // (11-11: its heading was forced to the line while the driving aimed at the lane's end - 7 deg apart, it never moved)
             double along = double3.Dot(m.Pos - s0, dir);
+            if (PastStanding(m, s0, dir, Math.Max(0, along), len, 0.8) > Math.Max(0, along) + 0.01) { m.LaneAt = Math.Clamp(along + 0.8, 0, len); m.State = "tolane"; Stop(m); return; }     // one stands ahead: round it
             double3 aim = along + 1.5 >= len ? s1 : s0 + dir * (along + 1.5);
             m.Goal = s1; m.Path.Clear(); m.Path.Add(aim); m.PathAt = 0; m.GoalSpeed = 0.15; m.Arrived = false;
             if (along + 1.5 < len) m.Path.Add(s1);
@@ -1289,7 +1416,7 @@ internal static class MiningMachines
                 }
             }
             m.LaneAt = Math.Clamp(along, 0, len);
-            if (m.LaneAt >= len - 0.25)
+            if (m.LaneAt >= len - 0.35)                             // (it stops 0.30 short, Drive: with 0.25 here one could stand at the end for good)
             {
                 // the lane's end: done for this layer; the next lane (turned square at its start)
                 a.LanesDone.Add(m.Lane);

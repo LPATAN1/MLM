@@ -127,7 +127,7 @@ internal static class CrateScreens
         IGameViewport vp = Program.MainViewport;
         Camera cam = vp.GetCamera();
         _dl = ImGuiHelper.GetOverlayDrawList(vp);
-        float2 origin = vp.Position, mouse = ImGui.GetMousePos();
+        float2 origin = vp.Position, mouse = HlsCrew.Pointer();
         bool click = ImGui.IsMouseClicked(ImGuiMouseButton.Left) && !ImGui.GetIO().WantCaptureMouse;
         bool fontReady = false;
         foreach (Vehicle v in Universe.CurrentSystem.All.OfType<Vehicle>())

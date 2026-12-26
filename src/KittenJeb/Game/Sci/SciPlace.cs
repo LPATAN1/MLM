@@ -195,7 +195,7 @@ internal static class SciPlace
         IGameViewport vp = Program.MainViewport;
         Camera cam = vp.GetCamera();
         var io = ImGui.GetIO();
-        float2 mouse = ImGui.GetMousePos();
+        float2 mouse = HlsCrew.Pointer();
         ImDrawListPtr dl = ImGuiHelper.GetOverlayDrawList(vp);
         if (ImGui.IsKeyPressed(ImGuiKey.Escape)) { Cancel(); return true; }
         // the right button looks round: only a click without dragging puts it off

@@ -41,11 +41,33 @@ internal static class StarAntRts
         return (d - up * double3.Dot(d, up)).Length();
     }
 
+    // ------------------------------------------------------------------ for the tutorial (Base/Tutorial): what the player's hands have done in this view, and where things are on the screen
+    internal static bool Moved, Zoomed, Turned;
+    internal static Vehicle? Picked => _crate is { IsDisposed: false } c ? c : null;
+    internal static Vehicle? CargoShip() => Ship();
+    internal static List<Vehicle> AllCrates() => Crates();
+
+    /// <summary>"crate" or "crate 2": the starter ship's one as it is seen (screen pixels).</summary>
+    internal static bool CrateMark(string which, out float2 a, out float2 b)
+    {
+        a = b = default;
+        IGameViewport vp = Program.MainViewport;
+        return On && Crates().FirstOrDefault(k => (k.Id.StartsWith(CargoLift.StarterId, StringComparison.Ordinal) || Econ.Cargo.Chosen(k.Id)) && k.Id.EndsWith(" " + which, StringComparison.Ordinal)) is Vehicle c
+            && CrateRect(vp.GetCamera(), vp.Position, c, out a, out b);
+    }
+
     private static Vehicle? Ship()
     {
-        foreach (Vehicle k in Universe.CurrentSystem!.All.OfType<Vehicle>())
-            if (k is not KittenEva && !k.IsDisposed && CargoLift.Has(k)) return k;
-        return null;
+        // of several (12-24): the one flown, else the nearest to what the view looks at, else to the vehicle flown
+        // one still on its booster, or on the Earth, is not the base's (12-25: cargo ships launch from the pad)
+        var l = CargoLift.Ships().Where(k => k.Orbit?.Parent is not Celestial { Id: "Earth" }).ToList();
+        if (l.Count == 0 && Program.ControlledVehicle?.Orbit?.Parent is Celestial { Id: "Earth" }) l = CargoLift.Ships();
+        if (l.Count < 2) return l.FirstOrDefault();
+        Vehicle? mine = Program.ControlledVehicle;
+        if (mine != null && l.Contains(mine)) return mine;
+        if (On && _body != null) return l.Where(k => k.Orbit.Parent == _body).OrderBy(k => (StarAnt.CcfOf(k) - _focusCcf).Length()).FirstOrDefault() ?? l[0];
+        if (mine != null) return l.Where(k => k.Orbit.Parent == mine.Orbit.Parent).OrderBy(k => (k.Orbit.StateVectors.PositionCci - mine.Orbit.StateVectors.PositionCci).Length()).FirstOrDefault() ?? l[0];
+        return l[0];
     }
 
     /// <summary>One more button under the RTS one. True when pressed.</summary>
@@ -55,6 +77,7 @@ internal static class StarAntRts
         bool over = mouse.X >= x0 && mouse.X <= x1 && mouse.Y >= y0 && mouse.Y <= y1;
         Quad(dl, new float2(x0, y0), new float2(x1, y1), new ImColor8(26, 30, 34, over ? (byte)245 : (byte)205));
         Outline(dl, new float2(x0, y0), new float2(x1, y1), new ImColor8(255, 122, 28, 255));
+        Base.GameHud.RtsMarks[text] = (new float2(x0, y0), new float2(x1, y1));
         dl.AddText(new float2(x0 + 12, y0 + 6), new ImColor8(255, 255, 255, 255), text);
         return over;
     }
@@ -73,6 +96,7 @@ internal static class StarAntRts
     // the blueprint (user 11-06): a green crate under the mouse, Q/E turn it, right click puts it there
     private static double3 _ghostY;
     private static bool _overButton;
+    private const double KitHalfY = 3.2, KitHalfZ = 2.25;
     private const double CrateHalfY = 2.5, CrateHalfZ = 1.25, CrateH = 3.3, GhostTurn = 1.0, GhostGap = 0.3, ShipClear = 11, MaxStep = 0.6;
 
     private static bool Placing => _crate is { IsDisposed: false } c && StarAntCarry.OfCrate(c) is not { Stage: > StarAntCarry.Stage.Carry };
@@ -92,6 +116,8 @@ internal static class StarAntRts
         y = double3.Normalize(y - up * double3.Dot(y, up));
         double3 z = double3.Cross(up, y);
         double lo = double.MaxValue, hi = double.MinValue;
+        bool open = CargoLift.IsSupply(crate);              // it opens where it is put: the container's own size
+        double CrateHalfY = open ? KitHalfY : StarAntRts.CrateHalfY, CrateHalfZ = open ? KitHalfZ : StarAntRts.CrateHalfZ;
         foreach (double sy in new[] { -1.0, 0, 1 })
             foreach (double sz in new[] { -1.0, 0, 1 })
             {
@@ -108,8 +134,9 @@ internal static class StarAntRts
         }
         foreach (StarAntCarry.Job j in StarAntCarry.Jobs)
             if (j.HasPlace && j.Crate != crate && Overlap(at, y, CrateHalfY + GhostGap, CrateHalfZ + GhostGap, j.PlaceAt, j.PlaceY, CrateHalfY, CrateHalfZ)) return "another crate goes there";
-        if (Ship() is Vehicle ship)
+        foreach (Vehicle ship in CargoLift.Ships())
         {
+            if (ship.Orbit.Parent != crate.Orbit.Parent) continue;
             if (Flat(StarAnt.CcfOf(ship) - at, at) < ShipClear) return "too close to the ship";
             if (CargoLift.PlatformFootprint(ship, out double3 pc, out double3 py, out double3 _, out double phy, out double phz) && Overlap(at, y, CrateHalfY, CrateHalfZ, pc, py, phy, phz)) return "on the lift";
         }
@@ -134,9 +161,10 @@ internal static class StarAntRts
     }
 
     /// <summary>A crate's outline on the ground and up to its top, as the player will see it set down: filled faintly, edges bright.</summary>
-    private static void DrawBox(Camera cam, ImDrawListPtr dl, float2 o, double3 at, double3 y, ImColor8 edge, ImColor8 fill)
+    private static void DrawBox(Camera cam, ImDrawListPtr dl, float2 o, double3 at, double3 y, ImColor8 edge, ImColor8 fill, bool open = false)
     {
         if (_body is not Celestial c) return;
+        double CrateHalfY = open ? KitHalfY : StarAntRts.CrateHalfY, CrateHalfZ = open ? KitHalfZ : StarAntRts.CrateHalfZ;
         double3 up = double3.Normalize(at);
         y = double3.Normalize(y - up * double3.Dot(y, up));
         double3 z = double3.Cross(up, y);
@@ -162,6 +190,14 @@ internal static class StarAntRts
         }
         // a mark from the top's middle to one long end, so a turn can be seen
         float2 end = new((pts[5].X + pts[6].X) * 0.5f, (pts[5].Y + pts[6].Y) * 0.5f), top = new((pts[4].X + pts[5].X + pts[6].X + pts[7].X) * 0.25f, (pts[4].Y + pts[5].Y + pts[6].Y + pts[7].Y) * 0.25f);
+        if (open)
+        {
+            // the supply container: which side it opens to
+            float2 side = new((pts[0].X + pts[1].X) * 0.5f, (pts[0].Y + pts[1].Y) * 0.5f);
+            dl.AddLine(top, side, edge, 2);
+            dl.AddText(new float2(side.X - 24, side.Y + 6), edge, "OPEN SIDE");
+            return;
+        }
         dl.AddLine(top, end, edge, 1.5f);
     }
 
@@ -244,13 +280,18 @@ internal static class StarAntRts
         foreach (Vehicle u in Units)
             if (StarAnt.WantsPlan(u)) { StarAnt.PlanAgain(u); break; }
 
+        if (UI.Gui.Hidden) return;   // F2: the RTS buttons and the colony HUD hide (the teams go on, above)
         IGameViewport vp = Program.MainViewport;
         ImDrawListPtr dl = ImGuiHelper.GetOverlayDrawList(vp);
         ImGuiIOPtr io = ImGui.GetIO();
-        float2 mouse = ImGui.GetMousePos();
+        float2 mouse = HlsCrew.FreeMouse();
         bool clickOnButton = DrawButton(dl, vp, mouse, io);
         _overButton = clickOnButton;
-        if (!On) return;
+        if (!On)
+        {
+            try { Base.GameHud.DrawAlone(vp, dl, mouse); } catch (Exception ex) { Log.Debug($"tutorial: {ex.Message}"); }
+            return;
+        }
         Camera cam = vp.GetCamera();
         bool baseBusy = false;
         try { baseBusy = Base.BaseUi.RtsFrame(cam, vp, dl, mouse, clickOnButton); } catch (Exception ex) { Log.Debug($"base rts: {ex.Message}"); }
@@ -274,6 +315,8 @@ internal static class StarAntRts
         float2 p = vp.Position;
         float x0 = p.X + vp.Size.X * 0.5f - ButtonW * 0.5f, y0 = p.Y + 78, x1 = x0 + ButtonW, y1 = y0 + ButtonH;
         bool over = mouse.X >= x0 && mouse.X <= x1 && mouse.Y >= y0 && mouse.Y <= y1;
+        Base.GameHud.RtsMarks.Clear();
+        Base.GameHud.RtsMarks["rts"] = (new float2(x0, y0), new float2(x1, y1));
         ImColor8 back = On ? new ImColor8(255, 122, 28, over ? (byte)255 : (byte)235) : new ImColor8(26, 30, 34, over ? (byte)245 : (byte)205);
         Quad(dl, new float2(x0, y0), new float2(x1, y1), back);
         Outline(dl, new float2(x0, y0), new float2(x1, y1), On ? new ImColor8(255, 200, 150, 255) : new ImColor8(255, 122, 28, 255));
@@ -338,7 +381,7 @@ internal static class StarAntRts
             float bx = x0 - ButtonW * 0.5f - 4, by = y1 + 6;
             bool a = SmallButton(dl, mouse, bx, by, "UNLOAD"), b = SmallButton(dl, mouse, bx + ButtonW + 8, by, "TAKE BACK");
             if (a || b) over = true;
-            if (CargoLift.CanRaise && SmallButton(dl, mouse, bx + 2 * (ButtonW + 8), by, "RAISE"))
+            if (CargoLift.CanRaise(ship) && SmallButton(dl, mouse, bx + 2 * (ButtonW + 8), by, "RAISE"))
             {
                 over = true;
                 if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) CargoLift.Raise(ship);
@@ -348,7 +391,7 @@ internal static class StarAntRts
                 if (a) { _message = CargoLift.Unload(ship); _messageUntil = Environment.TickCount64 / 1000.0 + 4; }
                 if (b) { _message = CargoLift.Recover(ship, Selected); _messageUntil = Environment.TickCount64 / 1000.0 + 4; }
             }
-            string line = CargoLift.AutoText.Length > 0 ? CargoLift.AutoText : $"lift: {CargoLift.Text(ship)}   aboard: {CargoLift.AntsAboard} StarAnts" + (CargoLift.Charging > 0 ? $"   charging on the pad: {CargoLift.Charging}" + (CargoLift.ShipBatteryFlat ? " (ship battery flat)" : "") : "");
+            string line = (CargoLift.Ships().Count > 1 ? ship.Id + ": " : "") + (CargoLift.AutoText(ship).Length > 0 ? CargoLift.AutoText(ship) : $"lift: {CargoLift.Text(ship)}   aboard: {CargoLift.AntsAboard(ship)} StarAnts" + (CargoLift.Charging > 0 ? $"   charging on the pad: {CargoLift.Charging}" + (CargoLift.ShipBatteryFlat ? " (ship battery flat)" : "") : ""));
             dl.AddText(new float2(bx, by + 34), new ImColor8(255, 255, 255, 230), line);
         }
         if (On && _message.Length > 0 && Environment.TickCount64 / 1000.0 < _messageUntil)
@@ -438,6 +481,7 @@ internal static class StarAntRts
                 if (mouse.Y <= p.Y + EdgePx) a = 1;
                 else if (mouse.Y >= p.Y + vp.Size.Y - EdgePx) a = -1;
             }
+            if (io.MouseWheel != 0) Zoomed = true;
             if (io.MouseWheel != 0) _dist = Math.Clamp(_dist * Math.Pow(0.87, io.MouseWheel), MinDist, MaxDist);
         }
         if (t != 0 && Base.BaseUi.Placing) t = 0;
@@ -451,10 +495,12 @@ internal static class StarAntRts
         }
         if (t != 0)
         {
+            Turned = true;
             double angle = -t * TurnSpeed * dt;
             _aheadCcf = double3.Normalize(_aheadCcf * Math.Cos(angle) + double3.Cross(up, _aheadCcf) * Math.Sin(angle));
         }
         if (a == 0 && s == 0) return;
+        Moved = true;
         _focusCcf += (_aheadCcf * a + right * s) * (PanSpeed * _dist * dt);
         // keeps on the ground, whatever its shape: smoothly, the view must not jump with each bump
         double3 dir = double3.Normalize(_focusCcf);
@@ -623,6 +669,12 @@ internal static class StarAntRts
     private static Vehicle? CrateUnder(Camera cam, float2 o, float2 mouse)
     {
         foreach (Vehicle c in Crates())
+            if (CrateRect(cam, o, c, out float2 a, out float2 b) && mouse.X >= a.X && mouse.X <= b.X && mouse.Y >= a.Y && mouse.Y <= b.Y) return c;
+        return null;
+    }
+
+    private static bool CrateRect(Camera cam, float2 o, Vehicle c, out float2 a, out float2 b)
+    {
         {
             double3 ego = cam.GetPositionEgo(c);
             doubleQuat a2e = c.Asmb2Ego;
@@ -638,9 +690,9 @@ internal static class StarAntRts
                         s = o + s;
                         x0 = Math.Min(x0, s.X); y0 = Math.Min(y0, s.Y); x1 = Math.Max(x1, s.X); y1 = Math.Max(y1, s.Y);
                     }
-            if (ok && mouse.X >= x0 && mouse.X <= x1 && mouse.Y >= y0 && mouse.Y <= y1) return c;
+            a = new float2(x0, y0); b = new float2(x1, y1);
+            return ok;
         }
-        return null;
     }
 
     private static void Draw(Camera cam, IGameViewport vp, ImDrawListPtr dl, double wall)
@@ -658,14 +710,14 @@ internal static class StarAntRts
         }
         // the blueprints already given: faint, where each crate will go
         foreach (StarAntCarry.Job j in StarAntCarry.Jobs)
-            if (j.HasPlace) DrawBox(cam, dl, o, j.PlaceAt, j.PlaceY, new ImColor8(90, 225, 140, 150), new ImColor8(90, 225, 140, 28));
-        float2 mouseNow = ImGui.GetMousePos();
+            if (j.HasPlace) DrawBox(cam, dl, o, j.PlaceAt, j.PlaceY, new ImColor8(90, 225, 140, 150), new ImColor8(90, 225, 140, 28), j.Crate != null && CargoLift.IsSupply(j.Crate));
+        float2 mouseNow = HlsCrew.FreeMouse();
         // the one under the mouse: green where it fits, red where it does not
         if (Placing && !_overButton && !_dragging && CrateUnder(cam, o, mouseNow) == null && GroundUnder(cam, o, mouseNow, out double3 ghostAt))
         {
             string? why = Blocked(ghostAt, _ghostY, _crate!);
             bool ok = why == null;
-            DrawBox(cam, dl, o, ghostAt, _ghostY, ok ? new ImColor8(90, 225, 140, 255) : new ImColor8(235, 70, 60, 255), ok ? new ImColor8(90, 225, 140, 55) : new ImColor8(235, 70, 60, 55));
+            DrawBox(cam, dl, o, ghostAt, _ghostY, ok ? new ImColor8(90, 225, 140, 255) : new ImColor8(235, 70, 60, 255), ok ? new ImColor8(90, 225, 140, 55) : new ImColor8(235, 70, 60, 55), CargoLift.IsSupply(_crate!));
             dl.AddText(new float2(mouseNow.X + 16, mouseNow.Y + 6), ok ? new ImColor8(90, 225, 140, 255) : new ImColor8(235, 70, 60, 255), ok ? "Right click: put it here   Q/E: turn it" : why!);
         }
         // over a crate: what a right click would do there

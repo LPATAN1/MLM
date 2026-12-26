@@ -7,15 +7,6 @@ using KSA;
 
 namespace KittenJeb.Game;
 
-/// <summary>
-/// Stage separation handled the the old part format way. When a vehicle splits while ASCENT flies it:
-///  * the upper stage (the piece ahead along the thrust axis) keeps flying ASCENT and becomes the controlled
-///    vehicle, as in the old part format after staging;
-///  * the lower stage (booster) is released: engines cut, no autopilot - the pilot decides what to do with it
-///    (switch to it and fly it, LAND / boostback) from the "Separated stages" list. Only when "Auto-land the first
-///    stage" is armed does it get its own LAND autopilot.
-/// The split itself happens inside KSA's vehicle update; everything but the engine cut runs on the next frame.
-/// </summary>
 internal static class Separation
 {
     internal sealed class Separated

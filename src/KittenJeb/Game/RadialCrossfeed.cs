@@ -5,14 +5,6 @@ using KSA;
 
 namespace KittenJeb.Game;
 
-/// <summary>
-/// old radial crossfeed in KSA. In the old part format a part attached to the SIDE of a tank draws from it (radial engines,
-/// engines hung on a structural bay bolted to a tank...). KSA never moves propellant through a surface attachment:
-/// the connection pairs a connector with the other part's body, and the body declares no BulkFluid capability, so
-/// such engines see only the tanks on their own side and never ignite. Off by default (Config.RadialCrossfeed). This lets bulk propellant cross surface
-/// attachments like the old part format does, except through decouplers (radial boosters keep their own propellant, as with the old part format's
-/// crossfeed off) and decoupler joints. RCS service plumbing is untouched.
-/// </summary>
 internal static class RadialCrossfeed
 {
     public static bool Hooked { get; private set; }

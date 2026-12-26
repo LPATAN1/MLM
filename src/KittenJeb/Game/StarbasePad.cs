@@ -11,16 +11,6 @@ using KSA;
 
 namespace KittenJeb.Game;
 
-/// <summary>
-/// Starbase OLM A as the launch tower set Pad B site. The OLM_B2 model carries its flame trench 9.7 m BELOW its ground plane
-/// (berm / trench lip at part x = GroundX): KSA would stand the mount on the trench floor, 10 m in the air.
-/// - Earth gets an additive terrain decal (Parts/Terrain/PadTrenchHeight.png, tools/f3gse/trench_decal.py) that digs
-///   the trench rectangle out of the ground around the site - GPU terrain and the CPU height used for collisions.
-/// - KSA's own concrete pad (static "CoreLaunchPadA") there is hidden, loses its collider and launch height; its
-///   footprint still keeps grass and rocks off the pad.
-/// - A vehicle with an the old tower body launched at the site (launch menu or LegTest) is placed with the mount centred on the
-///   site and its ground plane on the ground (KSA centres the centre of mass and rests the lowest point).
-/// </summary>
 internal static class StarbasePad
 {
     public const string LandmarkId = "Starbase OLM A";

@@ -105,11 +105,6 @@ internal static class PropTransfer
 
     private static bool SameTanks(Job a, Job b) => a.To.Length > 0 && b.To.Length > 0 && ReferenceEquals(a.To[0], b.To[0]);
 
-    /// <summary>A docked vehicle's two sides: the tanks of the ship with the active hardware (the old ship parts ..._M) and of the one
-    /// with the passive (_F). After a docking KSA hangs the consumed ship under its port's part (Part.Connector.
-    /// ConnectAndMerge reroots it there), so one side is that part's subtree (TreeChildren, down the part tree) and the
-    /// other the rest. (Part.SubtreeModules is only the part and its subparts: with it both sides came out empty and the
-    /// panel never showed the TRANSFER button - the pilot moved the propellant tank by tank, 10-18.)</summary>
     public static bool Sides(Vehicle v, out Tank[] active, out Tank[] passive, out DockingPort? activePort)
     {
         active = passive = Array.Empty<Tank>();
@@ -282,8 +277,11 @@ internal static class PropTransfer
     private static void DestroyEventPrefix(Vehicle vehicle, VehicleDestructionEvent destructionEvent) =>
         Log.Warn($"VEHICLE GONE '{vehicle.Id}': event {destructionEvent.Cause}, warp x{Universe.GetSimulationSpeed():0}, on ground {KsaBridge.OnGround(vehicle)}");
 
-    private static void RecoverPrefix(Vehicle __instance) =>
+    private static void RecoverPrefix(Vehicle __instance)
+    {
+        Econ.Fleet.Recovered(__instance);
         Log.Warn($"VEHICLE RECOVERED '{__instance.Id}', warp x{Universe.GetSimulationSpeed():0}: {new System.Diagnostics.StackTrace(2, false).GetFrame(0)?.GetMethod()?.Name}");
+    }
 
     private static void StepMassPostfix(VehicleUpdateState __instance)
     {

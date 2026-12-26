@@ -23,6 +23,9 @@ internal static class IceConvert
         var m = AccessTools.Method(typeof(ModLibrary), nameof(ModLibrary.LoadAll));
         if (m == null) { Log.Error("ModLibrary.LoadAll not found: only the Starship hulls get ice"); return false; }
         h.Patch(m, postfix: new HarmonyMethod(typeof(IceConvert), nameof(Postfix)));
+        var next = AccessTools.Method(typeof(ModLibrary), "AssignDefaults");
+        if (next == null) Log.Error("ModLibrary.AssignDefaults not found: the ship's nose section may stay clean");
+        else h.Patch(next, postfix: new HarmonyMethod(typeof(IceConvert), nameof(ConvertWorn)));
         return true;
     }
 
@@ -55,8 +58,40 @@ internal static class IceConvert
             }
             if (n > 0) { converted.Add(t); parts++; models += n; }
         }
+        converted.UnionWith(Converted);
         Converted = converted;
         Log.Info($"tank parts made dynamic: {parts} ({models} models)");
+    }
+
+    /// <summary>The ship's nose section, for its wear (WearShader): it has no tank. StarMap starts the mods while LoadAll is running (log of 12-26), so
+    /// the postfix above never runs: this goes after the step that follows it, before the part models are built, and once at the start in case that one
+    /// is missed (a second time changes nothing).</summary>
+    public static void ConvertWorn()
+    {
+        try
+        {
+            if (AccessTools.Field(typeof(ModLibrary), "AllParts")?.GetValue(null) is not SerializedCollection<PartTemplate> all) { Log.Error("wear: ModLibrary.AllParts not found"); return; }
+            var converted = new HashSet<PartTemplate>(Converted);
+            int seen = 0;
+            foreach (PartTemplate t in all.GetList())
+            {
+                if (t.IsSubPart || PartDefs.Get(t.Id) != null || Wear.KindOf(t.Id) < 0) continue;
+                seen++;
+                int n = Convert(t);
+                foreach (TransformDataReference<SubPartTemplate> sub in t.SubPartInstances)
+                {
+                    PartTemplate? st = null;
+                    try { st = sub.Value; } catch { }
+                    if (st != null) n += Convert(st);
+                }
+                if (n == 0) continue;
+                converted.Add(t);
+                Log.Info($"wear: {t.Id} made dynamic ({n} models)");
+            }
+            Converted = converted;
+            if (seen == 0) Log.Info("wear: the ship's pieces are not loaded yet");
+        }
+        catch (Exception ex) { Log.Error("wear conversion", ex); }
     }
 
     private static bool HasTank(PartTemplate t)

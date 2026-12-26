@@ -16,7 +16,7 @@ namespace KittenJeb.Game.Sci;
 /// A panel at the bottom says what the kitten holds and offers what that allows here (put it down, scoop, rake, drill, probe, let go of the
 /// cart). The locker has its own list. Short reaches (taking, putting down, plugging) move the arms before they happen.
 /// </summary>
-internal static class SciInteract
+internal static partial class SciInteract
 {
     private const double Reach = 1.9;
     private static readonly ImColor8 Ring = new(120, 230, 160, 200), Lit = new(255, 230, 120, 255), Txt = new(255, 255, 255, 240), Back = new(10, 14, 20, 200);
@@ -27,6 +27,7 @@ internal static class SciInteract
 
     private static readonly List<Target> Targets = new();
     private static (string id, float2 at, List<Act> acts)? _menu;
+    public static bool MenuOpen => _menu != null;
     private static Vehicle? _host;
 
     // ------------------------------------------------------------------ short reaches (the arms go to the spot, then it happens)
@@ -240,6 +241,9 @@ internal static class SciInteract
                 if (!Near(at)) continue;
                 Targets.Add(GroundTarget(k, t, at, held, cam, body));
             }
+            // the drills: cores, dispensers, bottles (12-23)
+            DrillTargets(k, held, body, c => CcfEgo(cam, body, c), Near);
+            FarmTargets(k, body, c => CcfEgo(cam, body, c), Near);
             // stones
             if (_host != null && _host.Parent == body)
                 foreach (RockSpot r in SciWorld.RocksNear(body, SciFrames.Ccf(_host)))
@@ -282,6 +286,11 @@ internal static class SciInteract
         }
         if (t.Deployed && free)
         {
+            if (t.K == Kind.Station && Econ.Money.On)
+            {
+                bool live = SciWorld.Nets.Any(n => n.Station == t && n.Live), some = Econ.Findings.Waiting >= 1;
+                acts.Add(new(some ? $"Send the results to NASA (+{Econ.Money.Str(Econ.Findings.Waiting)})" : "Send the results to NASA", () => { if (Econ.Findings.Send("central station") is > 0 and var usd) SciWorld.Say($"Results sent to NASA: +{Econ.Money.Str(usd)}."); }, live && some, live ? "nothing new yet" : "the station has no power"));
+            }
             if (t.K == Kind.Station) acts.Add(new("Point the antenna at the Earth again", () => SciGames.Start(new SciGames.Aim(t, "Earth", false), k, t.At)));
             if (t.K is Kind.Solar or Kind.SolarWind) acts.Add(new("Turn to the Sun again", () => SciGames.Start(new SciGames.Aim(t, "Sol", false), k, t.At)));
             if (t.K == Kind.Leaf && t.Water < 0.6) acts.Add(new("Top up the water", () => SciGames.Start(new SciGames.Plants(t), k, t.At)));
@@ -309,6 +318,7 @@ internal static class SciInteract
             if (mine != null && mine.Station == t.Id) acts.Add(new("Disconnect the hose", () => ReachThen(k, at0, 0.6, () => { if (SciAir.Of(k.Id) is SciAir.Hose h) SciAir.Disconnect(h, ""); })));
             else acts.Add(new("Connect the hose to the suit", () => ReachThen(k, at0, 1.0, () => SciAir.Connect(k, t)), mine == null && t.Tip == 0 && SciAir.FreeSide(t) != 0,
                 mine != null ? "you are on another station's hose" : t.Tip != 0 ? "stand it upright first" : "both hoses are in use"));
+            BottleToAir(k, t, held, at0, acts);
             state = SciAir.State(t);
         }
         // fuel the RTG
@@ -375,10 +385,11 @@ internal static class SciInteract
     // ------------------------------------------------------------------ rings, labels, the menu
     private static void DrawTargets(KittenEva k)
     {
+        if (UI.Gui.Hidden) return;
         IGameViewport vp = Program.MainViewport;
         Camera cam = vp.GetCamera();
         ImDrawListPtr dl = ImGuiHelper.GetOverlayDrawList(vp);
-        float2 mouse = ImGui.GetMousePos();
+        float2 mouse = HlsCrew.Pointer();
         bool mouseFree = !ImGui.GetIO().WantCaptureMouse;
         Target? hot = null;
         float2 hotAt = default;
@@ -432,6 +443,7 @@ internal static class SciInteract
     // ------------------------------------------------------------------ the panel at the bottom
     private static void DrawHud(KittenEva k, bool overGame)
     {
+        if (UI.Gui.Hidden) return;
         Thing? held = SciWorld.Held(k.Id);
         Thing? cart = SciCart.PushedBy(k.Id);
         var bags = SciWorld.Bags(k.Id).ToList();
@@ -458,7 +470,7 @@ internal static class SciInteract
             if (SciPlace.Active) SciPlace.Hud();
             else if (held != null)
             {
-                string extra = held.K == Kind.Reel ? $" - {held.ReelLeft:0} m left" : "";
+                string extra = held.K == Kind.Reel ? $" - {held.ReelLeft:0} m left" : held.K == Kind.DeepCore ? $" {held.Number} - to the bench of a habitat or the science module" : IsBottle(held.K) ? $" ({held.O2:0.#} kg)" : "";
                 Gui.TextColored(in Gui.Cyan, $"Holding: {Of(held.K).Name}{extra}");
                 if (SciGames.Active == null) Buttons(k, held, laying);
             }
@@ -545,6 +557,8 @@ internal static class SciInteract
             if (box == null || (box.At - feet).Length() > 40) SciWorld.Say("The probe needs its unit on the ground less than 40 m away.");
             else SciGames.Start(new SciGames.Probe(box), k, front);
         }
+        if (held.K == Kind.Drill && CoreButton(k, held, body, front, B)) return;
+        if (StockButton(k, held, feet, B)) return;
         if (held.K == Kind.Drill && B("DRILL HERE"))
         {
             Thing? hf = SciWorld.Things.Where(x => x.K == Kind.HeatFlow && x.W == Where.Ground && x.Body == body.Id).OrderBy(x => (x.At - feet).Length()).FirstOrDefault();

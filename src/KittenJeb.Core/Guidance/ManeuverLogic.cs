@@ -271,7 +271,6 @@ public sealed class DockingSettings
     public double LateralTolerance { get; set; } = 0.15;
     public double MaxLateralSpeed { get; set; } = 0.5;
     public double Deadband { get; set; } = 0.03;
-    /// <summary>the classic autopilot2's "Docking speed limit" (m/s) for the port-to-port approach (its default is 1; 2 asked for speed).</summary>
     public double SpeedLimit { get; set; } = 2.0;
 
     public DockingSettings Clone() => (DockingSettings)MemberwiseClone();

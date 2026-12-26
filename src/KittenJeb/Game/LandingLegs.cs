@@ -47,12 +47,6 @@ internal static class LandingLegs
 
     private static readonly string[] StrongPacks = { "KJGSE_", ShipParts.V3, "KJHLS", "KJ_DEPOT", "KJ_CARGO" };
 
-    /// <summary>
-    /// Subparts of the Starship / tower packs get the parts' 1 GPa crash tolerance. KSA fails SUBPARTS on their own
-    /// tolerance, derived from density when not authored: the old tower set chopstick arm piece A14 (it carries the landing rails)
-    /// had 9 MPa and broke off under the caught booster (PARTFAIL log, 10-13 drop test; the 10-11 flights' tower splits).
-    /// Returns the count.
-    /// </summary>
     public static int StrengthenPackSubparts(double pascals = 1e9)
     {
         try

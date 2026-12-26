@@ -9,16 +9,6 @@ using KSA.Rendering.Particles;
 
 namespace KittenJeb.Game;
 
-/// <summary>
-/// Water and steam effects of converted ground equipment (the launch tower set Pad B), as the old part format drives them: each EFFECTS block
-/// belongs to a fake engine (ModuleEnginesFX, throttle locked) that the player activates; its "throttle" ramps at the
-/// engine's acceleration / deceleration speed and the the old part format emission / speed curves of that throttle scale the particle
-/// rate and velocity. One KSA particle emitter per effect transform (WaterEmpty, TrenchEmpty, DssEmpty, TowerVent),
-/// pointed along the the old part format particle velocity. DSS = two engines on one switch (the old tower set DualEngineModule): the slow ramp
-/// plays the first stage, then the second. The plume trench steam (the old tower set "Trench Effect" engine, staged) starts
-/// when a vehicle lifts off from the launch mount and fades out like its startup / flameout events.
-/// Data: mods/KittenJebParts/effects.json (tools/ksp2ksa). Emitters: Parts/PadFx/PadFxEmitters.xml.
-/// </summary>
 internal static class PadEffects
 {
     internal sealed class Anchor
@@ -36,7 +26,7 @@ internal static class PadEffects
         public double Accel, Decel;
         public double[][] Emission = Array.Empty<double[]>();
         public double[][] Speed = Array.Empty<double[]>();
-        public double3 LocalVelocity;          // the old part format particle localVelocity (emitter axes)
+        public double3 LocalVelocity;
         public double EmitMin, EmitMax;
         public List<Anchor> Anchors = new();
     }
@@ -60,6 +50,7 @@ internal static class PadEffects
         public double4x4 PlacedWith;                    // the part's place in its vehicle when they were placed
         public Effect? Fx;
         public bool Upward;
+        public double OnAt = double.NaN, OffAt = double.NaN, Share;     // KittenPlasma's water: when the valve opened / closed, how far it opened
     }
 
     private static readonly Dictionary<string, string> EmitterOf = new()
@@ -192,7 +183,6 @@ internal static class PadEffects
         return false;
     }
 
-    /// <summary>the old part format "Activate" / "Shutdown" of an effect's fake engine (DSS: both stages).</summary>
     public static void Set(Part p, string effect, bool on)
     {
         Load();
@@ -213,18 +203,14 @@ internal static class PadEffects
         }
     }
 
-    /// <summary>A vehicle lifted off from this launch mount (the old tower set staged "Trench Effect" engine): trench steam.</summary>
     public static void OnLiftoff(Part mount)
     {
         Load();
         if (_parts == null || !_parts.TryGetValue(mount.Template.Id, out var pf)) return;
-        // water deluge (top deck + trench) at liftoff like Starbase; the old part format leaves it to the player (stagingEnabled =
-        // False) - it stays switchable in the Starship tab and shuts itself off after DelugeSeconds
         foreach (string name in new[] { "pad_deluge", "pad_trench" })
             if (pf.Effects.Exists(x => x.Name == name)) Set(mount, name, true);
         DelugeOff[mount] = KsaBridge.Now + DelugeSeconds;
         if (Sites.TryGetValue(mount.InstanceId, out var site)) site.LiftoffAt = KsaBridge.Now;
-        // the trench steam (the old tower set plume "Trench Effect") is now the plume itself leaving the trench: Game/PlumeGround.cs
     }
 
     private const double DelugeSeconds = 25;
@@ -264,6 +250,11 @@ internal static class PadEffects
                     else r.Power = target > r.Power ? System.Math.Min(target, r.Power + rate * dt) : System.Math.Max(target, r.Power - rate * dt);
                     double emit = Eval(fx.Emission, r.Power) * (r.Power > 0 ? 1 : 0);
                     double spd = Eval(fx.Speed, r.Power);
+                    if (PadFxLink.Ready && Volume(v, p, fx, r, emit, spd, now))
+                    {
+                        if (r.Handles.Count > 0) Release(v, r);
+                        continue;
+                    }
                     if (emit > 0.001 && r.Handles.Count == 0) Spawn(v, p, fx, r);
                     float share = 1, big = 1;
                     if (r.Handles.Count > 0) { Follow(p, r); share = PadQuality.Share(v); big = PadQuality.SizeFor(share); }
@@ -298,6 +289,76 @@ internal static class PadEffects
         }
     }
 
+    // ground plane and trench floor in the mount's own frame (x up), as PlumeGround
+    private const double GroundX = -3.95, TrenchFloorX = -13.6;
+
+    /// <summary>The effect as KittenPlasma's steam and ballistic water. False: not one of those (the game's particles).</summary>
+    private static bool Volume(Vehicle v, Part p, Effect fx, Run r, double emit, double speed, double now)
+    {
+        int kind = fx.Name switch { "pad_deluge" => 0, "pad_trench" => 1, "site_jet" => 2, _ => -1 };
+        bool vapour = fx.Name is "site_boil" or "site_vent" or "site_stack" or "site_big" or "site_gas" or "tower_vent";
+        if (kind < 0 && !vapour) return false;
+        if (v.Orbit.Parent is not Celestial planet) return false;
+        string key = $"KJ:{p.InstanceId}:{fx.Name}";
+        bool open = emit > 0.001 && r.Requested;
+        if (open && (double.IsNaN(r.OnAt) || !double.IsNaN(r.OffAt))) { r.OnAt = now; r.OffAt = double.NaN; r.Share = 0; }
+        if (!open && !double.IsNaN(r.OnAt) && double.IsNaN(r.OffAt)) r.OffAt = now;
+        // closed: what is in the air still comes down (5 s)
+        if (double.IsNaN(r.OnAt) || !double.IsNaN(r.OffAt) && (kind < 0 || now - r.OffAt > 5) || now < r.OnAt - 1)
+        {
+            if (!double.IsNaN(r.OnAt)) { PadFxLink.Jets(key, planet, null); PadFxLink.Steam(key, planet, null); r.OnAt = r.OffAt = double.NaN; }
+            return true;
+        }
+        double4x4 m;
+        try { m = p.ComputeMatrixAsmb2VehicleAsmb(); LastMatrix[p.InstanceId] = m; }
+        catch { if (!LastMatrix.TryGetValue(p.InstanceId, out m)) return true; }
+        var f = new PadFxLink.Frame(v, planet, m);
+        double3 up = f.Dir(new double3(1, 0, 0));
+        double share = PadQuality.Share(v);
+        var steam = new List<double>();
+        if (kind >= 0)
+        {
+            r.Share = System.Math.Max(r.Share, System.Math.Clamp(emit, 0, 1));
+            var data = new List<double>();
+            foreach (var an in fx.Anchors)
+            {
+                double3 lv = kind == 2 ? an.X * 27.0 : an.X * fx.LocalVelocity.X + an.Y * fx.LocalVelocity.Y + an.Z * fx.LocalVelocity.Z;
+                double sp = lv.Length();
+                if (sp < 0.5) continue;
+                double3 pos = f.Pos(an.Pos), dir = f.Dir(lv / sp);
+                double3 row = kind == 1 ? f.Dir(new double3(0, 1, 0)) : double3.Normalize(double3.Cross(dir, System.Math.Abs(double3.Dot(dir, up)) < 0.9 ? up : f.Dir(new double3(0, 0, 1))));
+                data.AddRange(new[] { pos.X, pos.Y, pos.Z, dir.X, dir.Y, dir.Z, sp * System.Math.Max(speed, 0.3), r.Share, System.Math.Max(0.2, an.Pos.X - (kind == 1 ? TrenchFloorX : GroundX)),
+                    kind == 1 ? TrenchHalf : 0.05, now - r.OnAt, double.IsNaN(r.OffAt) ? -1 : now - r.OffAt, row.X, row.Y, row.Z, kind });
+            }
+            PadFxLink.Jets(key, planet, data);
+            // the fine spray that hangs where it falls
+            double mist = open ? r.Share * share : 0;
+            if (kind == 0) PadFxLink.AddSteam(steam, f.Pos(new double3(GroundX + 1, 0, 0)), up, 3, 2.4, 5 * mist, 0, 6, 17, 1, 0.20, 0.3, 2.0);
+            else if (kind == 1)
+                foreach (double z in new[] { -24.0, 24.0 }) PadFxLink.AddSteam(steam, f.Pos(new double3(GroundX, 0, z)), up, 3.5, 2.4, 3 * mist, 0, 6, 8, 1, 0.24, 0.5, 0.6);
+        }
+        else
+            foreach (var an in fx.Anchors)
+            {
+                double3 pos = f.Pos(an.Pos), dir = fx.Name == "tower_vent" && fx.LocalVelocity.Length() > 0.1
+                    ? f.Dir(double3.Normalize(an.X * fx.LocalVelocity.X + an.Y * fx.LocalVelocity.Y + an.Z * fx.LocalVelocity.Z)) : up;
+                double k = System.Math.Clamp(emit, 0, 1) * share, h = System.Math.Max(0.5, an.Pos.X - GroundX);
+                switch (fx.Name)
+                {
+                    case "site_boil": PadFxLink.AddSteam(steam, pos, dir, 3, 0.45, 1.4 * k, 0, 4, 0.1, h, 0.40, 1.0, 0.15); break;
+                    case "site_vent": PadFxLink.AddSteam(steam, pos, dir, 9, 0.55, 3.0 * k, 0, 5, 0.1, h, 0.80, 0.8, 0.10); break;
+                    case "site_stack": PadFxLink.AddSteam(steam, pos, dir, 24, 0.70, 5.0 * k, 0, 7, 0.1, h, 0.95, 1.5, 0.07); break;
+                    case "site_big": PadFxLink.AddSteam(steam, pos, dir, 28, 1.00, 6.0 * k, 0, 9, 0.1, h, 1.00, 2.0, 0.07); break;
+                    case "site_gas": PadFxLink.AddSteam(steam, pos, dir, 22, 1.00, 4.0 * k, 0, 5, 0.1, h, 0.75, 2.5, 0.10); break;
+                    default: PadFxLink.AddSteam(steam, pos, dir, 18, 0.60, 5.0 * k, 0, 4, 0.1, h, 0.80, -0.6, 0.10); break;
+                }
+            }
+        PadFxLink.Steam(key, planet, steam);
+        return true;
+    }
+
+    private const double TrenchHalf = 9.0;
+
     // ---- the launch site breathing (user 12-17: "chimeneas funcionales"), in the order it does it at Starbase:
     //   nothing on the pad        a few tanks boil off
     //   a fuelled stack stands    the subcoolers throw their nitrogen up all the time; the chilldown vents (oxygen) come and go
@@ -328,7 +389,7 @@ internal static class PadEffects
         double tm = PadLaunch.TMinus(v);
         bool count = tm > -30;                                            // from T-10 on (NaN: no countdown)
         if (water) s.DryAt = double.NaN; else if (double.IsNaN(s.DryAt)) s.DryAt = now;
-        bool quiet = !BindlessPool.EmittersRaised && (water || count);
+        bool quiet = !BindlessPool.EmittersRaised && !PadFxLink.Ready && (water || count);
         bool purge = !water && !count && after > 4 && after < 120 && now - s.DryAt < 20;
         void On(string name, bool on)
         {
@@ -353,7 +414,6 @@ internal static class PadEffects
     private static void UpdateSteam(Vehicle v, Part p, PartFx pf)
     {
         if (!Steam.TryGetValue(p.InstanceId, out var s)) return;
-        // the old tower set plume events: startup up to full in 0.1 s held for the 40 s event, then a 20 s flameout
         double age = KsaBridge.Now - s.start;
         double level = age < 40 ? 1 : age < 60 ? 1 - (age - 40) / 20 : 0;
         if (!SteamRuns.TryGetValue(p.InstanceId, out var r)) SteamRuns[p.InstanceId] = r = new Run();
@@ -418,7 +478,6 @@ internal static class PadEffects
 
     private static double4x4 PlaceOf(Part p, Effect fx, Anchor an, double4x4 partM, bool upward)
     {
-        // spray direction: the the old part format particle velocity in the effect transform's axes (KSA part frame); steam rises
         double3 dir = upward ? new double3(0, 0, 0) : an.X * fx.LocalVelocity.X + an.Y * fx.LocalVelocity.Y + an.Z * fx.LocalVelocity.Z;
         double3 dirAsmb = double3.Normalize(dir.Transform(p.Asmb2VehicleAsmb));
         if (upward || !double.IsFinite(dirAsmb.X))

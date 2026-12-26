@@ -13,15 +13,6 @@ using KSA;
 
 namespace KittenJeb.Game;
 
-/// <summary>
-/// Starship flaps (the old ship parts ModuleSEPControlSurface) in KSA. The converter turns each flap's actuated transform into a
-/// subpart driven by a 0..90 deg KeyframeAnimationModule (KSA moves it at the flap's actuator speed, 50 deg/s) and
-/// writes the plate (centre, normal, area in that subpart's frame) to mods/KittenJebParts/flaps.json.
-/// Here: the commanded angle becomes the animation's TimeGoal, and the physics thread gets a flat-plate force per
-/// flap from its CURRENT animated pose (normal force, Cn = 1.28 sin a subsonic .. 2 sin^2 a hypersonic), applied at
-/// the flap - so the flaps steer the ship through drag, as they do in reality and in the old ship parts.
-/// Without an autopilot the flaps follow the old ship parts's own control law from the pilot's pitch/yaw/roll keys.
-/// </summary>
 internal static class Flaps
 {
     internal readonly record struct FlapDef(string Sub, double3 Center, double3 Normal, double Area, double Lo, double Hi,
@@ -44,11 +35,9 @@ internal static class Flaps
         public Unit[] Units = Array.Empty<Unit>();
         public int PartCount = -1;
         public double LastBuild = double.NegativeInfinity;
-        /// <summary>Autopilot angles (deg) per unit; null = pilot / the old ship parts control law.</summary>
         public double[]? AutoAngles;
         public double AutoAt = double.NegativeInfinity;
         public long AutoFrame = long.MinValue;
-        /// <summary>the old ship parts "deploy" toggle for manual flight (flaps at their deploy angle + control).</summary>
         public bool ManualDeploy;
         public volatile Plate[]? Physics;
         /// <summary>Hull lift of a Starship ship (invalid = none).</summary>
@@ -116,14 +105,6 @@ internal static class Flaps
         return list.ToArray();
     }
 
-    /// <summary>
-    /// The flap samples were taken from the animations with quaternions that sometimes came out on the other side of the
-    /// double cover: some rows of the right-hand the old ship parts V3 flaps are the true plate turned 180 deg (aft right at 13 and 78 deg,
-    /// forward right at 13/52/65 deg - centre at z +1.30 instead of -1.30). The allocator then believed a flap at 78 deg
-    /// pushed the other way and set the flaps asymmetric: the ship rolled 10-16 deg/s in the flip and hung 15-24 deg off
-    /// the chopsticks after it (10-03 drop tests). Rows are made continuous from the first (0 deg, correct): each takes
-    /// whichever 180 deg turn of itself lies closest to the previous row.
-    /// </summary>
     internal static double[][] RepairSamples(double[][] rows)
     {
         int[][] flips = { new[] { 1, 1, 1 }, new[] { -1, 1, -1 }, new[] { -1, -1, 1 }, new[] { 1, -1, -1 } };
@@ -320,10 +301,6 @@ internal static class Flaps
         st.AutoFrame = _frame;
     }
 
-    /// <summary>
-    /// the old ship parts's control law (ModuleSEPControlSurface.CtrlSurfaceUpdate) from the pilot's keys: each flap adds
-    /// authority x (the part of the commanded torque it can help with) to its deploy angle.
-    /// </summary>
     private static void ManualCommands(Vehicle vehicle, State st)
     {
         Vec3 ctrl = Vec3.Zero;
@@ -356,7 +333,6 @@ internal static class Flaps
         if (torqueDir.LengthSquared < 1e-9) return 0;
         Vec3 r = u.HingeBody;
         if (r.LengthSquared < 1e-6) return 0;
-        // the old ship parts: torque = cross(ctrl, r.normalized); share = component along the flap's opening directions
         Vec3 t = Vec3.Cross(torqueDir, r.Normalized());
         return System.Math.Clamp(-Vec3.Dot(t, u.NormalBody), -1, 1);
     }

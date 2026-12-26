@@ -21,7 +21,6 @@ public struct FinGeometry
     /// <summary>Maximum deflection (rad).</summary>
     public double MaxDeflection;
 
-    /// <summary>the old part format ModuleControlSurface deflectionLiftCoeff (0 = unknown: physical lattice model).</summary>
     public double PanelDlc;
 }
 
@@ -71,14 +70,11 @@ public static class GridFinAero
     public const double CrossFlowDrag = 1.2;
     public const double SpeedOfSound = 320;
 
-    /// <summary>Effectiveness drop of grid fins in the transonic regime.</summary>
-    /// <summary>Use old control-surface lift for fins that carry a the old part format deflectionLiftCoeff.</summary>
     public static bool PanelLift = true;
 
     /// <summary>Extra multiplier on the fins' normal force (pilot preference).</summary>
     public static double Authority = 1.0;
 
-    // the old part format Physics.cfg LIFTING_SURFACE "Default": sin(AoA) -> Cl (Hermite keys: time, value, inTangent, outTangent)
     private static readonly double[,] PanelLiftKeys =
     {
         { 0, 0, 0, 1.965926 },
@@ -88,7 +84,6 @@ public static class GridFinAero
         { 1, 0, -2.014386, -2.014386 },
     };
 
-    /// <summary>the old part format lift coefficient for a lifting surface at sin(angle of attack) = x.</summary>
     public static double PanelCl(double x)
     {
         x = MathUtil.Clamp(x, 0, 1);
@@ -160,7 +155,6 @@ public static class GridFinAero
             double fn;
             if (PanelLift && f.PanelDlc > 0)
             {
-                // the old part format ModuleControlSurface: lift[kN] = Q[Pa] * 0.036 (liftMultiplier) * deflectionLiftCoeff * Cl(sin AoA)
                 fn = q * 36.0 * f.PanelDlc * PanelCl(sinA) * eff;
             }
             else

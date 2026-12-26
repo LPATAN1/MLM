@@ -8,16 +8,6 @@ using KSA;
 
 namespace KittenJeb.Game;
 
-/// <summary>
-/// Starlink deployment from Starship's PEZ dispenser, as on the real flights: the PEZ door opens, the satellites slide
-/// out of the slot one at a time, in pairs (one from each stack of the dispenser, one right after the other), a pause
-/// between pairs, and the door closes once the last one is clear.
-///
-/// Satellites: a Starlink simulator (the simulator part) and any part whose id contains "STARLINK" (the Starlink V3 parts to
-/// come). Each goes when it is the last of its stack (nothing attached below it), through its own decoupler. The split
-/// itself is KSA's; here it gets the push out of the slot (instead of along the stack) and no contacts with the ship
-/// while it is still inside the hull (KSA's collision-avoidance pair, the way it lets a kitten through a ladder).
-/// </summary>
 internal static class Starlink
 {
     private enum Phase { Turning, Opening, Deploying, Closing }
@@ -404,7 +394,6 @@ internal static class Starlink
                     }
                 }
                 if (seq.Swap != null) return;   // PhysicsTick moves them
-                // the piston brings it level with the slot first (as the PEZ's Holder in the old part format)
                 if (seq.HasSlot && seq.Aligning != next)
                 {
                     double off = double3.Dot(seq.SlotPoint - Centre(next), seq.Axis);

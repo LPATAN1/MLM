@@ -10,19 +10,6 @@ using KSA.Rendering.Particles;
 
 namespace KittenJeb.Game;
 
-/// <summary>
-/// Engine exhaust striking the ground (KSA's own plumes pass through terrain and pads). Simulated, not scripted:
-/// every physics step the burning nozzles of a vehicle are summed (thrust, thrust-weighted exit point, exhaust
-/// direction) and the plume is traced to the surface it strikes - the ground plane of an the old tower set launch mount under it, or
-/// the terrain. There, anchored to the planet like KSA's own ground-impact effect (so nothing inherits the rocket's
-/// motion), two emitters run (Parts/PadFx/PadFxEmitters.xml):
-/// - KJ_Plume_Impinge: hot gas shot down the plume at ~120 m/s that COLLIDES with the surface plane (KSA's
-///   PlaneCollision, almost no bounce or friction) and spreads out along it in every direction, slowed by drag,
-///   expanding and cooling from incandescent to smoke - out from under the launch mount at ground level;
-/// - KJ_Plume_Billow: steam lighter than air that rises and billows by buoyancy.
-/// Both are KSA Volumetric particles (ray-marched, sun-lit, self-shadowed). Strength follows thrust and how close the
-/// plume is to the surface (33 Raptors reach ~170 m, 3 ~55 m). An orange light (no shadow) glows on the pad.
-/// </summary>
 internal static class PlumeGround
 {
     private sealed class Emitter
@@ -47,6 +34,12 @@ internal static class PlumeGround
         public double SpawnedAt, TrenchSeenAt = double.NaN;
         public double[]? FireJets;    // trench mouths for KittenPlasma's ground fire: pos CCF, dir CCF, width, length, -
         public bool Trench;
+        public bool Placed;           // anchored at a strike point (the emitters, or KittenPlasma's steam without any)
+        public bool Volumes;          // KittenPlasma draws the steam
+        public double3[]? Vents;      // planet-fixed: per mouth fire / cloud / rising places, then the middle (Volumes, trench)
+        public double3 OutCcf, UpCcf;
+        public double WetUntil = double.NaN, Peak;     // the soaked trench keeps steaming a little after the engines
+        public bool SteamFed;
         public string? FireKey;       // KittenPlasma ground-fire key fed for this vehicle
     }
 
@@ -55,7 +48,6 @@ internal static class PlumeGround
     private static readonly Dictionary<ulong, double4x4> LastPartMatrix = new();
     private static readonly List<State> Active = new();
 
-    // the old tower set OLM_B2 (part frame: x up, y east, z north for an un-rotated mount; tools/f3gse/trench_decal.py)
     private const double OlmGroundX = -3.95, OlmFootprint = 30, TrenchZMin = -46.5, TrenchZMax = 47.1, TrenchHalfWidth = 9.8, PyramidHalfLength = 18;
     // a strike point moving further than this (the rocket drifting off the pad) re-anchors the emitters
     private const double ReanchorDistance = 15;
@@ -128,7 +120,7 @@ internal static class PlumeGround
             if (trenchOlm != null) s.TrenchSeenAt = now;
             // the moment the rocket is released the mount changes vehicle and is briefly not found: keep the trench
             bool keepTrench = s.Trench && trenchOlm == null && now - s.TrenchSeenAt < 3;
-            if (!keepTrench && target > 0 && s.Level > 0.005 && (s.Emitters.Count == 0 || (hitCcf - s.HitCcf).Length() > ReanchorDistance))
+            if (!keepTrench && target > 0 && s.Level > 0.005 && (!s.Placed || (hitCcf - s.HitCcf).Length() > ReanchorDistance))
             {
                 Retire(s);
                 if (v.Orbit.Parent is Celestial planet)
@@ -137,7 +129,7 @@ internal static class PlumeGround
                     else Spawn(s, v, planet, hitCci);
                 }
             }
-            else if (s.Level == 0 && s.Emitters.Count > 0)
+            else if (s.Level == 0 && s.Placed)
             {
                 Retire(s);
             }
@@ -156,6 +148,7 @@ internal static class PlumeGround
                 pe.ParticleInfo.Velocity = e.BaseVelocity * vel;
             }
             FeedFire(v, s, sizeScale);
+            FeedSteam(v, s, sizeScale, now, age);
             if (s.Level > 0 && now - s.DiagAt > 5)
             {
                 s.DiagAt = now;
@@ -238,8 +231,6 @@ internal static class PlumeGround
             double h = p.Length() - R - KsaBridge.TerrainHeight(body, KsaBridge.V(double3.Normalize(p)));
             t = Math.Max(0, t + h / cos);
         }
-        // an the old tower set launch mount under the plume: the gas spreads on its ground plane (the trench is cut into the terrain
-        // only at Starbase; elsewhere the mount's base is the surface)
         Vehicle? tower = Tower.NearestGround(KsaBridge.V(c + d * t), 250);
         Part? olm = FindOlm(tower, out Vehicle? ov) ?? FindOlm(v, out ov);
         if (olm != null && ov != null && TryPartMatrix(olm, out double4x4 m))
@@ -305,10 +296,66 @@ internal static class PlumeGround
         var d = (double[])s.FireJets.Clone();
         for (int j = 0; j + 9 < d.Length; j += 10)
         {
-            d[j + 7] = 45 + 150 * sizeScale;        // the ~45 m inside the trench + the river outside
-            d[j + 8] = Math.Clamp(k, 0, 1);
+            // the ~45 m inside the trench + the river outside; under simulated steam only the bright root of it - the steam carries the glow on
+            // (the long tongues stuck out behind it as flat orange sheets, 12-23)
+            d[j + 7] = s.Volumes ? 45 + 30 * sizeScale : 45 + 150 * sizeScale;
+            d[j + 8] = Math.Clamp(k, 0, 1) * (s.Volumes ? 0.65 : 1);
         }
         _fireSet(key, s.Planet, d);
+    }
+
+    /// <summary>KittenPlasma's simulated steam: out of both trench mouths along the ground, up over them, out from under the mount - or in a ring
+    /// round the strike point without a trench - and the fire that lights it.</summary>
+    private static void FeedSteam(Vehicle v, State s, double sizeScale, double now, double age)
+    {
+        if (!s.Volumes || s.Planet == null) return;
+        string key = "KJ:plume:" + v.Id;
+        double k = s.Level * Math.Max(Config.Current.Starship.PlumeGroundFxScale, 0);
+        if (k > 0.02) { s.Peak = Math.Max(s.Peak, k); s.WetUntil = now + 14; }
+        double wet = k > 0.02 || double.IsNaN(s.WetUntil) ? 0 : Math.Clamp((s.WetUntil - now) / 14, 0, 1);
+        if (k <= 0.02 && (wet <= 0 || !s.Trench))
+        {
+            if (s.SteamFed) { s.SteamFed = false; s.Peak = 0; PadFxLink.Steam(key, s.Planet, null); PadFxLink.Lights(key, s.Planet, null); }
+            return;
+        }
+        s.SteamFed = true;
+        double share = PadQuality.Share(v), size = 0.45 + 0.55 * sizeScale, q = k * share * (0.4 + 0.6 * sizeScale);
+        var to = new List<double>();
+        var lights = new List<double>();
+        void Light(double3 p, double strength) { lights.Add(p.X); lights.Add(p.Y); lights.Add(p.Z); lights.Add(strength); }
+        if (s.Trench && s.Vents is { Length: >= 7 } vents)
+        {
+            for (int m = 0; m < 2; m++)
+            {
+                double3 o = m == 0 ? -s.OutCcf : s.OutCcf;
+                double3 fire = vents[m * 3], cloud = vents[m * 3 + 1], rise = vents[m * 3 + 2];
+                if (k > 0.02)
+                {
+                    // the fire itself: a dense, fast, short-lived stream (9 puffs a second at 92 m/s came out 10 m apart, as separate bursts, 12-23)
+                    PadFxLink.AddSteam(to, fire, double3.Normalize(o + s.UpCcf * 0.04), 150 * (0.55 + 0.45 * k) * size, 3.6 * size, 34 * q, 1, 2.4, 2, 3, 1, 1, 0.09);
+                    PadFxLink.AddSteam(to, fire, double3.Normalize(o + s.UpCcf * 0.06), 135 * (0.55 + 0.45 * k) * size, 4.2 * size, 11 * q, 0.9, 36, 3, 3, 1, 1.4, 0.15);
+                    PadFxLink.AddSteam(to, cloud, double3.Normalize(o + s.UpCcf * 0.10), 58 * size, 5 * size, 7 * q, 0.35, 38, 7, 2.5, 1, 1.6, 0.75);
+                    PadFxLink.AddSteam(to, rise, double3.Normalize(o * 0.5 + s.UpCcf), 20, 6 * size, 2 * q, 0.1, 40, 9, 2, 0.95, 2.6, 0.4);
+                    Light(vents[m * 3] + s.UpCcf * 1.5 + o * 10, 2.6 * k * size);
+                }
+                else PadFxLink.AddSteam(to, rise, s.UpCcf, 4, 3.0, 2.2 * wet * s.Peak * share, 0, 13, 9, 1, 0.55, 2.5, 0.5);
+            }
+            if (k > 0.02)
+            {
+                PadFxLink.AddSteam(to, vents[6], s.UpCcf, 38 * size, 4 * size, 6 * q, 0.15, 34, 6, 3, 0.9, 1.2, 2.0);
+                Light(vents[6] + s.UpCcf * 4, 2.1 * k * size);
+            }
+            else PadFxLink.AddSteam(to, vents[6], s.UpCcf, 3, 2.4, 2.0 * wet * s.Peak * share, 0, 10, 8, 1, 0.45, 2.0, 0.6);
+        }
+        else if (k > 0.02)
+        {
+            // open ground: a wall jet all round the strike point, and the column that rises off it
+            PadFxLink.AddSteam(to, s.HitCcf + s.UpCcf * 2, s.UpCcf, 90 * size, 2.6 * size, 18 * q, 0.5, 16, 3, 2, 0.85, 2.5, 2.0);
+            PadFxLink.AddSteam(to, s.HitCcf + s.UpCcf * 3, s.UpCcf, 8, 4 * size, 2.5 * q, 0.1, 20, 14, 3, 0.8, 4, 0.6);
+            Light(s.HitCcf + s.UpCcf * 6, 2.4 * k * size);
+        }
+        PadFxLink.Steam(key, s.Planet, to);
+        PadFxLink.Lights(key, s.Planet, lights);
     }
 
     private static Part? FindOlm(Vehicle? v, out Vehicle? owner)
@@ -355,19 +402,22 @@ internal static class PlumeGround
         s.Planet = planet;
         s.HitCcf = hitCcf;
         s.Trench = false;
+        s.Placed = true;
+        s.UpCcf = upCcf;
+        s.Volumes = PadFxLink.Ready && KsaBridge.Planet(planet).HasAtmosphere;
         s.SpawnedAt = KsaBridge.Now;
         s.GlowCcf.Clear();
         s.GlowCcf.Add(hitCcf + upCcf * 8);
         // the gas comes DOWN the plume: the impinging emitter's +X points into the ground, its cone spreads it
-        Add(s, planet, origin, "KJ_Plume_Impinge", Rotation(-upCcf));
-        Add(s, planet, origin, "KJ_Plume_Billow", Rotation(upCcf));
+        if (!s.Volumes)
+        {
+            Add(s, planet, origin, "KJ_Plume_Impinge", Rotation(-upCcf));
+            Add(s, planet, origin, "KJ_Plume_Billow", Rotation(upCcf));
+        }
         if (!Active.Contains(s)) Active.Add(s);
         Log.Info($"plume ground '{v.Id}': {s.Emitters.Count} emitters anchored at the plume strike point");
     }
 
-    /// <summary>the old tower set flame trench (part frame: x up, z along the trench, mouths at z = -46.5 / +47.1): at each mouth the
-    /// fire leaving almost level along the trench axis, smoke hugging the ground (PlaneCollision) and the cumulus that
-    /// builds over the jet; steam rising out of the trench under the mount. Each group has its own planet-fixed origin.</summary>
     private static void SpawnTrench(State s, Vehicle v, Celestial planet, double3 hitCci, Part olm, Vehicle ov)
     {
         if (!TryPartMatrix(olm, out double4x4 m)) { Spawn(s, v, planet, hitCci); return; }
@@ -383,6 +433,22 @@ internal static class PlumeGround
         s.Planet = planet;
         s.HitCcf = hitCci.Transform(cci2ccf);
         s.Trench = true;
+        s.Placed = true;
+        s.OutCcf = axisCcf;
+        s.UpCcf = upCcf;
+        s.Volumes = PadFxLink.Ready;
+        if (s.Volumes)
+        {
+            s.Vents = new double3[7];
+            for (int i = 0; i < 2; i++)
+            {
+                double sg = i == 0 ? -1 : 1;
+                s.Vents[i * 3] = ToCcf(new double3(OlmGroundX + 3, 0, sg * 24));
+                s.Vents[i * 3 + 1] = ToCcf(new double3(OlmGroundX + 2.5, 0, sg * 50));
+                s.Vents[i * 3 + 2] = ToCcf(new double3(OlmGroundX + 2, 0, sg * 46));
+            }
+            s.Vents[6] = ToCcf(new double3(OlmGroundX + 3, 0, 0));
+        }
         s.SpawnedAt = KsaBridge.Now;
         var jets = new List<double>();
         foreach (double z in new[] { TrenchZMin, TrenchZMax })
@@ -402,6 +468,7 @@ internal static class PlumeGround
                 jets[b0 + 3] = dirF.X; jets[b0 + 4] = dirF.Y; jets[b0 + 5] = dirF.Z;
                 jets[b0 + 6] = 2 * TrenchHalfWidth; jets[b0 + 7] = 120; jets[b0 + 9] = PyramidHalfLength - 4;     // hidden only under the mount's pyramid: it shows over the pad
             }
+            if (s.Volumes) continue;
             // the volumetric fire body from the edge of the mount's pyramid: out of the pad, not over the pyramid
             Add(s, planet, Origin(planet, ToCcf(new double3(OlmGroundX + 1.5, 0, sign * PyramidHalfLength))), "KJ_Plume_TrenchFire",
                 Rotation(double3.Normalize(outCcf * Math.Cos(FireTilt) + upCcf * Math.Sin(FireTilt))));
@@ -409,7 +476,7 @@ internal static class PlumeGround
             // steam lifting off the river of fire
             Add(s, planet, Origin(planet, ToCcf(new double3(OlmGroundX, 0, z + sign * 75))), "KJ_Plume_RiverSteam", Rotation(upCcf));
         }
-        Add(s, planet, Origin(planet, ToCcf(new double3(OlmGroundX, 0, 0))), "KJ_Plume_Billow", Rotation(upCcf), 0.6);
+        if (!s.Volumes) Add(s, planet, Origin(planet, ToCcf(new double3(OlmGroundX, 0, 0))), "KJ_Plume_Billow", Rotation(upCcf), 0.6);
         s.GlowCcf.Clear();
         foreach (double z in new[] { TrenchZMin, TrenchZMax })
             s.GlowCcf.Add(ToCcf(new double3(OlmGroundX + 8, 0, z + Math.Sign(z) * 12)));
@@ -467,6 +534,7 @@ internal static class PlumeGround
             if (s.Planet != null) Retired.Add((s.Planet, e.Handle, now + 20));
         }
         s.Emitters.Clear();
+        s.Placed = false;
         s.FireJets = null;
         Active.Remove(s);
     }

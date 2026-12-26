@@ -7,12 +7,6 @@ using KSA;
 
 namespace KittenJeb.Game;
 
-/// <summary>
-/// the launch tower set launch mount fueling (the old part format ModuleGenerator "Start Fueling": LqdMethane 1000/s, Oxidizer 1000/s,
-/// MonoPropellant 10/s, i.e. about 0.42 + 5.0 + 0.04 t/s with CryoTanks' densities): while it runs, every storable
-/// substance in the tanks of the vehicle standing on the mount is filled, each in proportion to its room so they finish
-/// together, at that total mass rate. Written in Tank.UpdateTransfers (physics step) like the propellant vent.
-/// </summary>
 internal static class PadFueling
 {
     public const double RateKgS = 5460;
@@ -42,7 +36,6 @@ internal static class PadFueling
         }
     }
 
-    /// <summary>The vehicle has a launch mount that can fuel it (the old tower set OLM-B2).</summary>
     public static bool HasMount(Vehicle v)
     {
         try

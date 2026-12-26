@@ -84,7 +84,7 @@ internal static partial class SciGames
     public static bool Draw()
     {
         Mini? g = Active;
-        if (g == null) return false;
+        if (g == null || UI.Gui.Hidden) return false;
         double wall = Environment.TickCount64 / 1000.0;
         float dt = double.IsNaN(_lastWall) ? 0.016f : (float)Math.Clamp(wall - _lastWall, 0, 0.1);
         _lastWall = wall;

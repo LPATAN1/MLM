@@ -15,14 +15,6 @@ using KSA;
 
 namespace KittenJeb.Game;
 
-/// <summary>
-/// the old tower parts ground equipment. Like the old tower parts's ModuleSLEKinematics (Rigidbody.isKinematic), a vehicle
-/// built from the old tower parts tower / launch-mount parts is held fixed to the ground once it stands on it: before every Bepu
-/// step its velocity is reset to the ground's, so a booster landing on the chopsticks cannot push it over.
-/// The Mechazilla's trolley and chopstick arms are KeyframeAnimationModules (converted from the old tower parts's ModuleSLEAnimate)
-/// driven through their TimeGoal; mods/KittenJebParts/anims.json gives the modules of each clip and the catch
-/// geometry (arm gap / catch point per arm position, trolley travel).
-/// </summary>
 internal static class Tower
 {
     internal sealed class ClipInfo
@@ -56,7 +48,7 @@ internal static class Tower
         public double3 PinPos;
         public System.Numerics.Quaternion PinRot;
         public WeakReference<Vehicle>? Self;
-        public Part? Mount;                  // the old tower parts launch mount (OLM) of this tower
+        public Part? Mount;
         public Vehicle? Rider;                     // the caught vehicle parked with it for time warp
         public double FreefallLogged = double.NegativeInfinity;
         public double PinRadius = double.NaN;      // height the pin is taken at (a pad with no ground under it), NaN = as it stands
@@ -223,7 +215,6 @@ internal static class Tower
         return false;
     }
 
-    /// <summary>What the vehicle carries: the old tower parts ground equipment (registered as a tower), a Mechazilla, a launch mount.</summary>
     private static void ScanParts(Vehicle v, State st, int count, double now)
     {
         st.PartCount = count;
@@ -347,6 +338,7 @@ internal static class Tower
             RiderParked.AddOrUpdate(rider, RiderMark);
             Log.Info($"tower '{v.Id}': '{rider.Id}' parked in the arms for time warp");
         }
+        if (park) _parkSeen = Environment.TickCount64;
         if (park != st.Park)
         {
             st.Park = park;
@@ -374,7 +366,6 @@ internal static class Tower
         try
         {
             if (KsaBridge.EngineCount(v) > 0) return;               // still the whole stack on the pad
-            // the ship quick-disconnect arm swung away (the old tower set SQD): a returning booster sat down on it at 31 m (user 10-09)
             foreach (Part p in v.Parts.Parts)
             {
                 if (!p.Template.Id.StartsWith("KJGSE_QD", StringComparison.Ordinal)) continue;
@@ -383,7 +374,6 @@ internal static class Tower
                 Drive(p, "Slew", 1);
             }
             var mz = st.Mechazilla;
-            // the old tower set landing rails (the dampers the grid fins land on) up for the catch; LAND still aims at the arms
             if (HasClip(mz, "Rails")) Drive(mz, "Rails", 1);
             double closed = ArmsForGap(mz, 9.0);
             if (!CatchPoint(v, mz, closed, out Vec3 arms)) return;
@@ -520,7 +510,6 @@ internal static class Tower
         return _clips != null && _clips.TryGetValue(p.Template.Id, out var map) ? map.Keys : Array.Empty<string>();
     }
 
-    /// <summary>the old tower set landing rails (dampers): raised this far over the arms for a catch; 0 when the tower has none.</summary>
     public const double DamperTravel = 1.0;
     public static double DamperRaise(Part mz) => HasClip(mz, "Rails") ? DamperTravel : 0;
     /// <summary>LAND's pins sit this far under the lowest grid-fin edge (its margin): lowered too after the catch.</summary>
@@ -572,11 +561,6 @@ internal static class Tower
         }
     }
 
-    /// <summary>
-    /// The chopsticks' axis: horizontal direction from the tower's column (its the old tower parts core part) OUT to the catch point, CCI;
-    /// zero if the tower has no core part. The arms stick straight out of the tower face along it. (The Mechazilla part's
-    /// origin is not on that axis: the "25 m in front" point came out to the side of the chopsticks.)
-    /// </summary>
     public static Vec3 ArmsOutward(Vehicle tower, Vec3 catchCci)
     {
         try
@@ -612,7 +596,6 @@ internal static class Tower
     private static Vec3 MountTop(Vehicle tower, Part mount)
     {
         foreach (var c in mount.Connectors)
-            // the old tower parts/Pad B mounts: node_stack_top; the old tower set OLM-B2: MountNode
             if (c.Id.Contains("node_stack_top", StringComparison.Ordinal) || c.Id.Contains("RocketSeat", StringComparison.Ordinal) || c.Id.Contains("MountNode", StringComparison.Ordinal)) return PosCci(tower, c.PositionVehicleAsmb);
         return PosCci(tower, mount.PositionVehicleAsmb);
     }
@@ -932,6 +915,13 @@ internal static class Tower
 
     /// <summary>Somebody is in its arms or being caught by it.</summary>
     public static bool IsBusy(Vehicle tower, Vehicle than) => States.TryGetValue(tower, out var st) && st.Seq?.Held is { IsDisposed: false } held && !ReferenceEquals(held, than);
+
+    private static long _parkSeen = long.MinValue / 2;
+    /// <summary>A tower is parked for the warp (seen in the last second).</summary>
+    public static bool AnyParked => Environment.TickCount64 - _parkSeen < 1000;
+    /// <summary>A parked tower, or what rests in its arms: HlsPark steps a bubble of several the cheap way when they are all like this (12-23: the two
+    /// towers of Starbase share a bubble: two vehicles, so full physics and a slow clock with nothing happening on either pad).</summary>
+    public static bool IsParked(Vehicle v) => States.TryGetValue(v, out var st) && st.Park || RiderParked.TryGetValue(v, out _);
 
     private static readonly object RiderMark = new();
     private static readonly ConditionalWeakTable<Vehicle, object> RiderParked = new();
@@ -1334,10 +1324,6 @@ internal static class Tower
         }
     }
 
-    // ---------------------------------------------------------------------------------------------
-    // Clip sync: one the old tower parts movement (a chopstick arm, the trolley...) is several KeyframeAnimationModules on several
-    // subparts; KSA's per-module "Actuate" slider moved one piece and left the rest of the arm behind.
-    // ---------------------------------------------------------------------------------------------
 
     private static readonly ConditionalWeakTable<KeyframeAnimationModule, StrongBox<float>> LastGoal = new();
 
@@ -1347,7 +1333,6 @@ internal static class Tower
         catch { }
     }
 
-    /// <summary>Within every animated the old tower parts part, the module of a clip whose goal was changed drives the others.</summary>
     public static void SyncClips(ReadOnlySpan<Part> parts)
     {
         Load();
@@ -1374,7 +1359,6 @@ internal static class Tower
         }
     }
 
-    /// <summary>Animated the old tower parts parts of a vehicle with the names of their movements.</summary>
     public static List<(Part part, string[] clips)> AnimatedParts(Vehicle v)
     {
         Load();
@@ -1401,7 +1385,6 @@ internal static class Tower
         return list;
     }
 
-    /// <summary>Nearest vehicle with the old tower parts ground equipment (anchored or not, with or without Mechazilla).</summary>
     public static Vehicle? NearestGround(Vec3 posCci, double range = 20_000)
     {
         Vehicle? best = null;
@@ -1430,8 +1413,6 @@ internal static class Tower
         var list = new List<KeyframeAnimationModule>();
         if (_clips == null || !_clips.TryGetValue(mz.Template.Id, out var map) || !map.TryGetValue(clip, out var info)) return list;
         var ids = new HashSet<string>(info.Modules);
-        // every nested subpart: SubtreeModules stops at the first level, and the old tower set chopsticks carry the dampers, pushers,
-        // stabilisers and most of the arm clips on subparts of subparts (they never moved - user 10-09)
         var seen = new HashSet<KeyframeAnimationModule>();
         void Walk(Part p, int depth)
         {
@@ -1733,8 +1714,6 @@ internal static class Tower
         {
             Part? arm = Find(mz, 0);
             if (arm != null) return PosCci(tower, arm.PositionVehicleAsmb);
-            // the old tower set chopsticks: no subpart is named after the clip - the arm is the pieces its clip's modules move
-            // (the ship's arms never followed it there: "room NaN", user 10-13 "no abrazan bien")
             Load();
             if (_clips != null && _clips.TryGetValue(mz.Template.Id, out var map) && map.TryGetValue(clip, out var info))
             {

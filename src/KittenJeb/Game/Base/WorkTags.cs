@@ -54,7 +54,7 @@ internal static class WorkTags
             Col c = Moving;
             if (j.Act != null) { lbl = "At the controls"; c = Working; }
             else if (j.Round) lbl = "Control round";
-            else if (j.Cab != null) { lbl = j.Step == 3 ? "Laying cable" : "Getting a reel"; c = j.Step == 3 ? Working : Moving; }
+            else if (j.Cab != null) { lbl = j.TakeUp ? "Taking up cable" : j.Step == 3 ? "Laying cable" : "Getting a reel"; c = j.Step == 3 ? Working : Moving; }
             else if (j.Store)
             {
                 string n = j.N > 1 ? $"{j.N} " : "";
@@ -91,14 +91,15 @@ internal static class WorkTags
         (string l, Col c) = m.State switch
         {
             "dig" => ("Digging", Working),
-            "loading" => (m.Kind == "truck" ? $"Loading {m.LoadKg / 1000:0}/{MiningMachines.TruckCapKg / 1000:0} t" : "Loading", Working),
+            "loading" => (m.Kind == "hauler" ? $"Loading {m.LoadKg:0}/{MiningMachines.HaulerCapKg:0} kg" : m.Kind == "truck" ? $"Loading {m.LoadKg / 1000:0}/{MiningMachines.TruckCapKg / 1000:0} t" : "Loading", Working),
             "dump" => ("Unloading", Working),
             "scan" => ("Scanning", Working),
             "drill" => ("Drilling", Working),
             "charge" => ($"Charging {m.BatteryJ / Math.Max(1, m.CapJ) * 100:0}%", Charge),
             "tocharge" => ("To charge", Moving),
             "todump" => ("To the refinery", Moving),
-            "toloader" => ("To the excavator", Moving),
+            "toloader" => (m.LoadingId < 0 ? "To the drill" : "To the excavator", Moving),
+            "toexit" => ("Loaded", Moving),
             "full" => ("Hopper full", Waiting),
             "wait" => ("Waiting", Waiting),
             "park" or "idle" => ("Idle", Waiting),
@@ -131,7 +132,7 @@ internal static class WorkTags
         foreach (MiningMachines.Machine m in MiningMachines.All)
         {
             if (m.Body != body.Id) continue;
-            double h = m.Kind == "bwe" ? 13 : m.Kind == "truck" ? 5 : 3.2;
+            double h = m.Kind == "bwe" ? 13 : m.Kind == "truck" ? 5 : m.Kind == "hauler" ? 1.9 : 3.2;
             if (Project(cam, body, m.Pos + double3.Normalize(m.Pos) * h) is (float2 p, double d) && d < 900) items.Add((p, d, Of(m), m.Name));
         }
         (Tag t, string name)? hover = null;

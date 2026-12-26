@@ -546,7 +546,10 @@ internal static class VirtualConstellation
             s.Dir = s.Burn;
             var o = s.Orbit;
             double mu = o.Parent.Mu, a1 = o.SemiMajorAxis, v1 = Math.Sqrt(mu / a1);
-            double v2 = s.Burn < 0 ? v1 + acc * dt : v1 - acc * dt;
+            // only the push that is of use is made and paid for (12-25: a day of argon for every frame at x86400)
+            double dv = Math.Min(acc * dt, SatelliteControl.DvTo(a1, s.TargetSma, s.Burn, mu));
+            if (dv <= 0) continue;
+            double v2 = s.Burn < 0 ? v1 + dv : v1 - dv;
             double a2 = mu / (v2 * v2);
             if (!double.IsNaN(s.TargetSma))
             {
@@ -556,7 +559,7 @@ internal static class VirtualConstellation
             var sv = o.GetStateVectorsAt(t);
             double3 rHat = double3.Normalize(sv.PositionCci), hHat = double3.Normalize(double3.Cross(sv.PositionCci, sv.VelocityCci));
             s.Orbit = Orbit.CreateFromStateCci(o.Parent, t, rHat * a2, double3.Cross(hHat, rHat) * Math.Sqrt(mu / a2), o.OrbitLineColor);
-            s.ArgonUsedKg += burnKg;
+            s.ArgonUsedKg += burnKg * dv / (acc * dt);
         }
     }
 

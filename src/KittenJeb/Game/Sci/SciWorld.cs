@@ -323,6 +323,15 @@ internal static class SciWorld
         DropCables(t, "you picked it up");
     }
 
+    /// <summary>A thing that was not in the kit (a core, a bottle): made on the ground there, to be taken.</summary>
+    public static Thing Make(Kind k, Celestial body, double3 ccf, int number)
+    {
+        var t = new Thing { Id = _nextId++, K = k, Number = number, Bright = 1 };
+        Things.Add(t);
+        PutOnGround(t, body, ccf, 0);
+        return t;
+    }
+
     public static void PutOnGround(Thing t, Celestial body, double3 ccf, double yaw)
     {
         t.W = Where.Ground;
@@ -838,6 +847,7 @@ internal static class SciWorld
                 t.LitT = t.StandT = 100;
                 if (r.Length > 38) { t.O2 = r[36]; t.H2O = r[37]; t.Co2 = r[38]; }
                 // what a kitten was holding when the game was saved goes back where it can be found: at its feet is unknown now, so in its HLS's locker
+                if (t.W == Where.Held && t.Host.Length == 0 && t.Body.Length > 0) t.W = Where.Ground;            // it never was in a locker: where it was made (12-23)
                 if (t.W == Where.Held && t.K != Kind.Cart) { t.W = Where.Locker; t.Slot = -1; }
                 if (t.W == Where.Held && t.K == Kind.Cart) t.W = Where.Deck;
                 Things.Add(t);

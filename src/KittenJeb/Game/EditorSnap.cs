@@ -8,13 +8,6 @@ using KSA;
 
 namespace KittenJeb.Game;
 
-/// <summary>
-/// old stack-node rule in KSA's editor. KSA snaps a grabbed part's connector onto any free connector under the cursor
-/// that does not point the same way (VehicleEditor.HandleConnectorConnections: dot of the two directions &lt;= 0), so a
-/// sideways connector also grabs perpendicular ones: the the old tower parts Mechazilla (horizontal rail mount) jumped onto the tower
-/// core's top/bottom nodes instead of its rail anchor. the old part format only mates nodes facing each other within ~45 deg
-/// (EditorLogic: dot &lt; -0.7), which is what the converted parts were built for.
-/// </summary>
 internal static class EditorSnap
 {
     private static int _replaced;
@@ -40,7 +33,6 @@ internal static class EditorSnap
         }
     }
 
-    /// <summary>Largest dot product of the two connector directions that still mates (KSA 0, the old part format -0.7).</summary>
     public static double MaxDot() => Config.Current.Editor.StrictConnectorSnap ? -0.7 : 0.0;
 
     private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)

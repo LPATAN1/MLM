@@ -35,7 +35,7 @@ internal static partial class GameHud
     private enum RState { Done, Running, Queued, Available, Locked }
 
     private static RState StateOf(ResearchNode n) =>
-        Research.Done(n.Id) ? RState.Done : LabsOn(n.Id).Count > 0 ? RState.Running : Research.Queue.Contains(n.Id) ? RState.Queued
+        Research.Done(n.Id) || Research.AtLimit(n) ? RState.Done : LabsOn(n.Id).Count > 0 ? RState.Running : Research.Queue.Contains(n.Id) ? RState.Queued
         : Research.Available(n) ? RState.Available : RState.Locked;
 
     private static Col StateCol(RState s) => s switch { RState.Done => RDone, RState.Running => RRun, RState.Queued => RQueue, RState.Available => RAvail, _ => RLock };
@@ -58,7 +58,7 @@ internal static partial class GameHud
         Stat.Elevator => "refinery feed", Stat.BweRate => "excavator", Stat.TruckSpeed => "truck speed", Stat.TruckCap => "truck load", Stat.DrumLoad => "drum load",
         Stat.ScanSpeed => "prospecting", Stat.BuildTime => "build time", Stat.RobotDrain => "robot power", Stat.RobotBattery => "robot battery", Stat.PrintTime => "print time",
         Stat.Solar => "solar", Stat.BatteryCap => "batteries", Stat.ReactorEta => "reactor", Stat.Radiator => "radiators", Stat.FuelRecovery => "fuel recovery",
-        Stat.FuelSlag => "fuel plant", Stat.LabSpeed => "research", Stat.T1Plant => "T1 plant", Stat.CastSpeed => "casting", _ => s.ToString(),
+        Stat.FuelSlag => "fuel plant", Stat.LabSpeed => "research", Stat.T1Plant => "T1 plant", Stat.CastSpeed => "casting", Stat.FarmGrowth => "crops", _ => s.ToString(),
     };
 
     // ------------------------------------------------------------------ what to do next (the line on top)
@@ -80,6 +80,7 @@ internal static partial class GameHud
     private static (string label, Col col, bool enabled, Action act) Primary(ResearchNode n)
     {
         if (Research.Done(n.Id)) return ("DONE", RDone, false, () => { });
+        if (Research.AtLimit(n)) return ("MAX: AT ITS PHYSICAL LIMIT", RDone, false, () => { });
         var kind = n.Lab == LabKind.Science ? "lab_science" : "lab_process";
         var labs = Sites.Where(s => s.Bp.Id == kind).ToList();
         if (!Research.PreDone(n))
@@ -122,7 +123,7 @@ internal static partial class GameHud
     {
         if (!_research) return false;
         float w = Math.Min(1200, VS.X - 24), h = Math.Min(720, VS.Y - 130);
-        float2 a = V(VP0.X + (VS.X - w) / 2, VP0.Y + Math.Max(56, (VS.Y - h) / 2 - 16)), b = a + V(w, h);
+        float2 a = Float("research", V(VP0.X + (VS.X - w) / 2, VP0.Y + Math.Max(56, (VS.Y - h) / 2 - 16)), V(w, h), 38), b = a + V(w, h);
         Glass(dl, a, b, 12, RDone);
         bool over = In(a, b);
         Caps(dl, a + V(16, 10), "RESEARCH", Text, 20, 2.5f);
@@ -135,6 +136,7 @@ internal static partial class GameHud
             Box(dl, ta, tb, reached ? A(RDone, cur ? (byte)255 : (byte)170) : new Col(30, 40, 54, 230), 11);
             Txt(dl, V((ta.X + tb.X) / 2 - W($"TIER {t}", 12) / 2, ta.Y + 3), reached ? Bg : Muted, $"TIER {t}", 12);
             ResearchNode? gate = ResearchTree.List.FirstOrDefault(n => n.Gate == t);
+            if (In(ta, tb)) _onBtn = true;
             if (In(ta, tb)) Tip(dl, V(ta.X, tb.Y + 6), $"TIER {t}", reached ? CG("reached") : gate != null ? $"its gate: {gate.Name}\nclick: go to it" : "");
             if (In(ta, tb) && Clickable && gate != null) { _rSel = gate.Id; _rBranch = gate.Branch; }
         }
@@ -302,7 +304,7 @@ internal static partial class GameHud
         foreach (Fx f in n.Fx) l.Add(CK(Research.StatName(f.S), $"{(f.M >= 1 ? "+" : "")}{(f.M - 1) * 100:0} %", (Research.LowerBetter(f.S) ? f.M < 1 : f.M > 1) ? Good : Bad));
         foreach (string u in n.Unlock) l.Add(CK("unlocks", Research.UnlockName(u), RRun));
         if (n.Gate > 0) l.Add(CK("opens", $"tier {n.Gate}", Good));
-        if (n.Repeat) l.Add(CK("levels done", $"{Research.Level(n.Id)}  (+{5 * Research.Level(n.Id)} % so far, endless)", RRun));
+        if (n.Repeat) l.Add(CK("levels done", $"{Research.Level(n.Id)}  (so far: {Research.SoFar(n)})", RRun));
         l.Add(CK("time", $"{n.Days:0} lab-days ({(n.Lab == LabKind.Science ? "kittens" : "Optimus")})"));
         foreach (string p in n.Pre) if (ResearchTree.All.TryGetValue(p, out ResearchNode? pn)) l.Add(Research.Done(p) ? CG($"done: {pn.Name}") : CW($"first: {pn.Name}"));
         string first = n.Info.Split(". ")[0];
@@ -325,8 +327,12 @@ internal static partial class GameHud
         {
             // an endless line (11-20): its levels so far, what they give in all
             int lv = Research.Level(n.Id);
-            Txt(dl, V(x, y), A(BranchCol("UPGRADES"), 235), $"ENDLESS  -  level {lv} done  -  +{5 * lv} % in all  -  next +5 %", 12);
-            y += 20;
+            foreach (string t in Wrap(lv == 0 ? "One level each time you START it. There is no last level." : $"{lv} levels done: {Research.SoFar(n)}", w))
+            {
+                Txt(dl, V(x, y), A(BranchCol("UPGRADES"), 235), t, 12);
+                y += 16;
+            }
+            y += 4;
         }
         if (st != RState.Done && Research.Fraction(n) > 0) { Bar(dl, V(x, y), w, 8, Research.Fraction(n), RRun); Txt(dl, V(x + w - W($"{Research.Fraction(n) * 100:0} %", 12), y + 10), RRun, $"{Research.Fraction(n) * 100:0} %", 12); y += 26; }
         // WHAT YOU GET
@@ -358,10 +364,18 @@ internal static partial class GameHud
         y += 4;
         // the one button
         var (lab, col, en, act) = Primary(n);
-        float2 pa = V(x, y), pb = V(x + w, y + 40);
+        // 12-24: a running one can be stopped (what is done of it is kept, the lab goes on with the queue)
+        bool runs = st == RState.Running;
+        float2 pa = V(x, y), pb = V(x + w - (runs ? 96 : 0), y + 40);
+        if (runs && Btn(dl, V(x + w - 88, y), V(x + w, y + 40), "STOP", Warn, false, true, 14))
+        {
+            Research.Dequeue(n.Id);
+            foreach (Site ls in LabsOn(n.Id)) Labs.Assign(ls, "");
+            BaseUi.Say($"stopped: {n.Name} ({Research.Fraction(n) * 100:0} % kept)");
+        }
         bool ph = en && In(pa, pb);
         Box(dl, pa, pb, !en ? new Col(26, 32, 40, 230) : ph ? A(col, 255) : A(col, 210), 10);
-        Txt(dl, V(x + w / 2 - W(lab, 15) / 2, y + 11), en ? Bg : Muted, lab, 15);
+        Txt(dl, V((pa.X + pb.X) / 2 - W(lab, 15) / 2, y + 11), en ? Bg : Muted, lab, 15);
         if (ph && Clickable) act();
         y += 50;
         // NEEDS: chips
@@ -396,10 +410,11 @@ internal static partial class GameHud
         // COSTS: pictures and counts
         if (n.Cost.Length > 0 && y < yMax - 40)
         {
-            Txt(dl, V(x, y), Teal, "MATERIALS (the Optimus bring them)", 12); y += 18;
+            Txt(dl, V(x, y), Teal, Research.Of(n.Id).Used > 0 ? "MATERIALS STILL TO BRING" : "MATERIALS (the Optimus bring them)", 12); y += 18;
             float cx = x;
-            foreach (var (it, k) in n.Cost)
+            foreach (var (it, k) in Research.CostLeft(n))
             {
+                if (k == 0) continue;
                 int have = CountItem(it);
                 Box(dl, V(cx, y), V(cx + 66, y + 30), new Col(20, 28, 40, 235), 6);
                 ItemPic(dl, it, V(cx + 15, y + 15), 11);

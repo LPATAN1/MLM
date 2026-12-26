@@ -28,21 +28,26 @@ internal static partial class GameHud
         Action Build(string cat) => () => { _open = cat; _research = false; };
         Action Res(string id = "") => () => { _research = true; if (ResearchTree.All.TryGetValue(id, out ResearchNode? n)) { _rSel = id; _rBranch = n.Branch; } };
         int zones(ZoneKind k) => Sites.Count(s => s.Kind == "zone" && s.Zone == k && s.Complete);
-        int solarT1 = Done("solar"), batteries = Done("battery") + Done("battery_t2");
+        // 12-24: the better ones count too (a colony with towers or a reactor was asked for four small arrays)
+        int solarT1 = Done("solar") + 4 * (Done("solar_t2") + Done("solar_t3") + Done("nuke_mini") + Done("nuke_t4")), batteries = Done("battery") + Done("battery_t2") + Done("battery_t3");
+        bool drilling = Done("drill_t1") + Done("drill_t2") > 0;
         bool mine = MiningWorld.Areas.Any(a => a.Kind == "mine");
         int diggers = MiningMachines.All.Count;
         bool anyProject = Sites.Any(s => Labs.IsLab(s) && Labs.ProjectOf(s).Length > 0) || Research.Finished.Count > 0;
-        double o2 = (MiningWorld.T2s.Values.Sum(t => t.O2MadeKg) + MiningWorld.Plants.Values.Sum(p => p.O2Kg)) / 1000;
+        double o2 = Research.O2MadeKg / 1000;
         var g = new List<Goal>
         {
             new("Build a habitat", "the crew's home: BUILD > HABITATION", Done("habitat"), 1, Build("HABITATION")),
             new("Power: 4 solar arrays and a battery", "BUILD > POWER, then cable them (the robots lay the cables)", Math.Min(solarT1, 4) + Math.Min(batteries, 1), 5, Build("POWER")),
             new("Stake out the three stockpiles", "BUILD > STOCKPILES: raw, processed, parts", Math.Min(zones(ZoneKind.Raw), 1) + Math.Min(zones(ZoneKind.Processed), 1) + Math.Min(zones(ZoneKind.Parts), 1), 3, Build("STOCKPILES")),
             new("Build the refinery T1", "BUILD > INDUSTRY > Refinery: regolith in, oxygen and metals out", Done("plant"), 1, Build("INDUSTRY")),
-            new("Start mining", "MINING: drag a mine zone, then unload an excavator", (mine ? 1 : 0) + Math.Min(diggers, 1), 2, Build("MINING")),
+            new("Start mining", "MINING: drag a mine zone, then build an excavator", (mine || drilling ? 1 : 0) + (diggers > 0 || drilling ? 1 : 0), 2, Build("MINING")),
             new("Build the 3D printer", "BUILD > INDUSTRY > Printer: it makes the parts from the ingots", Done("printer"), 1, Build("INDUSTRY")),
             new("Build a process research lab", "BUILD > SCIENCE: two Optimus run its experiments", Done("lab_process"), 1, Build("SCIENCE")),
             new("Start a research", "RESEARCH: click a glowing card, then START", anyProject ? 1 : 0, 1, Res()),
+            new("Take a deep core of the ground", "a kitten carries the lunar drill, stands where you want a drill and presses TAKE A DEEP CORE", Math.Min(Drills.Spots.Count, 1), 1, null),
+            new("Study the core", "carry it to the desk of a habitat or the science module", Drills.Spots.Any(s => s.Studied) ? 1 : 0, 1, null),
+            new("Build a surface drill", "BUILD > MINING > Surface drill T1, on the marked hole; then print a mini hauler", Done("drill_t1") + Done("drill_t2"), 1, Build("MINING")),
         };
         // the tiers' gates and their milestones
         foreach (ResearchNode gate in ResearchTree.List.Where(n => n.Gate > 0))
@@ -56,7 +61,13 @@ internal static partial class GameHud
                 g.Add(new("Build the MRE refinery T2", "BUILD > INDUSTRY: tonnes of oxygen a day (it needs megawatts)", Done("refinery_t2"), 1, Build("INDUSTRY")));
                 g.Add(new("Build a science module", "BUILD > SCIENCE: two kittens, their own researches", Done("lab_science"), 1, Build("SCIENCE")));
             }
-            if (gate.Gate == 3) g.Add(new("50 t of oxygen", "the refineries' oxygen so far", Math.Min(o2, 50), 50, null));
+            if (gate.Gate == 3 && (Research.Done("c_industrial") || Placed("farm") > 0))
+            {
+                g.Add(new("Build a hydroponic farm", "BUILD > HABITATION: food out of washed regolith", Done("farm"), 1, Build("HABITATION")));
+                g.Add(new("Build a cold store", "BUILD > HABITATION: the kittens within 5 km eat from it", Done("fridge"), 1, Build("HABITATION")));
+                g.Add(new("Put 200 meals in it", "all the food brought in counts, also what was eaten: the farm packs the cases, the Optimus carry them", Math.Min(Fridges.TotalIn, 200), 200, null));
+            }
+            if (gate.Gate == 3) g.Add(new("50 t of oxygen", "all the oxygen made so far, in tanks or in bottles", Math.Min(o2, 50), 50, null));
             if (gate.Gate == 4)
             {
                 bool atPower = Sites.Any(s => s.Bp.Id == "nuke_t4" && Nuclear.Of(s) is Reactor r && r.NetW > 20e6);
@@ -106,7 +117,7 @@ internal static partial class GameHud
         const float w = 310;
         float x0 = rr.a.X, y0 = rr.b.Y + 54;
         float h = 34 + open.Count * 54 + (wall - _goalsJustAt < 6 && _goalsJust.Length > 0 ? 26 : 0);
-        float2 a = V(x0, y0), b = V(x0 + w, y0 + h);
+        float2 a = Float("goals", V(x0, y0), V(w, h), 28), b = a + V(w, h);
         _goalsRect = (a, b);
         Glass(dl, a, b, 10, RRun);
         bool over = In(a, b);
@@ -141,11 +152,23 @@ internal static partial class GameHud
     private static string MachineHint(Site s, Works w)
     {
         if (!s.Complete) return "";
+        if (w is Farm fa)
+        {
+            if (fa.Status.StartsWith("NO HABITAT")) return "needs a finished habitat";
+            if (fa.Need.StartsWith("NO WATER")) return "no water: a pipe, or bottles";
+            if (fa.Need.Contains("REGOLITH")) return "needs regolith feedstock crates";
+            if (fa.Need.Length > 0) return "needs more water";
+            if (fa.Status.StartsWith("ITS FOOD SHELF")) return "shelf full: build a cold store";
+            if (fa.Mode == 1) return fa.Supply < 0.3 ? "no power: cable it to the grid" : "";
+        }
+        if (w is RobotFactory rf && rf.Need.Length > 0) return rf.Need.ToLowerInvariant();
+        if (w is RobotFactory { Ordered: 0 }) return "no order: open it and press +1";
         if (w.Status.Contains("NO CREW") || w.Present == 0) return "needs 2 Optimus: deploy more from a crate";
         if (w.Supply < 0.05) return "no power: cable it to the grid, add solar";
         if (w.Supply < 0.6) return $"power {w.Supply * 100:0} %: add solar or batteries";
-        if (w.Acts.Any(a => a.By == null)) return "an operator is needed at a panel";
+        if (w.Acts.Any(a => a.By == null && a.Hand.Length == 0)) return "an operator is needed at a panel";
         if (w is MiningWorld.Plant p && p.RawKg < 1 && p.ScreenRate < 1) return "no regolith: mark a mine zone + an excavator";
+        if (w is Printer { Waiting.Length: > 0 } pw) return $"needs {pw.Waiting}";
         if (w is Printer pr && pr.Current == null) return pr.Auto ? "idle: nothing the sites need" : "idle: add parts to its queue";
         if (w is ProcessLab pl && pl.Node == null) return "idle: RESEARCH > pick a card > START";
         if (w is ProcessLab pl2 && pl2.Status.StartsWith("WAITING FOR")) return "waiting for a material in the stockpiles";
@@ -169,8 +192,20 @@ internal static partial class GameHud
         "printer" => new[] { ("POWER", "-9 kW", Warn), ("CREW", "2 Optimus", Teal), ("MAKES", "every part", Good) },
         "refinery_t2" => new[] { ("POWER", "-27 MW", Bad), ("CREW", "4 Optimus", Teal), ("MAKES", "60 t O2/day", Good) },
         "tank_sphere" => new[] { ("HOLDS", "one fluid, 14 m", Good) },
+        "drill_t1" => new[] { ("POWER", "-15 kW", Warn), ("ORE", "500 kg/h", Good), ("NEEDS", "a core hole", Teal) },
+        "drill_t2" => new[] { ("POWER", "-260 kW", Warn), ("ORE", "24 t/h", Good), ("NEEDS", "a core hole", Teal) },
+        "splitter" => new[] { ("POWER", "-50 to 400 kW", Warn), ("MAKES", "O2 and H2", Good) },
+        "asm_prospector" => new[] { ("MAPS", "ice and ores", Good), ("BATTERY", "6 kWh + sun", Teal) },
+        "asm_excavator" => new[] { ("CARRIES", "90 kg", Good), ("BATTERY", "8 kWh", Warn) },
+        "asm_truck" => new[] { ("CARRIES", "20 t", Good), ("NEEDS", "a big digger or drill T2", Teal) },
+        "asm_bwe" => new[] { ("DIGS", "240 t/h", Good), ("POWER", "from the grid", Warn), ("NEEDS", "haul trucks", Teal) },
+        "deploy:hauler" => new[] { ("CARRIES", "300 kg", Good), ("BATTERY", "3 kWh", Warn) },
         "warehouse" => new[] { ("HOLDS", "no limit", Good), ("CREW", "none", Muted), ("LIFT", "8 s a cycle", Teal) },
         "lab_process" => new[] { ("POWER", "-60..300 kW", Warn), ("CREW", "2 Optimus", Teal), ("DOES", "research", Good) },
+        "farm" => new[] { ("POWER", "-1.5..14 kW", Warn), ("CREW", "2 Optimus or 1 kitten", Teal), ("MAKES", "food", Good) },
+        "fridge" => new[] { ("POWER", "-1.5 kW", Warn), ("HOLDS", "12,000 meals", Good), ("REACH", "5 km", Teal) },
+        "robot_charger" => new[] { ("POWER", "-2.5 kW a robot", Warn), ("PLACES", "4", Good), ("ROOM", "+8 robots", Teal) },
+        "robot_factory" => new[] { ("POWER", "-4..40 kW", Warn), ("CREW", "2 Optimus", Teal), ("MAKES", "robots", Good) },
         "lab_science" => new[] { ("POWER", "-75 kW", Warn), ("CREW", "2 kittens", Teal), ("DOES", "research", Good) },
         "nuke_t4" => new[] { ("POWER", "+58 MW", Good), ("CREW", "remote", Muted), ("NEEDS", "module from Earth", Warn) },
         "fuel_plant" => new[] { ("POWER", "-1.6 MW", Warn), ("MAKES", "fuel canisters", Good) },

@@ -151,7 +151,7 @@ internal static partial class GameHud
         float2 p = VP0;
         float x0 = cr.a.X - w - 12 >= p.X + 2 ? cr.a.X - w - 12 : Math.Min(cr.b.X + 12, p.X + VS.X - w - 2);
         float y0 = Math.Clamp(cr.a.Y, p.Y + 2, Math.Max(p.Y + 2, p.Y + VS.Y - h - 2));
-        float2 a = V(x0, y0), b = V(x0 + w, y0 + h);
+        float2 a = Float("reactor", V(x0, y0), V(w, h), 58), b = a + V(w, h);
         _sideRect = (a, b);
         var (st, scol) = ReactorStatus(s, r);
         Glass(dl, a, b, 12, scol, r.Trip.Length > 0 ? Pulse(1.2) : 0);

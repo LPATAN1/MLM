@@ -144,8 +144,6 @@ internal static class Cameras
     public const string StarlinkCamId = "KJ_STARLINK_V3_Cam";
     public const int PodDirection = 7;
 
-    /// <summary>Built-in cameras of converted parts (the launch tower set pad, tower, chopsticks, QD arm: the old part format HullCamera VDS
-    /// modules), mods/KittenJebParts/cameras.json: per part / subpart template, position, look and up in its frame.</summary>
     internal sealed class Builtin
     {
         public string Name = "";

@@ -51,10 +51,18 @@ internal static partial class GameHud
         return r;
     }
 
-    private static bool Image(ImDrawListPtr dl, string name, float2 a, float2 b, byte alpha = 255, float round = 6)
+    internal static bool Image(ImDrawListPtr dl, string name, float2 a, float2 b, byte alpha = 255, float round = 6)
     {
         if (Pic(name) is not ImTextureRef t) return false;
         dl.AddImageRounded(t, a, b, V(0, 0), V(1, 1), new ImColor8(255, 255, 255, alpha), round, ImDrawFlags.None);
+        return true;
+    }
+
+    /// <summary>A part of a picture, without round corners.</summary>
+    internal static bool Picture(ImDrawListPtr dl, string name, float2 a, float2 b, float2 uv0, float2 uv1, byte alpha)
+    {
+        if (Pic(name) is not ImTextureRef t) return false;
+        dl.AddImage(t, a, b, uv0, uv1, new ImColor8(255, 255, 255, alpha));
         return true;
     }
 
@@ -67,11 +75,12 @@ internal static partial class GameHud
         Item.IngotFe => "item_ingot_fe", Item.IngotAl => "item_ingot_al", Item.IngotTi => "item_ingot_ti", Item.IngotSi => "item_ingot_si", Item.FeedCrate => "item_crate_feed",
         Item.PvModule => "item_pv_pallet", Item.BatteryT2 => "item_battery_t2", Item.BatteryT3 => "item_battery_t3", Item.MiniReactor => "item_mini_reactor", Item.IngotAlSi => "item_ingot_al",
         Item.PipeSection => "item_pipe", Item.Refractory => "item_refractory", Item.AnodeSet => "item_anode", Item.PvCassette => "item_pv_cassette", Item.FuelCanister => "item_fuel_canister",
+        Item.Hauler => "item_hauler", Item.FoodCrate => "item_food",
         _ => "",
     };
 
     /// <summary>An item's picture, or its glyph if the picture is not there.</summary>
-    private static void ItemPic(ImDrawListPtr dl, Item it, float2 c, float half)
+    internal static void ItemPic(ImDrawListPtr dl, Item it, float2 c, float half)
     {
         if (!Image(dl, PicOf(it), c - V(half, half), c + V(half, half), 255, 2)) Icon(dl, IconOf(it), c, half * 0.8f, ColourOf(it));
     }
@@ -101,23 +110,27 @@ internal static partial class GameHud
                 new("zone:Parts", "Parts stockpile", "building parts", "zone_parts", "zone", "What the buildings take: beams, shell plates, footings, kits, cable reels, pad tiles."),
                 Bp("warehouse", "bp_warehouse"),
             },
-            "HABITATION" => new() { Bp("habitat", "bp_habitat") },
+            "HABITATION" => new() { Bp("habitat", "bp_habitat"), Bp("farm", "bp_farm"), Bp("fridge", "bp_fridge") },
             "POWER" => new() { Bp("solar", "bp_solar"), Bp("battery", "bp_battery"), Bp("solar_t2", "bp_solar_t2"), Bp("battery_t2", "bp_battery_t2"), Bp("battery_t3", "bp_battery_t3"), Bp("nuke_mini", "bp_nuke_mini"), Bp("solar_t3", "bp_solar_t3"), Bp("lamp", "bp_lamp"), Bp("nuke_t4", "bp_nuke_t4"),
                 new("deliver:reactor", "Reactor module", "from the Earth, one crate", "bp_nuke_module", "power", "The T4 reactor module (a molten-salt thorium breeder with its first fuel, two sCO2 turbo-alternators, all in one cargo crate) set down from the cargo onto a T4 site whose cradle is built. The Optimus open its doors and connect it; then they build its shield, switchyard and radiators.") },
-            "INDUSTRY" => new() { Bp("plant", "bp_plant"), Bp("cells", "bp_cells"), Bp("refinery_t2", "bp_refinery_t2"), Bp("printer", "bp_printer"), Bp("charger", "bp_charger"), Bp("fuel_plant", "bp_fuel_plant") },
+            "INDUSTRY" => new() { Bp("plant", "bp_plant"), Bp("cells", "bp_cells"), Bp("refinery_t2", "bp_refinery_t2"), Bp("printer", "bp_printer"), Bp("charger", "bp_charger"), Bp("robot_charger", "bp_robot_charger"), Bp("robot_factory", "bp_robot_factory"), Bp("fuel_plant", "bp_fuel_plant") },
             "FLUIDS" => new()
             {
                 new("pipe", "Pipeline", "buried, vacuum-jacketed", "bp_pipe", "drop", "Draw a pipe between buildings' ports: click a port (the stub with the valve by a refinery, a tank, a habitat), click the corners, click the other port. It snaps to ports and to other pipes (a tee). One fluid a network: it turns red if they would mix. The Optimus dig the trench, lay and weld a 4 m section at a time (printed pipe sections) and backfill it."),
                 Bp("tank_sphere", "bp_tank_sphere"),
+                Bp("splitter", "bp_splitter"),
             },
             "MINING" => new()
             {
                 new("area:prospect", "Prospecting area", "survey", "area_prospect", "mine", "Drag out an area: a prospector rover sweeps it in lanes and maps what the ground holds, then drills cores where it is most interesting."),
                 new("area:mine", "Mine zone", "excavation", "area_mine", "mine", "Drag out a zone on mapped ground: the excavators dig it lane by lane, layer by layer, and take the regolith to the refinery."),
-                new("deliver:prospector", "Prospector rover", "unload", "mine_prospector", "robot", "Unloads a prospector rover beside the Optimus crate: ground-penetrating radar, neutron spectrometer and a core drill."),
-                new("deliver:excavator", "Drum excavator", "unload", "mine_excavator", "robot", "Unloads a drum excavator (RASSOR-style counter-rotating drums, 90 kg a load) beside the Optimus crate."),
-                new("deliver:bwe", "Bucket-wheel excavator", "unload", "mine_excavator", "robot", "A bucket-wheel excavator (~240 t/h): it sweeps the mine zone with its wheel and fills the haul trucks from its discharge boom. Fed by cable from the grid."),
-                new("deliver:truck", "Haul truck", "unload", "mine_excavator", "robot", "An autonomous 20 t haul truck with a crane: loaded under the bucket-wheel excavator, it tips its load into the refinery T2's truck dump (or the T1 hopper)."),
+                new("area:convert", "Prospect to mine zone", "convert", "area_convert", "mine", "Click a prospecting area: it becomes a mine zone, same place and size. Its map is kept and the excavators start on it."),
+                Bp("asm_prospector", "bp_asm_prospector"),
+                Bp("asm_excavator", "bp_asm_excavator"),
+                Bp("asm_bwe", "bp_asm_bwe"),
+                Bp("asm_truck", "bp_asm_truck"),
+                Bp("drill_t1", "bp_drill_t1"), Bp("drill_t2", "bp_drill_t2"),
+                new("deploy:hauler", "Mini hauler", "300 kg, printed", "mine_hauler", "robot", "A small battery haul truck, printed by the 3D printer. It loads under a T1 drill and carries 300 kg a trip to the refinery. Cheap, but its battery is small: give it a charging pad."),
             },
             "SCIENCE" => new() { Bp("lab_process", "bp_lab_process"), Bp("lab_science", "bp_lab_science") },
             "TRANSPORT" => new()
@@ -133,6 +146,7 @@ internal static partial class GameHud
     private static Dictionary<Item, int> Cost(string id)
     {
         var need = new Dictionary<Item, int>();
+        if (id == "deploy:hauler") need[Item.Hauler] = 1;
         if (BaseCatalog.Blueprints.TryGetValue(id, out Blueprint? b))
             foreach (StageDef st in b.Stages) foreach (ElementDef e in st.Elements) if (e.Needs != Item.None) need[e.Needs] = need.GetValueOrDefault(e.Needs) + 1;
         return need;
@@ -150,11 +164,15 @@ internal static partial class GameHud
         if (e.Id.StartsWith("zone:")) BaseUi.Place(e.Id, $"drag out the {e.Id[5..]} stockpile on the ground");
         else if (e.Id == "area:prospect") BaseUi.Place(e.Id, "drag out the prospecting area on the ground");
         else if (e.Id == "area:mine") BaseUi.Place(e.Id, "drag out the mine zone on the ground (best on mapped ground)");
-        else if (e.Id == "deliver:reactor") BaseUi.Say(Nuclear.Deliver());
-        else if (e.Id == "deliver:kit") BaseUi.Say(ColonyKit.Land());
+        else if (e.Id == "area:convert")
+        {
+            if (MiningWorld.Areas.Any(a => a.Kind == "prospect")) BaseUi.Place(e.Id, "click the prospecting area to turn into a mine zone");
+            else BaseUi.Say("no prospecting area yet: mark one first (MINING, Prospecting area)");
+        }
+        else if (e.Id is "deliver:reactor" or "deliver:kit" or "ship:hls") BaseUi.Say(Econ.Orders.Order(e.Id));
+        else if (e.Id == "deploy:hauler") BaseUi.Say(Drills.DeployHauler());
         else if (e.Id.StartsWith("deliver:")) BaseUi.Say(MiningMachines.Deliver(e.Id[8..]));
         else if (e.Id == "pipe") BaseUi.Place("pipe", "PIPES: click a building's pipe port (or a pipe), then the corners, then the other end   -   right click: drop the route / leave");
-        else if (e.Id == "ship:hls") BaseUi.Say(BasePads.DeployHls());
         else BaseUi.Place(e.Id, $"{e.Name}: left click on the ground to place it, Q/E to turn it");
     }
 
@@ -162,7 +180,59 @@ internal static partial class GameHud
     private static float2 _mouse;
     private static bool _click, _free;
 
-    private static bool In(float2 a, float2 b) => _free && _mouse.X >= a.X && _mouse.X <= b.X && _mouse.Y >= a.Y && _mouse.Y <= b.Y;
+    // ------------------------------------------------------------------ the panels that open, dragged by their header (user 12-23: "no los puedo mover por la pantalla")
+    // drawn in this order: a later one is on top, and what is under it does not take the mouse
+    private static readonly string[] FloatOrder = { "machine", "tank", "reactor", "drill", "goals", "tutorial", "tutorial0", "research", "crew" };
+    private static readonly Dictionary<string, (float2 a, float2 b, float grab)> _floats = new();
+    private static Dictionary<string, (float2 a, float2 b, float grab)> _floatsWere = new();
+    private static string _fDrag = "";
+    private static float2 _fFrom, _fOrig;
+    private static bool _covered, _onBtn;
+
+    private static bool Covered(string id)
+    {
+        int me = Array.IndexOf(FloatOrder, id);
+        foreach (var (k, f) in _floatsWere)
+            if (Array.IndexOf(FloatOrder, k) > me && _mouse.X >= f.a.X && _mouse.X <= f.b.X && _mouse.Y >= f.a.Y && _mouse.Y <= f.b.Y) return true;
+        return false;
+    }
+
+    /// <summary>The top-left of a panel that opens: its own place, or where it was dragged; kept on screen. grab: the height of its header.</summary>
+    private static float2 Float(string id, float2 def, float2 size, float grab)
+    {
+        var all = Config.Current.HudLayout.Floats;
+        all.TryGetValue(id, out HudPanelPlace? pl);
+        float2 Kept(float2 q) => V(Math.Clamp(q.X, VP0.X + 2, Math.Max(VP0.X + 2, VP0.X + VS.X - size.X - 2)), Math.Clamp(q.Y, VP0.Y + 2, Math.Max(VP0.Y + 2, VP0.Y + VS.Y - size.Y - 2)));
+        if (_fDrag == id)
+        {
+            pl ??= all[id] = new HudPanelPlace();
+            float2 q = Kept(_fOrig + (_mouse - _fFrom));
+            pl.X = q.X - VP0.X; pl.Y = q.Y - VP0.Y;
+        }
+        float2 at = Kept(pl != null ? V(VP0.X + pl.X, VP0.Y + pl.Y) : def);
+        _floats[id] = (at, at + size, grab);
+        return at;
+    }
+
+    /// <summary>After a panel that opens is drawn: its header lights a grip under the mouse; a press on it (not on a button) drags the panel, a double
+    /// click puts it back in its own place.</summary>
+    private static bool Grip(string id, ImDrawListPtr dl)
+    {
+        if (!_floats.TryGetValue(id, out var f)) return false;
+        bool drag = _fDrag == id;
+        bool on = drag || _fDrag.Length == 0 && _drag.Length == 0 && _menu.Length == 0 && !_onBtn && In(f.a, V(f.b.X, f.a.Y + f.grab));
+        if (!on) return drag;
+        float cx = (f.a.X + f.b.X) / 2;
+        for (int i = -3; i <= 3; i++)
+            for (int j = 0; j < 2; j++)
+                Box(dl, V(cx + i * 6 - 1, f.a.Y + 3 + j * 4), V(cx + i * 6 + 1, f.a.Y + 5 + j * 4), drag ? Accent : A(Text, 200), 0);
+        ImGui.SetMouseCursor(ImGuiMouseCursor.ResizeAll);
+        if (!drag && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left)) { if (Config.Current.HudLayout.Floats.Remove(id)) Config.Save(); }
+        else if (!drag && ImGui.IsMouseClicked(ImGuiMouseButton.Left)) { _fDrag = id; _fFrom = _mouse; _fOrig = f.a; }
+        return true;
+    }
+
+    private static bool In(float2 a, float2 b) => _free && !_covered && _mouse.X >= a.X && _mouse.X <= b.X && _mouse.Y >= a.Y && _mouse.Y <= b.Y;
 
     private static float Ease(string key, bool on)
     {
@@ -218,7 +288,7 @@ internal static partial class GameHud
     private static bool DrawScaled(IGameViewport vp, ImDrawListPtr dl, float2 mouse)
     {
         _mouse = mouse;
-        _free = !ImGui.GetIO().WantCaptureMouse;
+        _free = !ImGui.GetIO().WantCaptureMouse && !HlsCrew.Captured;
         _click = _free && ImGui.IsMouseClicked(ImGuiMouseButton.Left);
         _frameN++;
         if (_seen.Count > 400) _seen.Clear();
@@ -226,8 +296,15 @@ internal static partial class GameHud
         bool over = false;
         _tips.Clear();
         _sideRect = null; _goalsRect = null;
+        _floatsWere = new(_floats);
+        _floats.Clear();
+        if (_fDrag.Length > 0 && !ImGui.IsMouseDown(ImGuiMouseButton.Left)) { _fDrag = ""; Config.Save(); }
         try
         {
+            _covered = Covered("");
+            HudMarks.Clear();
+            TutorialStep();
+            if (_alone) { over |= Slide("tutorial0", dl, () => TutorialPanel(dl)); _covered = false; TutorialMark(dl); return over; }
             Rects.Clear();
             over |= Panel(PResources, () => Resources(vp, dl));
             over |= Panel(PBuild, () => BuildBar(vp, dl));
@@ -235,11 +312,16 @@ internal static partial class GameHud
             over |= Slide("machine" + _machine, dl, () => MachinePanel(vp, dl));
             over |= Slide("tank" + _tank, dl, () => TankPanel(vp, dl));
             over |= Slide("reactor" + _reactor, dl, () => ReactorPanel(vp, dl));
+            over |= Slide("drill" + _drill, dl, () => DrillPanel(vp, dl));
+            _covered = Covered("");
             over |= ResearchButton(vp, dl);
-            over |= Slide("goals", dl, () => GoalsPanel(vp, dl));
+            over |= _tut != null ? Slide("tutorial", dl, () => TutorialPanel(dl)) : Slide("goals", dl, () => GoalsPanel(vp, dl));
             over |= Slide("research", dl, () => ResearchPanel(vp, dl), 18);
             over |= Slide("crew", dl, () => CrewPanel(vp, dl));
+            _covered = false;
             Toast(vp, dl);
+            over |= _fDrag.Length > 0;
+            _covered = Covered("");           // the bars' own menus and dragging: not through a panel on top of them
             bool onPanel = Rects.Values.Any(r => In(r.a, r.b));
             if (HoverTank != 0 && !onPanel && !over && Sites.FirstOrDefault(x => x.Id == HoverTank) is Site hs && BaseFluids.TankOf(hs) is BaseFluids.Tank ht)
             {
@@ -249,6 +331,8 @@ internal static partial class GameHud
                 Tip(dl, at, hs.Name.ToUpperInvariant(), body);
             }
             over |= Arrange(vp, dl);
+            _covered = false;
+            TutorialMark(dl);
             FlushTips(dl);
             if (_open.Length > 0 && _free && _menu.Length == 0 && (ImGui.IsKeyPressed(ImGuiKey.Escape) || ImGui.IsMouseClicked(ImGuiMouseButton.Right) && !onPanel) && BaseUi.PlacingWhat.Length == 0) _open = "";
         }
@@ -259,6 +343,8 @@ internal static partial class GameHud
     // ------------------------------------------------------------------ moving the panels (user 11-12: "click derecho ... fijar/desfijar la posicion de la barra y con el click izquierdo moverla")
     private const string PResources = "RESOURCES", PBuild = "BUILD", PColony = "PRODUCTION";
     private static readonly Dictionary<string, (float2 a, float2 b, float2 def)> Rects = new();
+    /// <summary>A list or a menu open that waits for the mouse.</summary>
+    internal static bool WaitsForMouse => _menu.Length > 0 || _open.Length > 0;
     private static string _menu = "", _drag = "";
     private static float2 _menuAt, _dragFrom, _dragOrig;
 
@@ -348,6 +434,7 @@ internal static partial class GameHud
         {
             pl.Locked ? ("Unlock position (drag to move)", () => pl.Locked = false) : ("Lock position", () => pl.Locked = true),
             ("Reset position", () => { pl.X = 0; pl.Y = 0; pl.Locked = true; }),
+            ("Reset the opened panels' places", () => Config.Current.HudLayout.Floats.Clear()),
             ($"Bigger  (size {Config.Current.HudLayout.Scale * 100:0} %)", () => Config.Current.HudLayout.Scale = Math.Min(2f, Config.Current.HudLayout.Scale + 0.1f)),
             ("Smaller", () => Config.Current.HudLayout.Scale = Math.Max(0.5f, Config.Current.HudLayout.Scale - 0.1f)),
             ("Size: automatic", () => Config.Current.HudLayout.Scale = 1f),
@@ -410,7 +497,11 @@ internal static partial class GameHud
     private static bool Slide(string key, ImDrawListPtr dl, Func<bool> draw, float dy = 12)
     {
         int v0 = dl.VtxBuffer.Count;
+        string id = key.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9');
+        _covered = Covered(id);
+        _onBtn = false;
         bool r = draw();
+        r |= Grip(id, dl);
         if (dl.VtxBuffer.Count == v0) { _seen.Remove(key); return r; }
         FadeIn(dl, v0, Intro(key), dy);
         return r;
@@ -425,10 +516,12 @@ internal static partial class GameHud
         int outN = bots.Count(b => b.At != Optimus.Where.Seat);
         var chips = new List<(string pic, string glyph, Item item, string val, string title, string tip, Col col)>
         {
+            ("", "star", Item.None, Econ.Money.On ? Econ.Money.Str(Econ.Money.S.Usd) : "", "COMPANY", CompanyTip(), Good),
             ("", "power", Item.None, gen >= 1e6 ? $"{gen / 1e6:0.00} MW" : $"{gen / 1000:0.0}", "POWER", PowerTip(), gen + 1 >= load ? Warn : Bad),
             ("", "battery", Item.None, cap > 0 ? $"{st / cap * 100:0}%" : "--", "BATTERIES", BatteryTip(gen, load, st, cap), cap > 0 && st / cap < 0.2 ? Bad : Good),
             ("", "robot", Item.None, $"{outN}/{bots.Count}", "ROBOTS", $"{outN} out of {bots.Count}\n{BaseJobs.Jobs.Count} at work\n{bots.Count(b => b.Task.StartsWith("CHARGING"))} charging\nclick: who is doing what", Teal),
         };
+        if (!Econ.Money.On || Hud.FlightHud.On) chips.RemoveAt(0);          // the bar over it has the money to the dollar
         // the fluids in the tanks (11-17, user: "unos medidores con T de cada elemento químico que tenemos guardado en los tanques"): tonnes, and
         // a gauge under them (full over the capacity of the spheres that hold it); the detail of each sphere on hover
         var bars = new Dictionary<int, (float fill, Col col)>();
@@ -499,12 +592,23 @@ internal static partial class GameHud
                 Box(dl, g0, g1, new Col(255, 255, 255, 40), 1.5f);
                 if (bar.fill > 0.002f) Box(dl, g0, V(g0.X + (g1.X - g0.X) * bar.fill, g1.Y), bar.col, 1.5f);
             }
+            if (hov && c.title == "COMPANY" && Clickable) MissionMenu.OpenAt(2);
             if (hov && c.title == "ROBOTS" && Clickable) _crew = !_crew;           // the CREW panel (11-19)
             if (hov) tipShow = (c.title, c.tip, y0 + h + 150 > p.Y + VS.Y ? V(a.X, y0 - 6 - TipSize(c.title, c.tip).Y) : V(a.X, y0 + h + 6));
             x += cw + 8;
         }
         if (tipShow is var (tt, tp, at)) Tip(dl, at, tt, tp);
         return over;
+    }
+
+    private static string CompanyTip()
+    {
+        if (!Econ.Money.On) return "";
+        var l = new List<string> { CK("balance", Econ.Money.Str(Econ.Money.S.Usd), Good), CK("a day", "+" + Econ.Money.Str(Econ.Money.PerDay)) };
+        if (Econ.Findings.Waiting >= 1) l.Add(CK("results to send", Econ.Money.Str(Econ.Findings.Waiting), Warn));
+        foreach (var c in Econ.Contracts.Active.Take(5)) l.Add(CN(Econ.Contracts.Of(c).Title + ": " + (Econ.Contracts.StepOf(c)?.Text ?? "")));
+        l.Add("click: contracts, cargo and accounts");
+        return string.Join("\n", l);
     }
 
     private static string Pw(double w) => Math.Abs(w) >= 1e6 ? $"{w / 1e6:0.00} MW" : $"{w / 1000:0.0} kW";
@@ -666,7 +770,7 @@ internal static partial class GameHud
         return y;
     }
 
-    private static List<string> Wrap(string s, float width)
+    internal static List<string> Wrap(string s, float width)
     {
         var lines = new List<string>();
         string cur = "";
@@ -698,6 +802,7 @@ internal static partial class GameHud
             var (cat, glyph, col) = Cats[i];
             float2 a = V(bx0 + 8 + gap + i * (bw + gap), by0 + 6), b = a + V(bw, bh);
             bool hov = In(a, b), on = _open == cat;
+            HudMarks["cat:" + cat] = (a, b);
             float e = Ease("cat" + cat, hov || on);
             if (e > 0.01f) { CutFill(dl, a, b, 9, A(PanelHi, (byte)(220 * e))); CutEdge(dl, a, b, 9, A(col, (byte)(150 * e)), 1); }
             float2 c = a + V(bw / 2, 30 - 3 * e);
@@ -725,9 +830,9 @@ internal static partial class GameHud
             if (dHov && _click)
             {
                 if (dOn) BaseUi.CancelPlacing();
-                else { _open = ""; BaseUi.Place("demolish", "REMOVE: click a building, then click it again to confirm (right click: done)"); }
+                else { _open = ""; BaseUi.Place("demolish", "REMOVE: click a building, then click it again: the Optimus take it apart (right click: done)"); }
             }
-            if (dHov && !dOn) Tip(dl, V(da.X - 150, by0 - 90), "REMOVE", CN("click a building twice to take it down") + "\nits robots let go, its cables are planned again\nnothing comes back");
+            if (dHov && !dOn) Tip(dl, V(da.X - 150, by0 - 90), "REMOVE", CN("click a building twice to have it taken apart") + "\nthe Optimus wind up its cables and take it down piece by piece\nevery part goes back to the stockpiles - click it twice again to keep it");
         }
         // the tiles above the bar; below it when the bar was moved up near the top (no room above for them and their card)
         _tilesDown = by0 - 30 - 242 - 210 < p.Y;
@@ -759,6 +864,7 @@ internal static partial class GameHud
             bool can = cost.All(kv => CountItem(kv.Key) >= kv.Value);
             float2 a = V(x0 + gap + i * (tw + gap), y0 + 38), b = a + V(tw, th);
             bool hov = In(a, b), placing = BaseUi.PlacingWhat == e.Id;
+            HudMarks["tile:" + e.Id] = (a, b);
             float k = Ease("tile" + e.Id, hov || placing);
             a.Y -= 4 * k; b.Y -= 4 * k;
             // the tile: its picture on a dark plate, its name, its cost
@@ -777,7 +883,7 @@ internal static partial class GameHud
             Txt(dl, V(a.X + 10, ib.Y + 23), Muted, e.Sub.Length > 26 ? e.Sub[..26] : e.Sub, 11);
             // the cost: up to four materials with their pictures
             float cy = ib.Y + 42, cxp = a.X + 10;
-            if (cost.Count == 0) Txt(dl, V(cxp, cy + 2), Muted, e.Id.StartsWith("zone:") || e.Id.StartsWith("area:") ? "staked out by the robots" : e.Id.StartsWith("deliver:") ? "from the cargo" : "", 11);
+            if (cost.Count == 0) Txt(dl, V(cxp, cy + 2), Muted, e.Id.StartsWith("zone:") || e.Id.StartsWith("area:") ? "staked out by the robots" : Econ.Orders.Tag(e.Id), 11);
             foreach (var (it, n) in cost.OrderByDescending(x => x.Value).Take(4))
             {
                 int have = CountItem(it);
@@ -862,9 +968,10 @@ internal static partial class GameHud
         var building = Sites.Where(s => !s.Complete && s.Kind != "zone").OrderBy(s => s.Priority).ThenBy(s => s.Id).Take(5).ToList();
         var tanks = Sites.Where(s => s.Bp.Id == "tank_sphere" && s.Complete).OrderBy(s => BaseFluids.TankOf(s)!.Order).ThenBy(s => s.Id).ToList();
         var plants = Sites.Where(s => s.Bp.Id is "nuke_t4" or "fuel_plant").OrderBy(s => s.Bp.Id).ThenBy(s => s.Id).ToList();
-        if (machines.Count == 0 && building.Count == 0 && tanks.Count == 0 && plants.Count == 0) return false;
+        var drills = DrillRows();
+        if (machines.Count == 0 && building.Count == 0 && tanks.Count == 0 && plants.Count == 0 && drills.Count == 0) return false;
         const float w = 280;
-        float hAll = (plants.Count > 0 ? 30 + plants.Count * 48 + 10 : 0) + (machines.Count > 0 ? 30 + machines.Count * 70 + 10 : 0) + (tanks.Count > 0 ? 30 + tanks.Count * 40 + 10 : 0) + (building.Count > 0 ? 30 + building.Count * 40 : 0);
+        float hAll = DrillsH(drills.Count) + (plants.Count > 0 ? 30 + plants.Count * 48 + 10 : 0) + (machines.Count > 0 ? 30 + machines.Count * 70 + 10 : 0) + (tanks.Count > 0 ? 30 + tanks.Count * 40 + 10 : 0) + (building.Count > 0 ? 30 + building.Count * 40 : 0);
         float2 c0 = Placed(PColony, vp, V(p.X + sz.X - w - 14, p.Y + 128), V(w, hAll));
         float x0 = c0.X, y = c0.Y;
         float tipX = SideTipX(vp, x0, x0 + w);
@@ -893,12 +1000,13 @@ internal static partial class GameHud
                 Pill(dl, V(b.X - W(st) - 22, a.Y + 5), st, col);
                 // the crew: two robots, lit when at work
                 for (int k = 0; k < wk.CrewSize; k++) Icon(dl, "robot", V(a.X + 96 + k * 14, a.Y + 33), 5, k < wk.Present ? Good : k < wk.Crew.Count ? Warn : A(Muted, 110));
-                string detail = wk is Printer pr ? (pr.Current is Recipe r ? $"{Short(BaseCatalog.Of(r.Out).Name)}" : "idle")
+                string detail = wk is Printer pr ? (pr.Current is Recipe r ? $"{Short(BaseCatalog.Of(r.Out).Name)}" : pr.Queue.Count > 0 ? $"{pr.Queue.Count} in the queue" : "idle")
                               : wk is MiningWorld.Plant pl ? (pl.Furnace == 2 ? "melting" : pl.Furnace == 3 ? "pouring" : pl.ScreenRate > 0.5 ? $"{pl.ScreenRate:0} kg/h" : "")
-                              : wk is RefineryT2 t2r ? $"{t2r.O2RateKgH / 1000:0.00} t/h O2" : "";
+                              : wk is RefineryT2 t2r ? $"{t2r.O2RateKgH / 1000:0.00} t/h O2"
+                              : wk is Farm fm ? $"{fm.Growing} of 4 racks" : wk is RobotFactory rfd ? (rfd.Ordered > 0 ? $"{rfd.Ordered} on order" : $"{rfd.Robots} robots") : "";
                 float dx = 96 + wk.CrewSize * 14 + 6;
                 Txt(dl, V(a.X + dx, a.Y + 26), Muted, detail.Length > 18 ? detail[..18] : detail, 12);
-                double prog = wk is Printer pp && pp.Phase == 2 ? pp.Progress : wk is MiningWorld.Plant pq && pq.Furnace == 2 ? pq.FurnaceRate : -1;
+                double prog = wk is Printer pp && pp.Phase == 2 ? pp.Progress : wk is MiningWorld.Plant pq && pq.Furnace == 2 ? pq.FurnaceRate : wk is Farm { Growing: > 0 } fg && MachineHint(s, wk).Length == 0 ? fg.Beds.Max(o => o.Grow) : wk is RobotFactory { Line.Count: > 0 } rl && rl.Need.Length == 0 ? rl.Line.Max(u => (u.St + u.Done) / 4) : -1;
                 if (prog >= 0) Bar(dl, V(a.X + 88, a.Y + 46), b.X - a.X - 96, 7, prog, Teal);
                 else if (MachineHint(s, wk) is { Length: > 0 } fix) { Icon(dl, "debug", V(a.X + 94, a.Y + 51), 5, Warn); Txt(dl, V(a.X + 104, a.Y + 43), Warn, fix.Length > 30 ? fix[..29] + "." : fix, 12); }
                 if (hov) Tip(dl, V(tipX, yy), s.Name.ToUpperInvariant(), Wrap(wk.Status, 250).Aggregate((p1, p2) => p1 + "\n" + p2) + $"\ncrew {wk.Present}/{wk.CrewSize}  -  power {wk.DemandW / 1000:0.0} kW");
@@ -909,6 +1017,7 @@ internal static partial class GameHud
             y += h + 10;
         }
         if (plants.Count > 0) over |= PlantsSection(dl, x0, ref y, w, tipX, plants);
+        if (drills.Count > 0) over |= DrillsSection(dl, x0, ref y, w, tipX, drills);
         if (tanks.Count > 0)
         {
             // the tanks (user 11-17): their fluid, how full, the cooler; a click opens the tank's panel
@@ -949,7 +1058,7 @@ internal static partial class GameHud
                 string wait = BaseJobs.Waiting(s);
                 CutFill(dl, a, b, 6, hov ? new Col(32, 46, 64, 242) : new Col(13, 20, 31, 232));
                 Txt(dl, V(a.X + 8, a.Y + 3), Text, s.Name, 13);
-                string stg = $"{s.Stage + 1}/{s.Bp.Stages.Count} {s.Current!.Name}";
+                string stg = (s.Demolish ? "TAKING APART " : "") + $"{s.Stage + 1}/{s.Bp.Stages.Count} {s.Current!.Name}";
                 Txt(dl, V(b.X - 8 - W(stg, 11), a.Y + 4), wait.Length > 0 ? Bad : Muted, stg, 11);
                 Bar(dl, V(a.X + 8, a.Y + 22), b.X - a.X - 16, 6, BaseUi.Progress(s), wait.Length > 0 ? Bad : Accent);
                 if (hov && wait.Length > 0) Tip(dl, V(tipX, yy), "WAITING", wait);
@@ -973,6 +1082,7 @@ internal static partial class GameHud
 
     private static bool Btn(ImDrawListPtr dl, float2 a, float2 b, string label, Col col, bool on = false, bool enabled = true, float size = 12)
     {
+        if (In(a, b)) _onBtn = true;
         bool hov = enabled && In(a, b);
         int key = (int)a.X * 7919 + (int)a.Y * 31 + label.Length;
         float e = _btnE.GetValueOrDefault(key);
@@ -1001,8 +1111,8 @@ internal static partial class GameHud
         return false;
     }
 
-    private static string PhaseText(Printer pr) => pr.Current == null ? (pr.Auto ? "waiting for something the sites need" : "idle: add parts to the queue")
-        : pr.Phase switch { 0 => "gathering and loading the materials", 1 => "start asked at the console", 2 => $"printing  {pr.Progress * 100:0} %", _ => "the part waits on the plate" };
+    private static string PhaseText(Printer pr) => pr.Waiting.Length > 0 ? $"WAITING FOR {pr.Waiting.ToUpperInvariant()}: none in the stockpiles" : pr.Current == null ? (pr.Auto ? "waiting for something the sites need" : "idle: add parts to the queue")
+        : pr.Phase switch { 0 => "gathering and loading the materials", 1 => "start asked at the console", 2 => $"printing  {pr.Progress * 100:0} %{(pr.Supply < 0.95 ? $"   (power {pr.Supply * 100:0} %: slower)" : "")}", _ => "the part waits on the plate" };
 
     /// <summary>The open machine's panel, beside the PRODUCTION panel: the printer's orders (recipes, +1 / +5, the queue, AUTO) or the refinery's state; its crew.</summary>
     private static bool MachinePanel(IGameViewport vp, ImDrawListPtr dl)
@@ -1023,11 +1133,14 @@ internal static partial class GameHud
         (List<string> l, List<string> r)? t2rows = wk is RefineryT2 t2p ? T2Rows(site, t2p) : null;
         float statusH = status.Count * 17 + 16 + (t2rows is var (t2l, t2r) ? Math.Max(t2l.Sum(RowH), t2r.Sum(RowH)) + 8 : 0);
         int crewRows = (wk.CrewSize + 1) / 2;
-        float h = 52 + (pr != null ? 58 + 52 + 24 + rows * (th + 8) : statusH) + 38 + crewRows * 36;
+        // the refinery's cells: what they make first (user 12-23: it was only in the old window)
+        MiningWorld.Plant? cells = wk as MiningWorld.Plant;
+        const float cellsH = 58;
+        float h = 52 + (pr != null ? 58 + 52 + 24 + rows * (th + 8) : statusH + (cells != null ? cellsH : 0) + FarmExtraH(wk)) + 38 + crewRows * 36;
         float2 p = VP0;
         float x0 = cr.a.X - w - 12 >= p.X + 2 ? cr.a.X - w - 12 : cr.b.X + 12;
         float y0 = Math.Clamp(cr.a.Y, p.Y + 2, Math.Max(p.Y + 2, p.Y + VS.Y - h - 2));
-        float2 a = V(x0, y0), b = V(x0 + w, y0 + h);
+        float2 a = Float("machine", V(x0, y0), V(w, h), 50), b = a + V(w, h);
         _sideRect = (a, b);
         var (st, scol) = MachineStatus(site, wk);
         Glass(dl, a, b, 12, scol);
@@ -1042,6 +1155,7 @@ internal static partial class GameHud
         Pill(dl, V(b.X - 52 - W(st) - 16, a.Y + 14), st, scol);
         if (Btn(dl, V(b.X - 40, a.Y + 12), V(b.X - 12, a.Y + 36), "X", Muted)) { _machine = 0; return true; }
         float y = a.Y + 52;
+        (string t, string s, float2 at)? cellTip = null;        // drawn last, over the crew's box
         if (pr != null)
         {
             // now: the part being made
@@ -1056,22 +1170,29 @@ internal static partial class GameHud
             else Txt(dl, V(a.X + 24, y + 17), Muted, PhaseText(pr), 13);
             y += 58;
             // the queue (a click on one takes it out), AUTO, CLEAR
-            Txt(dl, V(a.X + 14, y + 2), A(Text, 220), "QUEUE", 13);
+            Txt(dl, V(a.X + 14, y + 2), A(Text, 220), pr.Queue.Count > 0 ? $"QUEUE  ({pr.Queue.Count})" : "QUEUE", 13);
             if (Btn(dl, V(b.X - 176, y - 2), V(b.X - 96, y + 20), "AUTO", Good, pr.Auto)) pr.Auto = !pr.Auto;
             if (Btn(dl, V(b.X - 88, y - 2), V(b.X - 12, y + 20), "CLEAR", Bad, false, pr.Queue.Count > 0)) pr.Queue.Clear();
             float qx = a.X + 14, qy = y + 24;
             if (pr.Queue.Count == 0) Txt(dl, V(qx, qy + 4), Muted, pr.Auto ? "empty  -  on AUTO it prints what the building sites are short of" : "empty  -  add parts with +1 / +5", 13);
             int remove = -1;
-            for (int i = 0; i < pr.Queue.Count && i < 16; i++)
+            var runs = pr.Runs();
+            const int shown = 8;
+            const float cw = 58;
+            for (int i = 0; i < runs.Count && i < shown; i++)
             {
-                float2 qa = V(qx + i * 32, qy), qb = qa + V(28, 24);
+                var (it, n, last) = runs[i];
+                float2 qa = V(qx + i * (cw + 4), qy), qb = qa + V(cw, 24);
                 bool hov = In(qa, qb);
+                List<string> lack = Printer.RecipeOf(it) is Recipe qr ? MiningWorld.Missing(pr, qr) : new();
                 Box(dl, qa, qb, hov ? new Col(90, 30, 26, 240) : new Col(22, 32, 46, 240), 5);
-                ItemPic(dl, pr.Queue[i], (qa + qb) * 0.5f, 12);
-                if (hov) Tip(dl, V(qa.X, qb.Y + 6), Short(BaseCatalog.Of(pr.Queue[i]).Name).ToUpperInvariant(), "click: take it out of the queue");
-                if (hov && Clickable) remove = i;
+                if (lack.Count > 0) Frame(dl, qa, qb, Warn, 5, 1);
+                ItemPic(dl, it, qa + V(14, 12), 12);
+                Txt(dl, qa + V(29, 4), lack.Count > 0 ? Warn : Text, $"x{n}", 13);
+                if (hov) Tip(dl, V(qa.X, qb.Y + 6), Short(BaseCatalog.Of(it).Name).ToUpperInvariant(), (lack.Count > 0 ? $"waiting for {string.Join(", ", lack)}: the next that can be made goes first\n" : "") + "click: take one out of the queue");
+                if (hov && Clickable) remove = last;
             }
-            if (pr.Queue.Count > 16) Txt(dl, V(qx + 16 * 32 + 4, qy + 4), Muted, $"+{pr.Queue.Count - 16}", 13);
+            if (runs.Count > shown) Txt(dl, V(qx + shown * (cw + 4) + 2, qy + 4), Muted, $"+{runs.Skip(shown).Sum(x => x.n)}", 13);
             if (remove >= 0) pr.Queue.RemoveAt(remove);
             y += 52 + 24;
             // the recipes: picture, name, what it takes (have / need), time, +1 / +5
@@ -1140,6 +1261,37 @@ internal static partial class GameHud
                 dl.AddLine(V(mid, ry + 6), V(mid, ry + Math.Max(cl.Sum(RowH), crr.Sum(RowH)) - 4), new Col(120, 150, 185, 50), 1);
             }
             y += statusH;
+            if (cells != null)
+            {
+                Txt(dl, V(a.X + 14, y), A(Text, 220), "THE REFINERY MAKES FIRST", 13);
+                string[] names = { "BALANCED", "IRON", "AL / SILICON", "FEEDSTOCK", "PLAGIOCLASE" };
+                string[] says =
+                {
+                    "the cells' time is shared as the ground's own oxides are: some of every metal",
+                    "the iron oxide goes in first: more iron, the aluminium and silicon wait",
+                    "the aluminium, silicon and titanium oxides go in first: the iron gets what is left",
+                    $"sieved soil in crates for the printer, up to {MiningWorld.FeedKeepFirst} in stock (else {MiningWorld.FeedKeep}): less iron",
+                    $"plagioclase in crates for the labs, up to {MiningWorld.PlagKeepFirst} in stock (else {MiningWorld.ConcStock}): the cells get what is left",
+                };
+                Col[] cols3 = { Accent, Warn, Teal, Good, Accent };
+                float[] ws = { 98, 66, 116, 106, 116 };
+                float bx = a.X + 12;
+                int tip = -1;
+                for (int i = 0; i < names.Length; i++)
+                {
+                    float2 ba = V(bx, y + 20), bb = V(bx + ws[i], y + 46);
+                    if (Btn(dl, ba, bb, names[i], cols3[i], cells.CellMode == i) && cells.CellMode != i)
+                    {
+                        cells.CellMode = i;
+                        Log.Info($"Mining: {site.Name}: first: {names[i].ToLowerInvariant()}");
+                    }
+                    if (In(ba, bb)) tip = i;
+                    bx += ws[i] + 8;
+                }
+                cellTip = tip >= 0 ? (names[tip], says[tip], V(a.X + 12, y + 52)) : null;
+                y += cellsH;
+            }
+            y += FarmBody(dl, site, wk, a, b, y);
         }
         // the crew: its places (two, or four for the refinery T2), who is there, AUTO CREW, let them go
         float crewH = 26 + crewRows * 36;
@@ -1155,7 +1307,10 @@ internal static partial class GameHud
             Txt(dl, V(cx + 22, cy + 16), Muted, wk.RoleShort(k), 12);
         }
         if (Btn(dl, V(b.X - 200, y + 6), V(b.X - 104, y + 28), "AUTO CREW", Good, wk.AutoCrew)) wk.AutoCrew = !wk.AutoCrew;
-        if (Btn(dl, V(b.X - 96, y + 6), V(b.X - 22, y + 28), "RELEASE", Bad, false, wk.Crew.Count > 0)) { wk.Crew.Clear(); Crews.Forget(); BaseUi.Say($"{site.Name}: crew released"); }
+        if (Btn(dl, V(b.X - 96, y + 6), V(b.X - 22, y + 28), "RELEASE", Bad, false, wk.Crew.Count > 0)) { wk.Crew.Clear(); wk.AutoCrew = false; Crews.Forget(); BaseUi.Say($"{site.Name}: crew released, free for other work (AUTO CREW gives it a crew again)"); }
+        if (wk is Farm { Mode: 1 }) Txt(dl, V(a.X + 74, y + 6), Muted, "a kitten of the crew runs it by hand", 13);
+        if (cellTip is var (ct, cs, cat)) Tip(dl, cat, ct, cs);
+        FarmTip(dl);
         if (_free && ImGui.IsKeyPressed(ImGuiKey.Escape)) _machine = 0;
         return over;
     }
@@ -1257,7 +1412,7 @@ internal static partial class GameHud
         float2 p = VP0;
         float x0 = cr.a.X - w - 12 >= p.X + 2 ? cr.a.X - w - 12 : cr.b.X + 12;
         float y0 = Math.Clamp(cr.a.Y, p.Y + 2, Math.Max(p.Y + 2, p.Y + VS.Y - h - 2));
-        float2 a = V(x0, y0), b = V(x0 + w, y0 + h);
+        float2 a = Float("tank", V(x0, y0), V(w, h), 50), b = a + V(w, h);
         _sideRect = (a, b);
         Col col = BaseFluids.Hud(t.Kg > 1 ? t.Fluid : t.Mode);
         Glass(dl, a, b, 12, col);
@@ -1305,7 +1460,8 @@ internal static partial class GameHud
         if (!s.Complete) return ("BUILDING", Accent);
         if (w.Status.Contains("NO CREW")) return ("NO CREW", Bad);
         if (w.Supply < 0.05) return ("NO POWER", Bad);
-        if (w.Acts.Any(a => a.By == null)) return ("WAITING", Warn);
+        if (w is Farm fm && MachineHint(s, w).Length == 0 && (fm.Growing > 0 || fm.Acts.Count > 0 || fm.Batch > 1)) return (fm.Growing > 0 ? "GROWING" : "WORKING", Good);
+        if (w.Acts.Any(a => a.By == null && a.Hand.Length == 0) || w is Printer { Waiting.Length: > 0 }) return ("WAITING", Warn);
         if (MachineHint(s, w).Length > 0 && !w.Running) return ("NEEDS YOU", Warn);
         return w.Running ? ("WORKING", Good) : ("IDLE", Muted);
     }

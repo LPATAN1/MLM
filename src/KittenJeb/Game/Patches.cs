@@ -23,6 +23,7 @@ internal static class Patches
 
     public static void Apply()
     {
+        if (Mod.OldGame) return;
         _harmony = new Harmony("com.kittenjeb.flightcomputer");
 
         TickHooked = TryPatch("Vehicle.PrepareWorker", AccessTools.Method(typeof(Vehicle), "PrepareWorker", new[] { typeof(SimStep) }),
@@ -39,7 +40,11 @@ internal static class Patches
             {
                 typeof(Part.Connection), typeof(Part.Connection.IConnector), typeof(double), typeof(PoseChange).MakeByRefType(), typeof(string),
             }),
-            postfix: nameof(SplitPostfix));
+            prefix: nameof(SplitNamePrefix), postfix: nameof(SplitPostfix));
+
+        // our own flight screen: KSA's gauges are not drawn meanwhile (Game/Hud/FlightHud.cs)
+        TryPatch("GaugeCanvas.OnDrawUi", AccessTools.Method(typeof(GaugeCanvas), "OnDrawUi"), prefix: nameof(GaugePrefix));
+        TryPatch("GaugeCanvas.Render", AccessTools.Method(typeof(GaugeCanvas), "Render"), prefix: nameof(GaugePrefix));
 
         TryPatch("FlightComputer.UpdateActiveControlSystems",
             AccessTools.Method(typeof(FlightComputer), "UpdateActiveControlSystems"),
@@ -61,6 +66,8 @@ internal static class Patches
         KsaPanelAero.Apply(_harmony);   // after the flap / fin physics hooks: it reads their Hooked flags
         StructuralLimits.Apply(_harmony);
         RegenScrubber.Apply(_harmony);
+        Base.Fridges.Apply(_harmony);
+        CabinAir.Apply(_harmony);
         BatteryEdit.Apply(_harmony);
         Sci.SciDraw.Apply(_harmony);
         Sci.SciCollide.Apply(_harmony);
@@ -250,11 +257,30 @@ internal static class Patches
     }
 
     /// <summary>Stage separation: upper stage keeps ASCENT, booster released to the pilot (or to LAND when armed).</summary>
+    private static bool GaugePrefix(GaugeCanvas __instance) => Hud.FlightHud.Lets(__instance);
+
+    /// <summary>A booster leaves its ship under its own name, B32 (user 12-25), and so does a ship that undocks.</summary>
+    private static void SplitNamePrefix(Vehicle __instance, Part.Connection splitConnection, ref string? splitVehicleId)
+    {
+        try
+        {
+            if (!string.IsNullOrEmpty(splitVehicleId) || Econ.Fleet.In(__instance.Id).Count == 0) return;
+            Part root = Part.FindSplitRoot(splitConnection.Connectors[0].ConnectionPart, splitConnection.Connectors[1].ConnectionPart);
+            var ids = new System.Collections.Generic.List<string>();
+            var it = new PartTreeIterator(root);
+            while (it.GetNextNode() is Part p) ids.Add(p.Template.Id);
+            splitVehicleId = Econ.Fleet.NameOfPiece(__instance.Id, Econ.Fleet.CountOf(__instance), Econ.Fleet.Count(ids)) ?? splitVehicleId;
+        }
+        catch (Exception ex) { Log.Debug($"split: name: {ex.Message}"); }
+    }
+
     private static void SplitPostfix(Vehicle __instance, Vehicle? __result)
     {
         try
         {
             if (__result == null) return;
+            try { if (Econ.Fleet.In(__instance.Id).Count > 0) Econ.Fleet.OnSplit(__instance.Id, Econ.Fleet.CountOf(__instance), __result.Id, Econ.Fleet.CountOf(__result)); }
+            catch (Exception ex) { Log.Debug($"split: fleet: {ex.Message}"); }
             Separation.OnSplit(__instance, __result);
         }
         catch (Exception ex)
@@ -263,11 +289,6 @@ internal static class Patches
         }
     }
 
-    /// <summary>
-    /// The editor refuses any root part with a surface-attach node; converted the old part format command parts keep theirs (the old ship parts's
-    /// Starship core), so a ship could only be built from an extra probe core. A part with its own control and a
-    /// root-part category may be the root anyway (its stack nodes are what the vehicle hangs from).
-    /// </summary>
     private static void RootPartPostfix(PartTemplate part, ref bool __result)
     {
         // KSA 6067: PartTemplate.Control is gone; the root-part category (whitelist tag) is what marks a command part

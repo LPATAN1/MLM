@@ -19,8 +19,27 @@ internal static class HlsLights
 
     private static readonly Dictionary<LightModule.TemplateData, float> Base = new();
     private static double _cageHeight = 2;
-    private static bool _saving, _extreme, _lightsCut, _cageOut, _onRopes;
+    private static bool _cageOut, _onRopes;
     private static double _lastUpdate = double.NaN;
+
+    // 12-24: each ship its own battery state. It was one for all: with two ships (one flat, one full) the mode changed twice a frame, the lights'
+    // switch with it, and the log took two lines each time (82 000 in 15 min). The levels are one per kind of lamp (KSA's templates): the shown ship's.
+    private sealed class State { public bool Saving, Extreme, Cut; }
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Vehicle, State> States = new();
+    private static readonly State Fresh = new();
+    private static WeakReference<Vehicle>? _shown;
+    private static State Shown => _shown != null && _shown.TryGetTarget(out Vehicle? v) && States.TryGetValue(v, out State? s) ? s : Fresh;
+
+    /// <summary>The ship whose cage, lamps and battery the pages and the light levels follow: the one flown, else the last one flown, else the first seen.</summary>
+    private static bool IsShown(Vehicle v)
+    {
+        Vehicle? cur = _shown != null && _shown.TryGetTarget(out Vehicle? t) && !t.IsDisposed ? t : null;
+        if (cur == v) return true;
+        if (cur != null && Program.ControlledVehicle != v) return false;
+        _shown = new WeakReference<Vehicle>(v);
+        _lastUpdate = double.NaN;
+        return true;
+    }
 
     // the cage's own battery (user 11-03): charged from the ship's while it is stowed, it alone feeds the lamps while it is out. Kept here:
     // the rope cage is a vehicle made and thrown away at each trip, and a stowed one is only an animated part of the nose.
@@ -31,13 +50,15 @@ internal static class HlsLights
 
     public static Mode Selected => (Mode)Math.Clamp(Config.Current.Starship.HlsPowerMode, 0, 3);
 
-    /// <summary>What the ship is in now: Normal, Saving or Extreme.</summary>
-    public static Mode Effective => Selected switch
+    /// <summary>What the ship being drawn (else the shown one) is in now: Normal, Saving or Extreme.</summary>
+    public static Mode Effective => ModeOf(CargoLift.Drawn is Vehicle d && States.TryGetValue(d, out State? ds) ? ds : Shown);
+
+    private static Mode ModeOf(State s) => Selected switch
     {
         Mode.Normal => Mode.Normal,
         Mode.Saving => Mode.Saving,
         Mode.Extreme => Mode.Extreme,
-        _ => _extreme ? Mode.Extreme : _saving ? Mode.Saving : Mode.Normal,
+        _ => s.Extreme ? Mode.Extreme : s.Saving ? Mode.Saving : Mode.Normal,
     };
 
     public static double InteriorFactor => Effective switch { Mode.Extreme => 0.15, Mode.Saving => 0.5, _ => 1 };
@@ -65,9 +86,19 @@ internal static class HlsLights
         return true;
     }
 
+    /// <summary>A game loaded: the jump of its clock is not time the cage's lamps were lit.</summary>
+    public static void ResetClock() => _lastUpdate = double.NaN;
+
     /// <summary>Per frame, from the HLS's update.</summary>
     public static void Update(Vehicle v)
     {
+        State s = States.GetOrCreateValue(v);
+        if (!IsShown(v))
+        {
+            (double c, double cap) = BatteryEdit.Of(v);
+            Modes(v, s, cap > 0 ? c / cap : 1);
+            return;
+        }
         _cageOut = !HlsElevator.Stowed(v);
         _onRopes = HlsRope.Active(v);    // the drawn cage is hidden then: only the rope cage's lamps shine
         if (HlsRope.Pod(v) is Vehicle pod && !pod.IsDisposed) _cageHeight = pod.GetRadarAltitude();
@@ -78,17 +109,22 @@ internal static class HlsLights
         if (_cageOut) CageChargeJ = Math.Max(CageChargeJ - CageLampsW * ExteriorFactor * Config.Current.Starship.HlsLightExterior * dt, 0);
         else if (CageChargeJ < CageCapacityJ) CageChargeJ += HlsPower.Draw(v, Math.Min(CageChargeW * dt, CageCapacityJ - CageChargeJ));
         HlsPower.Read(v);
-        double f = HlsPower.CapacityJ > 0 ? HlsPower.ChargeJ / HlsPower.CapacityJ : 1;
-        bool wasSaving = _saving, wasExtreme = _extreme;
-        if (f < ExtremeBelow) _extreme = true; else if (f > ExtremeBelow + Hysteresis) _extreme = false;
-        if (f < SavingBelow) _saving = true; else if (f > SavingBelow + Hysteresis) _saving = false;
-        if (Selected == Mode.Auto && (wasSaving != _saving || wasExtreme != _extreme))
-            Log.Info(FormattableString.Invariant($"HLS power: {f * 100:0} % battery, {Effective} mode"));
+        Modes(v, s, HlsPower.CapacityJ > 0 ? HlsPower.ChargeJ / HlsPower.CapacityJ : 1);
+    }
+
+    /// <summary>The saving modes by the charge (0..1), and the light switch.</summary>
+    private static void Modes(Vehicle v, State s, double f)
+    {
+        bool wasSaving = s.Saving, wasExtreme = s.Extreme;
+        if (f < ExtremeBelow) s.Extreme = true; else if (f > ExtremeBelow + Hysteresis) s.Extreme = false;
+        if (f < SavingBelow) s.Saving = true; else if (f > SavingBelow + Hysteresis) s.Saving = false;
+        if (Selected == Mode.Auto && (wasSaving != s.Saving || wasExtreme != s.Extreme))
+            Log.Info(FormattableString.Invariant($"HLS power: '{v.Id}' {f * 100:0} % battery, {ModeOf(s)} mode"));
         // the light switch itself goes off in the extreme mode: those watts are the only load we control
-        bool cut = Effective == Mode.Extreme;
-        if (cut != _lightsCut)
+        bool cut = ModeOf(s) == Mode.Extreme;
+        if (cut != s.Cut)
         {
-            _lightsCut = cut;
+            s.Cut = cut;
             if (cut) SatelliteControl.Lights(v, false);
         }
     }

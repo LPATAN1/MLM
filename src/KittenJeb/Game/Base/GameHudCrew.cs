@@ -44,7 +44,7 @@ internal static partial class GameHud
             x0 = left >= minX ? left : Math.Min(sb.X + 12, VP0.X + VS.X - w - 2);
         }
         y0 = Math.Clamp(y0, VP0.Y + 2, Math.Max(VP0.Y + 2, VP0.Y + VS.Y - h - 2));
-        float2 a = V(x0, y0), b2 = V(x0 + w, y0 + h);
+        float2 a = Float("crew", V(x0, y0), V(w, h), 28), b2 = a + V(w, h);
         Glass(dl, a, b2, 10, Teal);
         bool over = In(a, b2);
         Header(dl, a, b2, "CREW", Teal, "crew", "", 12, 28);

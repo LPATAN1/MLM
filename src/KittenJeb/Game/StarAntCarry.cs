@@ -78,7 +78,8 @@ internal static class StarAntCarry
     public static string Start(Vehicle crate, IEnumerable<Vehicle> units)
     {
         if (OfCrate(crate) != null) return "this crate already has its team";
-        if (!OptimusCrate.Stowed(crate)) return $"{OptimusCrate.Name(crate)}: close its doors and bring its tower down first";
+        if (OptimusCrate.Is(crate) && Base.CrateLink.LinkOf(crate) != null) return $"{OptimusCrate.Name(crate)}: {Base.CrateLink.Unplug(crate)}";
+        if (OptimusCrate.Is(crate) && !OptimusCrate.Stowed(crate)) return $"{OptimusCrate.Name(crate)}: close its doors and bring its tower down first";
         SetDownAt.Remove(crate);
         double3 at = StarAnt.CcfOf(crate);
         int need = Need(crate);
@@ -368,8 +369,49 @@ internal static class StarAntCarry
 
     /// <summary>Called once per frame, on the main thread, with the game time since the last: in short steps however long the frame (under warp on rails, StarAntRail, a frame
     /// is seconds of game time).</summary>
+    private static double _placeAt;
+    private static readonly Dictionary<Vehicle, (int tries, double at)> PutBack = new();
+
+    /// <summary>12-24 (user: "la caja de optimus está volando"): a crate that was set down and is not as it was left - 0.87 m up and 29 degrees over in the
+    /// save - goes back to its place. KSA was told to park it wherever it was (ParksNow), and parked it never comes down by itself. Looked at once a second, at
+    /// x1, off the rails; who stands where it goes steps aside first.</summary>
+    private static void KeepPlace()
+    {
+        double wall = Environment.TickCount64 / 1000.0;
+        if (wall - _placeAt < 1) return;
+        _placeAt = wall;
+        if (Universe.GetSimulationSpeed() > 1.5 || Optimus.Frozen || StarAntRail.Wanted) return;
+        foreach (var (v, d) in SetDownAt)
+        {
+            if (v.IsDisposed || OfCrate(v) != null || v.Parent is not Celestial c || Program.ControlledVehicle == v) continue;
+            double3 pos = StarAnt.CcfOf(v), up = new double3(1, 0, 0).Transform(StarAnt.Body2Ccf(v));
+            double off = (pos - d.at).Length(), tilt = Math.Acos(Math.Clamp(double3.Dot(up, double3.Normalize(d.up)), -1, 1)) * 180 / Math.PI;
+            if (off < 0.15 && tilt < 3) { if (PutBack.Remove(v)) Log.Info(FormattableString.Invariant($"carry: '{v.Id}' is back where it was set down ({off:0.00} m, {tilt:0.0} deg)")); continue; }
+            var (tries, at) = PutBack.GetValueOrDefault(v);
+            if (tries >= 4 || off > 60 || wall - at < 3) continue;
+            PutBack[v] = (tries + 1, wall);
+            double3 u = double3.Normalize(d.up), y = double3.Normalize(d.y - u * double3.Dot(d.y, u));
+            int moved = Optimus.StepAside(d.at, u, y);
+            Log.Warn(FormattableString.Invariant($"carry: '{v.Id}' is {off:0.00} m and {tilt:0.0} deg from how it was set down ({v.Situation}): put back{(moved > 0 ? $", {moved} robot(s) moved out of its way" : "")}{(tries > 0 ? $", try {tries + 1}" : "")}"));
+            doubleQuat q = KittenJeb.Modules.DockJets.FromAxes(u, y, double3.Cross(u, y));
+            if (tries % 2 == 0)
+            {
+                // KSA's own teleport, as a robot put back on the ground
+                UniverseTime now = Universe.GetElapsedTime();
+                doubleQuat ccf2Cci = VehicleReferenceFrameEx.CcfStatesToCci(c, now, d.at, double3.Zero, out double3 posCci, out double3 velCci);
+                InputEvents.TeleportInputBuffer.Add(new InputEvents.TeleportInputData { Vehicle = v, Orbit = Orbit.CreateFromStateCci(c, now, posCci, velCci, v.Orbit.OrbitLineColor), Body2Cce = doubleQuat.Concatenate(q.Concatenate(ccf2Cci), c.GetCci2Cce()), BodyRates = double3.Zero });
+            }
+            else
+            {
+                PhysicsStates st = v.GetPhysicsStatesMutable();
+                st.UpdateFromSurface(Universe.GetElapsedTime(), c, d.at, q, st.Props.Situation);
+            }
+        }
+    }
+
     public static void Update(double dt)
     {
+        KeepPlace();
         foreach (Job w in Jobs)
             if (w.Crate != null) HlsPark.Unpark(w.Crate);
         // warp asked and not on rails yet (StarAntRail parks everything first, at x1): nothing moves in such a frame

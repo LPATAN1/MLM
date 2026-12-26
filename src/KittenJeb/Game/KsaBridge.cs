@@ -823,11 +823,6 @@ internal static class KsaBridge
         return (false, false, -1);
     }
 
-    /// <summary>
-    /// Engine clusters converted from the old part format (tools/ksp2ksa) put the centre engines and the outer ring on two
-    /// controllers, "&lt;part&gt;_Center" and "&lt;part&gt;_Outer" (Falcon 9 octaweb, Super Heavy...). Returns the
-    /// number of rocket cores on each, and whether the outer ring is currently lit.
-    /// </summary>
     public static (int center, int outer, bool outerActive) ClusterCores(Vehicle vehicle)
     {
         int center = 0, outer = 0;

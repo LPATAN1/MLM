@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using Brutal.ImGuiApi;
 using Brutal.Numerics;
 using KSA;
@@ -31,7 +31,7 @@ internal static class Window
         if (!s.WindowVisible) return;
         ImGui.SetNextWindowSize(new float2(560, 640), ImGuiCond.FirstUseEver);
         bool open = true;
-        if (ImGui.Begin("KittenIce", ref open))
+        if (ImGui.Begin("KittenIce", ref open) & WinSize.Keep("ice"))
         {
             try { Body(); }
             catch (Exception ex) { ImGui.Text("error: " + ex.Message); Log.Debug("UI: " + ex); }
@@ -53,6 +53,11 @@ internal static class Window
         changed |= Slider("Shedding speed (x)", s.ShedScale, 0, 5, v => s.ShedScale = v);
         changed |= Slider("Ice particles (x)", s.ParticleScale, 0, 5, v => s.ParticleScale = v);
         changed |= Slider("Particle size (x)", s.ParticleSize, 0.2f, 4, v => s.ParticleSize = v);
+
+        ImGui.SeparatorText("Re-entry wear");
+        bool wear = s.Wear;
+        if (ImGui.Checkbox("Scuffed tiles and heat colours on flown ships", ref wear)) { s.Wear = wear; changed = true; }
+        ImGui.TextWrapped(KittenIce.Wear.Status);
 
         ImGui.SeparatorText("Shader");
         ImGui.Text("vertex: " + IceShader.VertStatus);

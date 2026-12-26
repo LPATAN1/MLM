@@ -479,12 +479,6 @@ internal static class SatelliteControl
                  $"(about {got / speed * 1000:0} vs {info.CheckExpected / speed * 1000:0} mm/s along the track), on rails {v.Situation.IsOnRails()}, argon {info.ArgonLeftKg:0.00} kg");
     }
 
-    /// <summary>
-    /// Time warp puts the satellite on rails, where KSA integrates no forces: like old Persistent Thrust, the Hall
-    /// thrusters' delta-v is then added to the orbit itself (and the argon taken), in steps of RailsStepDv. On rails the
-    /// attitude hold does not run, so the push goes where the hold would point it (along or against the track; Free:
-    /// the satellite's own +Y).
-    /// </summary>
     private const double RailsStepDv = 0.02;
 
     /// <summary>Orbit edits (Teleport: a full trajectory computation each) allowed per frame across all satellites; the
@@ -503,16 +497,37 @@ internal static class SatelliteControl
         if (double.IsNaN(info.RailsLastApply)) info.RailsLastApply = now;
         double dt = now - info.RailsLastApply;
         info.RailsLastApply = now;
-        if (dt <= 0 || dt > 86400) return;
+        if (dt <= 0) return;
+        dt = Math.Min(dt, 86400);
         double m = v.TotalMass;
         if (!(m > 0)) return;
         double thrust = ThrustN * Thrusters * info.Fire;
+        // only as long as the push is of use: at x86400 and more a frame is a day of thrust, all of its argon was charged and all but the few m/s to the
+        // height asked for thrown away - followed at that warp, two satellites were empty in three frames and held their whole group down (12-25)
+        if (info.Dir != BurnDir.Free) dt = Math.Min(dt, Math.Max(0, DvTo(v.Orbit.SemiMajorAxis, info.TargetSma, info.Dir == BurnDir.Retrograde ? -1 : 1, v.Orbit.Parent.Mu) - info.RailsDv) * m / thrust);
+        if (dt <= 0) { if (info.RailsDv > 0) EditQueue.Add((v, info)); return; }
         double burn = thrust / (IspS * 9.80665) * dt;
         double left = Argon(v, info);
         if (burn > left) { dt *= left / burn; burn = left; }
         info.ArgonKg += burn;
         info.RailsDv += thrust / m * dt;
         if (info.RailsDv >= RailsStepDv) EditQueue.Add((v, info));
+    }
+
+    /// <summary>What a low-thrust spiral still has to spend (m/s) from this height to the one asked for, that way; no height asked for: no end.</summary>
+    internal static double DvTo(double a, double target, int dir, double mu)
+    {
+        if (double.IsNaN(target)) return double.PositiveInfinity;
+        return Math.Max(0, (Math.Sqrt(mu / a) - Math.Sqrt(mu / target)) * dir);
+    }
+
+    /// <summary>The argon a climb through a fault of ours took for nothing (until 12-25): back, less what the way really costs.</summary>
+    internal const double RefilledUsedKg = 15;
+    internal static bool Refill(Vehicle v)
+    {
+        if (!Infos.TryGetValue(v, out var i) || i.ArgonKg < ArgonCapacityKg - 0.01) return false;
+        i.ArgonKg = RefilledUsedKg;
+        return true;
     }
 
     /// <summary>Satellites with delta-v waiting this frame; the largest go first, MaxOrbitEditsPerFrame of them.</summary>
@@ -656,12 +671,6 @@ internal static class SatelliteControl
         }
     }
 
-    /// <summary>
-    /// The the old ship parts Starship core carries a the old part format reaction wheel (ModuleReactionWheel, 100 kN m per axis at the old part format size, here
-    /// x 1.565^4). KSA has no wheels, and the ship's RCS (as laid out by the old ship parts) pitches one way only: the pilot could not
-    /// straighten the ship. The wheel only answers the pilot's own rotation keys and never while a KittenJeb autopilot
-    /// flies the vehicle (ascent, entry, belly flop, landing and catch stay exactly as tuned).
-    /// </summary>
     public const double ShipWheelNm = 100_000 * 6.0;
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Vehicle, System.Runtime.CompilerServices.StrongBox<int>> WheelCount = new();
 

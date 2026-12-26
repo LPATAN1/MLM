@@ -36,6 +36,12 @@ internal static partial class PlantFx
                 for (int k = Count(90, dt); k > 0; k--)
                     Spawn(body, lip + right * U(-1.0, 1.0) + up * U(0, 0.35), -fwd * U(0.3, 1.1) + up * U(-0.5, 0.1) + right * U(-0.15, 0.15), 1.2, (float)U(0.8, 1.6));
             }
+            if (m.Kind == "hauler" && m.State == "dump" && m.BedTip > 0.55 && m.LoadKg > 1)
+            {
+                double3 lip = m.Pos + up * (0.42 + m.BedLift) - fwd * 0.66;
+                for (int k = Count(45, dt); k > 0; k--)
+                    Spawn(body, lip + right * U(-0.28, 0.28) + up * U(0, 0.10), -fwd * U(0.15, 0.5) + up * U(-0.3, 0.05), 0.4 + m.BedLift * 0.5, (float)U(0.3, 0.7));
+            }
             if (m.Kind == "bwe")
             {
                 if (m.State == "dig")
@@ -53,6 +59,29 @@ internal static partial class PlantFx
                         Spawn(body, chute + right * U(-0.25, 0.25) + fwd * U(-0.25, 0.25), up * U(-0.6, 0.0) + right * U(-0.1, 0.1), 1.3, (float)U(0.7, 1.3));
                 }
             }
+        }
+    }
+
+    /// <summary>The drills (12-23): the ore pouring down the chute into what stands under it; the cuttings thrown up round the hole.</summary>
+    private static void EmitDrills(double dt)
+    {
+        foreach (BaseWorld.Site s in BaseWorld.Sites)
+        {
+            if (Drills.Of(s) is not Drills.Drill d || !s.Complete || BaseWorld.BodyOf(s) is not Celestial body) continue;
+            bool t2 = Drills.IsT2(s);
+            double3 up = s.Up;
+            if (d.Running && !d.Up)
+                for (int k = Count(t2 ? 26 : 9, dt); k > 0; k--)
+                {
+                    double a = U(0, 2 * Math.PI), r = t2 ? 0.45 : 0.22;
+                    double3 o = s.Right * Math.Cos(a) + s.Fwd * Math.Sin(a);
+                    Spawn(body, s.ToCcf(new double3(t2 ? 0.8 * (int)U(-1.5, 1.5) : 0, 0, 0.1)) + o * r, o * U(0.2, 0.6) + up * U(0.4, 1.0), 0.2, (float)U(0.3, t2 ? 0.9 : 0.6));
+                }
+            if (d.BinKg <= 1 || !All.Any(m => m.State == "loading" && m.LoadingId == -s.Id)) continue;
+            double2 c = t2 ? DrillLayout.T2Chute : DrillLayout.T1Chute;
+            double z = t2 ? DrillLayout.T2ChuteZ : DrillLayout.T1ChuteZ, w = t2 ? 0.28 : 0.10;
+            for (int k = Count(t2 ? 80 : 40, dt); k > 0; k--)
+                Spawn(body, s.ToCcf(new double3(c.X + U(-w, w), c.Y + U(-w, w), z)), up * U(-0.5, 0.0) + s.Right * U(-0.08, 0.08), t2 ? 1.3 : 0.35, (float)U(t2 ? 0.7 : 0.3, t2 ? 1.3 : 0.6));
         }
     }
 

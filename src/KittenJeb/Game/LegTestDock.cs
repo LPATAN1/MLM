@@ -9,13 +9,6 @@ using KSA;
 
 namespace KittenJeb.Game;
 
-/// <summary>
-/// dock=1: ship-to-ship docking in orbit. Two copies of 'dockbase' (default KJTEST_SHIP) get the the old ship parts docking hardware
-/// on the ship core's node_Docking (A: an old ship part, active; B: _F, passive), both are saved as
-/// vehicles KJTEST_DOCKA / KJTEST_DOCKB, put in a 300 km circular orbit with B 'dockdist' m (default 30) out of A's
-/// port, turned 'dockerr' deg (default 10) off the mating attitude; A targets B's port and its DOCKING autopilot
-/// flies the approach. Ends when KSA has merged the two (DOCK lines + screenshots).
-/// </summary>
 internal static partial class LegTest
 {
     private static bool _dock;
@@ -27,7 +20,7 @@ internal static partial class LegTest
     // propellant: A (the active, the donor) and B (the passive, to be refilled) set to these fill fractions before the
     // docking; after it A's tanks go into B's at xferrate kg/s (PropTransfer)
     private static double _fillA = 1.0, _fillB = 0.05, _xferRate = 20000;
-    private static bool _xferBack, _dockHands;
+    private static bool _xferBack, _dockHands, _dockRaw;
     private static Tank[] _tanksA = Array.Empty<Tank>(), _tanksB = Array.Empty<Tank>();
     private static PropTransfer.Job? _fillJobA, _fillJobB, _xfer;
     private static int _dockFix;
@@ -75,11 +68,11 @@ internal static partial class LegTest
         if (k == "xferback") { _xferBack = v != "0"; return true; }
         // dockhands=1: the two ships placed and filled, then nothing: the pilot docks and transfers from the screens
         if (k == "dockhands") { _dockHands = v != "0"; return true; }
+        // dockraw=1: B spawned as saved, with its own passive port (a depot), no hardware added (trailer, 12-18)
+        if (k == "dockraw") { _dockRaw = v != "0"; return true; }
         return false;
     }
 
-    /// <summary>The docking hardware on the ship core's node_Docking, at the core's own pose (the the old ship parts model is drawn in
-    /// the ship's frame: both node_Docking connectors sit at the same point).</summary>
     public static string? _makeCraft;
     private static string? _rdvLaunch;
     private static bool _rdvDirect, _rdvMoon, _rdvHands;

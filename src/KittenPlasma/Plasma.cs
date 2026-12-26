@@ -27,6 +27,9 @@ internal sealed class PlasmaVehicle
     public string Status = "";
     public readonly VehicleShape Shape = new();
     public string LastNote = "";
+    /// <summary>The outside seen along the flow (the gas is built on it) and how hot the hull's edges have become, 0..1.</summary>
+    public readonly ReentryMap Map = new();
+    public double Soak;
     /// <summary>For the mesh effect: direction of travel through the air (CCE axes, unit), the vehicle's box centre
     /// (assembly frame), its bounding radius and size.</summary>
     public double3 FlowCce;
@@ -35,8 +38,6 @@ internal sealed class PlasmaVehicle
     public float Seed = (float)new Random().NextDouble() * 100f;
     public readonly List<(double3 p, double3 n, double facing, float key)> Points = new();
     public readonly Dictionary<Part, float4x4> Matrices = new();
-    /// <summary>Streak anchors (vehicle assembly frame): where the flow leaves the hull. Replaced whole each frame.</summary>
-    public (double3 p, double3 n, float key)[] Anchors = Array.Empty<(double3, double3, float)>();
 }
 
 /// <summary>
@@ -178,9 +179,9 @@ internal static class Plasma
         double3 vAirCci = v.GetSurfaceVelocityCci();
         double speed = vAirCci.Length();
         double qdot = 1.7415e-4 * Math.Sqrt(Math.Max(rho, 0) / 9.0) * speed * speed * speed;
-        // (start above full - crossed sliders - would make a step: keep full at least a bit above start)
-        double full = Math.Max(s.GlowFullFlux, s.GlowStartFlux * 1.5 + 1000);
-        double intensity = Smooth(s.GlowStartFlux, full, qdot) * Smooth(s.IonisationSpeed, s.IonisationSpeed + 1800, speed);
+        // the eye (and a camera) sees it by ratios: a first violet breath about 120 km up at orbital speed, plain at 100, dazzling at 86 (12-23)
+        double onset = Math.Max(s.GasStartFlux, 100), full = Math.Max(s.GasFullFlux, onset * 2);
+        double intensity = qdot > onset ? Math.Clamp(Math.Log(qdot / onset) / Math.Log(full / onset), 0, 1) * Smooth(s.IonisationSpeed, s.IonisationSpeed + 1800, speed) : 0;
         bool forced = s.ForceIntensity >= 0;
         if (forced) intensity = Math.Clamp(s.ForceIntensity, 0, 1);
         pv.HeatFlux = qdot;
@@ -193,7 +194,10 @@ internal static class Plasma
         pv.Smoothed = dt > 0 ? pv.Smoothed + (intensity - pv.Smoothed) * (1 - Math.Exp(-dt / tau)) : (forced ? intensity : 0);
         intensity = pv.Smoothed;
         pv.Intensity = intensity;
-        if (intensity < 0.01) return false;
+        // the edges of the flaps and the nose heat up in half a minute and stay red-hot after the gas is gone
+        double heat = Smooth(25000, 130000, qdot);
+        if (dt > 0) pv.Soak += (heat - pv.Soak) * (1 - Math.Exp(-dt / (heat > pv.Soak ? 25.0 : 18.0)));
+        if (intensity < 0.004 && pv.Soak < 0.03) return false;
 
         // frames: assembly -> body (CoM offset) -> CCE -> CCF (the parent's rotating frame)
         doubleQuat body2Cce = v.Body2Cce;
@@ -226,15 +230,14 @@ internal static class Plasma
         pv.CenterAsmb = (bbMin + bbMax) * 0.5;
         pv.Radius = (bbMax - bbMin).Length() * 0.5;
         pv.Size = Math.Max(bbMax.X - bbMin.X, Math.Max(bbMax.Y - bbMin.Y, bbMax.Z - bbMin.Z));
-        // the real shape: points over every part's surface, rebuilt when the vehicle changes (staging, docking)
-        var shape = pv.Shape;
-        if (shape.PartCount != v.Parts.Count) shape.Build(v, 3000);
-        BuildAnchors(pv, u, s);
+        pv.Map.Update(v, u, pv.CenterAsmb, bbMax - bbMin);
         if (!s.UseVolumes)
         {
-            pv.Status = $"{(forced ? "FORCED " : "")}glow {intensity:0.00} q {qdot / 1000:0} kW/m2 v {speed:0} m/s rho {rho:0.00e0} | size {pv.Size:0} m, {pv.Anchors.Length} streaks";
+            pv.Status = $"{(forced ? "FORCED " : "")}glow {intensity:0.00} q {qdot / 1000:0} kW/m2 v {speed:0} m/s rho {rho:0.00e0} alt {(posCce.Length() - parent.MeanRadius) / 1000:0.0} km | {pv.Map.Status}, map {ReentryMap.LastMs:0.0} ms, edges {pv.Soak:0.00}";
             return true;
         }
+        var shape = pv.Shape;
+        if (shape.PartCount != v.Parts.Count) shape.Build(v, 3000);
         if (shape.Samples.Count == 0) { Note(pv, "no surface points (see the shape line)"); return false; }
 
         float3 core = Col(s.CoreColor), layer = Col(s.LayerColor), wakeCol = Col(s.WakeColor);
@@ -343,36 +346,6 @@ internal static class Plasma
         }
         pv.Status = $"{(forced ? "FORCED " : "")}glow {intensity:0.00} q {qdot / 1000:0} kW/m2 v {speed:0} m/s rho {rho:0.00e0} | {pv.Blobs.Count} volumes ({placed} layer, {chains} wake streams, r {r:0.0} m), wake {length:0} m, {shape.Samples.Count} surface points";
         return true;
-    }
-
-    /// <summary>Where the streaks start: surface points on the band where the wall turns away from the flow (the
-    /// shoulders, flap and fin edges), picked in fixed key order so the same ones stay from frame to frame.</summary>
-    private static void BuildAnchors(PlasmaVehicle pv, double3 u, Settings s)
-    {
-        var shape = pv.Shape;
-        int want = Math.Clamp(s.StreakCount, 0, 256);
-        if (want == 0 || shape.Samples.Count == 0) { pv.Anchors = Array.Empty<(double3, double3, float)>(); return; }
-        var list = new List<(double3, double3, float)>(want);
-        pv.Matrices.Clear();
-        foreach (var smp in shape.Samples)
-        {
-            if (list.Count >= want) break;
-            if (!pv.Matrices.TryGetValue(smp.Owner, out var m))
-            {
-                m = float4x4.Pack(smp.Owner.MatrixAsmb2VehicleAsmb);
-                pv.Matrices[smp.Owner] = m;
-            }
-            float3 pf = smp.Local.Transform(m);
-            float3 nf = (smp.Local + smp.LocalNormal).Transform(m) - pf;
-            double3 nn = new(nf.X, nf.Y, nf.Z);
-            double nl = nn.Length();
-            if (nl < 1e-9) continue;
-            nn /= nl;
-            double facing = double3.Dot(nn, u);
-            if (facing < -0.05 || facing > 0.3) continue;
-            list.Add((new double3(pf.X, pf.Y, pf.Z), nn, smp.Key));
-        }
-        pv.Anchors = list.ToArray();
     }
 
     private static void Note(PlasmaVehicle pv, string why)

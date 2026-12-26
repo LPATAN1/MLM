@@ -21,7 +21,7 @@ internal static class TrajectoriesWindow
         if (!cfg.WindowVisible) return;
         ImGui.SetNextWindowSize(new float2(380, 470), ImGuiCond.FirstUseEver);
         bool open = true;
-        if (ImGui.Begin("Trajectories", ref open))
+        if (ImGui.Begin("Trajectories", ref open) & WinSize.Keep("traj"))
         {
             Lang.Begin();
             try

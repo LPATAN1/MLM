@@ -31,7 +31,7 @@ internal static class CatchUp
         public bool Seen;
         // what went down the pipes instead (LOX, water), kg; the water not piped, kg (40 kg bottles)
         public readonly double[] PipedKg = new double[2];
-        public double WaterAcc;
+        public double WaterAcc, FeedAcc, ConcAcc;
     }
 
     private static readonly (Item it, double kg)[] KgItems = { (Item.IngotFe, 20), (Item.IngotAl, 15), (Item.IngotSi, 8), (Item.IngotTi, 10), (Item.O2Bottle, 10) };
@@ -56,6 +56,9 @@ internal static class CatchUp
     /// <summary>An excavator emptied regolith into a refinery's hopper (real simulation).</summary>
     public static void Dug(int plantSite, double kg) => Of(plantSite).DugFrame += kg;
 
+    /// <summary>Of what was just emptied, this came from a drill, not from the mine zones (the drills are counted by themselves: Drills.FeedKgH).</summary>
+    public static void NotDug(int plantSite, double kg) => Of(plantSite).DugFrame -= kg;
+
     public static void Step(double gameDt, double realDt)
     {
         if (gameDt <= 0) return;
@@ -79,6 +82,7 @@ internal static class CatchUp
                     {
                         double made = r.Seen ? Math.Max(0, cum[i] - r.Last[i]) : 0;
                         r.Last[i] = cum[i];
+                        if (i == 4) Research.O2T1Kg += made;
                         r.Kg[i] += (made / realDt - r.Kg[i]) * k;
                     }
                     r.Seen = true;
@@ -96,7 +100,10 @@ internal static class CatchUp
                 var st = MiningWorld.PlantSteady(s, ps);
                 if (st.regolith > 0)
                 {
-                    double want = st.regolith * deficit / 3600, got = DigZones(s, want);
+                    // the part its drills send comes from under them, not out of the mine zones
+                    double drilled = Drills.FeedKgH(s), dug = MiningMachines.All.Count(m => m.Kind == "excavator" && m.Body == s.Body && (m.Pos - s.Origin).Length() < 2000) * 300.0;
+                    double dshare = drilled + dug > 0 ? drilled / (drilled + dug) : 0;
+                    double want = st.regolith * deficit / 3600, got = want * dshare + (dshare < 1 ? DigZones(s, want * (1 - dshare)) : 0);
                     double sc = want > 0 ? got / want : 0;
                     r.AddedKg += got;
                     if (got < want * 0.01) { if (!r.DugOut) Log.Info($"CatchUp: {s.Name}'s mine zones are dug out - no production added under warp"); r.DugOut = true; }
@@ -108,6 +115,7 @@ internal static class CatchUp
                         // 11-19 (user: "el LOX y el agua no van por las tuberías, solo a los stockpiles"): as the real plant, the oxygen goes into
                         // the pipe network first when its LOX outlet is piped (its tanks), only the rest into bottles; the ice's water the same
                         double o2Pipe = 0;
+                        Research.O2T1Kg += r.Kg[4] * deficit;
                         if (MiningWorld.StageBuilt(s, "Reduction") && BaseFluids.PortConnected(s, 0))
                         {
                             o2Pipe = BaseFluids.Offer(s, 0, Fluid.LOX, r.Kg[4] * deficit, deficit);
@@ -127,6 +135,25 @@ internal static class CatchUp
                                 if (putW > 0) r.Added[Item.WaterBottle] = r.Added.GetValueOrDefault(Item.WaterBottle) + putW;
                             }
                         }
+                        // 12-23 (user: "por qué cuesta tanto crear sinter feedstock"): the crates were not in this model at all - thousands of ingots under
+                        // warp and not one crate, the printer waiting. As the real plant: from the tailings, while fewer than FeedKeep are in hand
+                        if (st.tail > 0)
+                        {
+                            r.FeedAcc += st.tail / 3600 * sc * deficit;
+                            int room = Math.Max(0, MiningWorld.FeedWant - MiningWorld.FeedInHand()), nf = Math.Min(room, (int)Math.Min(1e6, Math.Floor(r.FeedAcc / MiningWorld.CrateKg)));
+                            int putF = nf > 0 ? Spawn(Item.FeedCrate, nf, s.Origin) : 0;
+                            r.FeedAcc = Math.Min(r.FeedAcc - putF * MiningWorld.CrateKg, MiningWorld.CrateKg);      // what is not wanted goes to the reject pile
+                            if (putF > 0) r.Added[Item.FeedCrate] = r.Added.GetValueOrDefault(Item.FeedCrate) + putF;
+                        }
+                        // the plagioclase the labs take (12-23): the same, up to ConcWant crates
+                        int concRoom = MiningWorld.ConcWant - CountItem(Item.AnorthiteCrate);
+                        if (st.conc > 0 && concRoom > 0)
+                        {
+                            r.ConcAcc += st.conc / 3600 * sc * deficit;
+                            int nc = Math.Min(concRoom, (int)Math.Min(1e6, Math.Floor(r.ConcAcc / MiningWorld.CrateKg))), putC = nc > 0 ? Spawn(Item.AnorthiteCrate, nc, s.Origin) : 0;
+                            r.ConcAcc = Math.Min(r.ConcAcc - putC * MiningWorld.CrateKg, MiningWorld.CrateKg);
+                            if (putC > 0) r.Added[Item.AnorthiteCrate] = r.Added.GetValueOrDefault(Item.AnorthiteCrate) + putC;
+                        }
                         for (int i = 0; i < 5; i++)
                         {
                             r.KgAcc[i] += r.Kg[i] * deficit - (i == 4 ? o2Pipe : 0);
@@ -135,6 +162,7 @@ internal static class CatchUp
                             if (n <= 0) continue;
                             int put = Spawn(kit, n, s.Origin);
                             r.KgAcc[i] -= put * per;
+                            if (i < 4) ps.IngotsMade += put;                       // 12-24: the tier 2 gate counts them, they were left out
                             r.Added[kit] = r.Added.GetValueOrDefault(kit) + put;
                             if (put < n) { r.KgAcc[i] = Math.Min(r.KgAcc[i], per); if (!r.Full) Log.Info($"CatchUp: {s.Name}: Processed stockpiles full - {BaseCatalog.Of(kit).Name} stops piling up under warp"); r.Full = true; }
                         }
@@ -200,24 +228,27 @@ internal static class CatchUp
     /// <summary>A 3D printer at high warp (user 11-19: "las impresoras no funcionan con el warp ... se hacen como si tuvieran un máximo"): the real
     /// simulation gives it at most RealCapS of game time a frame; for the rest, its queue (then AUTO, as the real one: what the sites are short of)
     /// printed back to back from the colony's materials, each print its recipe's time (at its power and research) plus HandleMin for the operators'
-    /// loading and unloading. Only with its crew there (two Optimus); the part it is printing for real is left to the real simulation.</summary>
+    /// loading and unloading. Only with its crew there (two Optimus). The part on the plate comes first (user 12-24: "por mucho que haga warp va al
+    /// mismo ratio": past ~x3600 it kept its own pace while the rest of the queue was made unseen), the queue gets what is left.</summary>
     private const double HandleMin = 3;
     private static readonly Dictionary<int, double> PrintBudget = new();
 
     private static void StepPrinter(Site s, Printer pr, double deficit)
     {
-        if (pr.Present == 0 || pr.Supply < 0.05) return;
-        double t = PrintBudget.GetValueOrDefault(s.Id) + deficit * pr.Supply * MiningWorld.Speed;      // game seconds of printing
+        if (pr.Supply < 0.05) return;
+        double t = pr.Advance(deficit * pr.Supply * MiningWorld.Speed);      // game seconds of printing
+        if (pr.Present == 0 || t <= 0) return;
+        t += PrintBudget.GetValueOrDefault(s.Id);
         var r = Of(s.Id);
         for (int guard = 0; guard < 2000; guard++)
         {
-            Item next = pr.Queue.Count > 0 ? pr.Queue[0] : pr.Auto && MiningWorld.AutoOrder(pr) is Item a ? a : Item.None;
+            Item next = MiningWorld.NextPrint(pr, out int qa);
             if (next == Item.None || Printer.RecipeOf(next) is not Recipe rc) { t = 0; break; }          // nothing to print: the time is not banked
             double need = (rc.Minutes * Research.M(Stat.PrintTime) + HandleMin) * 60;
             if (t < need) break;
             if (!rc.In.All(x => CountItem(x.item) >= x.n)) { t = 0; break; }   // short of materials: waits
             foreach (var (it, n) in rc.In) Take(it, n);
-            if (pr.Queue.Count > 0 && pr.Queue[0] == next) pr.Queue.RemoveAt(0);
+            if (qa >= 0) pr.Queue.RemoveAt(qa);
             Spawn(next, 1, s.Origin);
             pr.Made++;
             r.Added[next] = r.Added.GetValueOrDefault(next) + 1;
@@ -239,8 +270,19 @@ internal static class CatchUp
             r.DugFrame = 0;
             r.SimS += realDt;
         }
-        if (deficit <= 0 || r.SimS < WarmS) return;
-        double want = Math.Min(r.DugR * deficit, t.BunkerRoom + RefineryT2.ElevKgH * deficit / 3600);
+        if (deficit <= 0) return;
+        // its drills' ore (12-23): from their own rate and their trucks', no measuring
+        double lift = t.BunkerRoom + RefineryT2.ElevKgH * deficit / 3600, drill = Math.Min(Drills.FeedKgH(s) * deficit / 3600, lift);
+        if (drill > 1)
+        {
+            double put = Math.Min(drill, t.BunkerRoom), n = t.RawKg > 100 ? t.RawKg : 0;
+            double feo = n > 0 ? t.RawFeO / n : 0.08, ti = n > 0 ? t.RawTiO2 / n : 0.02, al = n > 0 ? t.RawAl2O3 / n : 0.28, fe = n > 0 ? t.RawFeMetal / n : 0.004, w = n > 0 ? t.RawH2O / n : 0;
+            t.Deliver(put, put * feo, put * ti, put * al, put * fe, put * w, 0);
+            r.DugFrame -= put;
+            r.AddedKg += put;
+        }
+        if (r.SimS < WarmS) { if (drill > 1) t.CatchUpRun(s, deficit); return; }
+        double want = Math.Min(r.DugR * deficit, lift - drill);
         if (want > 1)
         {
             double got = DigZones(s, want);

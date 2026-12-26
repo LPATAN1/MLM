@@ -18,6 +18,9 @@ namespace KittenJeb.Game.Base;
 internal static class Nav
 {
     public const double Cell = 0.25, RobotR = 0.30, WallR = 0.22;
+    /// <summary>Goals farther than the grid holds are walked to in stretches of this length (12-25: over 136 m there was no plan at all, straight on
+    /// into whatever stood in the way - the base had grown past it).</summary>
+    private const double StepM = 60, MaxSpan = 160, Margin = 12;
     /// <summary>Grown by this much more while planning for a machine (MiningMachines: a rover is ~0.7 m wider than an Optimus).</summary>
     [ThreadStatic] public static double ExtraR;
     /// <summary>More obstacles for this plan (CCF centre, X axis, half sizes): the mining machines standing or working, while planning for one of them.</summary>
@@ -33,6 +36,8 @@ internal static class Nav
         public double3 Goal;
         public int Version, At;
         public double Made;
+        /// <summary>A far goal: the way is only planned to <see cref="StepM"/> on, and again once this near its end.</summary>
+        public double AgainAt;
         public bool Failed;                   // no plan: straight on, tried again in 3 s (not every frame: 11-10 "no way found" 60 times a second)
 
         public (double x, double y) P(double3 c) { double3 d = c - O; return (double3.Dot(d, E1), double3.Dot(d, E2)); }
@@ -98,6 +103,12 @@ internal static class Nav
         }
         if (p.Failed) return null;
         if (p.Points.Count == 0) return null;
+        if (p.AgainAt > 0 && Along(p, pos, p.Points[^1]) < p.AgainAt)
+        {
+            p = Plan(b, pos, goal) ?? new Path { Goal = goal, Version = Version, Made = wall, Failed = true };
+            Paths[b] = p;
+            if (p.Failed || p.Points.Count == 0) return null;
+        }
         var (px, py) = p.P(pos);
         // the farthest point ahead still in plain sight
         for (int k = p.Points.Count - 1; k > p.At; k--)
@@ -125,6 +136,9 @@ internal static class Nav
         try
         {
             var p = new Path { Goal = to, Version = Version, Made = Environment.TickCount64 / 1000.0 };
+            double3 whole = to - from;
+            bool part = self != null && whole.Length() > MaxSpan - 2 * Margin;
+            if (part) to = from + whole * (StepM / whole.Length());
             double3 mid = (from + to) / 2;
             p.O = mid;
             double3 up = double3.Normalize(mid);
@@ -133,21 +147,36 @@ internal static class Nav
             p.E2 = double3.Cross(up, p.E1);
             var (fx, fy) = p.P(from);
             var (tx, ty) = p.P(to);
-            double margin = 12;
-            double minX = Math.Min(fx, tx) - margin, maxX = Math.Max(fx, tx) + margin, minY = Math.Min(fy, ty) - margin, maxY = Math.Max(fy, ty) + margin;
-            if (maxX - minX > 160 || maxY - minY > 160) return null;            // far: straight on (the base's own area is small)
+            double minX = Math.Min(fx, tx) - Margin, maxX = Math.Max(fx, tx) + Margin, minY = Math.Min(fy, ty) - Margin, maxY = Math.Max(fy, ty) + Margin;
+            if (maxX - minX > MaxSpan || maxY - minY > MaxSpan) return null;    // too far for the grid (a cable, a machine)
             p.X0 = minX; p.Y0 = minY;
             p.Nx = (int)Math.Ceiling((maxX - minX) / Cell);
             p.Ny = (int)Math.Ceiling((maxY - minY) / Cell);
             p.Blocked = new bool[p.Nx * p.Ny];
             Rasterize(p, self);
+            if (self != null) DrawSolids(p);
             // the start and the goal are never walled in (a robot by a wall, a spot by its work)
+            if (part)
+            {
+                // the stretch ends on open ground: the first free place from there on, else back towards the robot
+                double ux = (tx - fx) / StepM, uy = (ty - fy) / StepM;
+                for (int k = 0; k <= 40; k++)
+                {
+                    double at = k <= 10 ? StepM + k : StepM - (k - 10);
+                    var (ci, cj) = p.Cell(fx + ux * at, fy + uy * at);
+                    if (!p.Free(ci, cj)) continue;
+                    (tx, ty) = (fx + ux * at, fy + uy * at);
+                    break;
+                }
+                to = p.C(tx, ty);
+            }
+            WayOut(p, fx, fy);
             ClearRound(p, fx, fy, 0.45);
             ClearRound(p, tx, ty, 0.55);
             var (si, sj) = p.Cell(fx, fy);
             var (gi, gj) = p.Cell(tx, ty);
             if (!p.InGrid(si, sj) || !p.InGrid(gi, gj)) return null;
-            if (p.Sight(fx, fy, tx, ty)) { p.Points.Add(to); return p; }
+            if (p.Sight(fx, fy, tx, ty)) { p.Points.Add(to); if (part) p.AgainAt = 8; return p; }
             List<(int, int)>? cells = AStar(p, si, sj, gi, gj, out bool reached);
             if (cells == null) { Log.Debug("Nav: no way found"); return null; }
             // the goal walled in (a stack's middle, a spot by a wall): to the nearest place that can be reached, then the last step straight
@@ -165,10 +194,45 @@ internal static class Nav
                 a = far;
             }
             for (int k = 1; k < tight.Count - 1; k++) p.Points.Add(p.C(tight[k].x, tight[k].y));
+            if (part && !reached)
+            {
+                // that place is shut in: as near as it can be reached, and on from there; no nearer at all: no plan
+                to = p.C(tight[^1].x, tight[^1].y);
+                double got = Along(p, from, to);
+                if (got < 3) return null;
+                p.Points.Add(to);
+                p.AgainAt = Math.Min(8, got / 3);
+                return p;
+            }
             p.Points.Add(to);
+            if (part) p.AgainAt = 8;
             return p;
         }
         catch (Exception ex) { Log.Debug($"Nav: {ex.Message}"); return null; }
+    }
+
+    /// <summary>Starting inside something solid (left there coming off rails): the shortest way out of it opened on the map, so that the plan has a
+    /// beginning; the walls let the robot through (GhostUntil, Optimus.Unstick).</summary>
+    private static void WayOut(Path p, double x, double y)
+    {
+        var (si, sj) = p.Cell(x, y);
+        if (!p.InGrid(si, sj) || !p.Blocked[sj * p.Nx + si]) return;
+        const int R = 24;                       // 6 m
+        int bi = 0, bj = 0, best = int.MaxValue;
+        for (int dj = -R; dj <= R; dj++)
+            for (int di = -R; di <= R; di++)
+                if (di * di + dj * dj < best && p.Free(si + di, sj + dj)) { best = di * di + dj * dj; bi = di; bj = dj; }
+        if (best == int.MaxValue) return;
+        int n = Math.Max(1, (int)Math.Ceiling(Math.Sqrt(best) * 2));
+        for (int k = 0; k <= n; k++) ClearRound(p, x + bi * Cell * k / n, y + bj * Cell * k / n, 0.3);
+    }
+
+    /// <summary>How far on the map, whatever the slope between them.</summary>
+    private static double Along(Path p, double3 a, double3 b)
+    {
+        var (ax, ay) = p.P(a);
+        var (bx, by) = p.P(b);
+        return Math.Sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay));
     }
 
     private static void ClearRound(Path p, double x, double y, double r)
@@ -254,6 +318,45 @@ internal static class Nav
                 double dx = qx - cx, dy = qy - cy;
                 if (Math.Abs(dx * ax + dy * ay) <= hx && Math.Abs(dx * bx + dy * by) <= hy) p.Blocked[j * p.Nx + i] = true;
             }
+    }
+
+    /// <summary>The buildings as they really are (Solids), over the boxes below: what stops a robot's body is on its map.</summary>
+    private static void DrawSolids(Path p)
+    {
+        foreach (BaseWorld.Site s in BaseWorld.Sites)
+        {
+            if ((s.Origin - p.O).Length() > 150 || Solids.Of(s) is not Solids.Grid g) continue;
+            double3 o = s.ToLocal(p.O);
+            double ax = double3.Dot(p.E1, s.Right), ay = double3.Dot(p.E1, s.Fwd), bx = double3.Dot(p.E2, s.Right), by = double3.Dot(p.E2, s.Fwd);
+            // only the cells over the building (12-25: every cell for every building, a plan cost it 60 times over)
+            double x0 = double.MaxValue, y0 = double.MaxValue, x1 = double.MinValue, y1 = double.MinValue;
+            foreach (int cx in new[] { 0, g.Nx })
+                foreach (int cy in new[] { 0, g.Ny })
+                {
+                    var (px, py) = p.P(s.ToCcf(new double3(g.X0 + cx * Solids.Cell, g.Y0 + cy * Solids.Cell, 0)));
+                    x0 = Math.Min(x0, px); x1 = Math.Max(x1, px); y0 = Math.Min(y0, py); y1 = Math.Max(y1, py);
+                }
+            var (i0, j0) = p.Cell(x0, y0);
+            var (i1, j1) = p.Cell(x1, y1);
+            for (int j = Math.Max(0, j0 - 2); j <= Math.Min(p.Ny - 1, j1 + 2); j++)
+                for (int i = Math.Max(0, i0 - 2); i <= Math.Min(p.Nx - 1, i1 + 2); i++)
+                {
+                    var (x, y) = p.Centre(i, j);
+                    if (g.WideAt(o.X + ax * x + bx * y, o.Y + ay * x + by * y)) p.Blocked[j * p.Nx + i] = true;
+                }
+        }
+    }
+
+    /// <summary>Is this place inside a building's solid parts, where no robot's middle can be?</summary>
+    public static bool InWall(double3 pos)
+    {
+        foreach (BaseWorld.Site s in BaseWorld.Sites)
+        {
+            if ((s.Origin - pos).Length() > 60 || Solids.Of(s) is not Solids.Grid g) continue;
+            double3 l = s.ToLocal(pos);
+            if (g.WideAt(l.X, l.Y)) return true;
+        }
+        return false;
     }
 
     private static void Rasterize(Path p, Optimus.Bot? self)

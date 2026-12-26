@@ -6,21 +6,6 @@ using KSA.Rendering.Lighting;
 
 namespace KittenJeb.Game;
 
-/// <summary>
-/// KSA gives every part light and every engine exhaust light a soft shadow (hard-coded), and each shadowed point light
-/// renders the scene around it into a cube map. the launch tower set brings 66 point lights (tower work lights, mount, chopsticks,
-/// ship QD) and a Super Heavy 33 exhaust lights a few metres apart, all next to the tower and launch mount geometry:
-/// light-system shadows cost ~10 fps at the pad (10-09: 21 -> 33 fps with them all off). Here:
-/// - ground equipment lights keep lighting exactly as before, without a shadow (small work lights, 32 m range);
-/// - with more than ExhaustAllUpTo engines lit only every 9th exhaust light casts a shadow (4 of 33, spread over the cluster): 33 soft
-///   shadows from almost the same point look like one. With fewer, all of them: the shadow is what keeps the light inside its bell. KSA's
-///   light sits 10 cm past the exit, 2 m of range; without a shadow it lit the bell's outside white through the wall (user 12-16, photos: two of
-///   the HLS's three RVacs glowing outside, "a veces bien a veces mal": the one good one was the 1 in 9).
-/// - a big bell (the vacuum Raptors, over BigBellM of exit radius) gets no exhaust light at all (Config.Starship.BigBellLight, 0 = none): the
-///   glow outside came back in the lunar braking (12-16 18:49, the ship's outside lights on). KSA has 25 shadows for every light in the scene,
-///   given by intensity x range2 / distance2, and these lights reach only 2 m; whether that is all of it is not proven (with its normals right
-///   the outside should not be lit from the exit at all). The fire inside the bell is the plume's own volume and stays.
-/// </summary>
 internal static class LightShadows
 {
     [ThreadStatic] private static bool _noShadow;

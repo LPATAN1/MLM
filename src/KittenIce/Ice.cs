@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using Brutal.Numerics;
 using KSA;
@@ -375,6 +375,7 @@ internal static class IceSystem
         double warp = 1;
         try { warp = Universe.GetSimulationSpeed(); } catch { }
 
+        Wear.Update();
         Seen.Clear();
         bool changed = false;
         try
@@ -430,9 +431,10 @@ internal static class IceSystem
         }
         if (changed) RenderMap = new Dictionary<Part, IcePart>(Parts);
 
-        if (now - _logAt > 10 || now < _logAt)
+        double wall = System.Environment.TickCount64 / 1000.0;          // real seconds: under warp 10 s of game time is every frame (12-25)
+        if (wall - _logAt > 10)
         {
-            _logAt = now;
+            _logAt = wall;
             foreach (var ice in Parts.Values) Log.Info($"ICE '{ice.Vehicle.Id}' {ice.Status}");
         }
     }
@@ -463,6 +465,7 @@ internal static class IceSystem
     public static void Clear()
     {
         AutoDefs.Clear();
+        Wear.Clear();
         foreach (var ice in Parts.Values) ice.Emitters.Release();
         Parts.Clear();
         RenderMap = new Dictionary<Part, IcePart>();

@@ -74,8 +74,6 @@ public sealed class StarshipSimVehicle
         return pos + side + 0.1 * surface;
     }
 
-    /// <summary>the old ship parts Starship-like flaps: fore pair 29 m2, aft pair 33 m2, hinged along the body at the sides,
-    /// folding towards the back (0 deg) and spreading in plane (90 deg).</summary>
     public static List<FlapModel> DefaultFlaps(double radius = 4.5)
     {
         var list = new List<FlapModel>();
@@ -197,8 +195,6 @@ public sealed class StarshipSimulation
     /// <summary>Real drag relative to the measured KSA curve (robustness tests: it varied 15-20 % between flights).</summary>
     public double DragError { get; set; } = 1;
 
-    /// <summary>The RCS cannot push against the velocity (the game's the old ship parts ship in its entry attitude: 6 trims, only the
-    /// forward ones fired).</summary>
     public bool RcsForwardOnly { get; set; } = true;
 
     private HullModel Hull => new(Vec3.UnitX, Vehicle.Length, Vehicle.Diameter, HullLiftScale);
@@ -237,7 +233,6 @@ public sealed class StarshipSimulation
             if (Guidance.Phase is LandingPhase.Landed or LandingPhase.Aborted) break;
             Host(cmd, out double attErr, out double bellyErr);
             _rcsAccel = RcsLateralAccel > 0 && cmd.Translate.LengthSquared > 1e-6 ? cmd.Translate.Normalized() * RcsLateralAccel : Vec3.Zero;
-            // as the game's the old ship parts ship in its entry attitude: no jets push it backwards along its path
             if (RcsForwardOnly && _rcsAccel.LengthSquared > 0 && Vec3.Dot(_rcsAccel, Vehicle.Velocity) < 0) _rcsAccel = Vec3.Zero;
             if (!_kicked && Kick != null)
             {
@@ -353,7 +348,6 @@ public sealed class StarshipSimulation
         if (dg.Length > maxDg) dg = dg.Normalized() * maxDg;
         v.Gimbal += dg;
 
-        // flaps: trim by phase (the old ship parts: belly 50 deg; flip: fore 0 / aft 90; landing: 90 all), then allocation
         if (belly || thrust <= 0) _flipDone = false;
         else if (attErrDeg <= 20 + 2 * v.Omega.Length * MathUtil.Rad2Deg) _flipDone = true;
         bool flipping = thrust > 0 && !_flipDone && attErrDeg > 20;   // as the game: the flip trim only once

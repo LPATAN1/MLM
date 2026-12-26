@@ -81,8 +81,9 @@ internal static class RendezvousLaunch
 
     /// <summary>The craft's name at liftoff, without the legtest tag and the staging suffixes ("FULLSTACKACTIVE_2" ->
     /// "FULLSTACKACTIVE").</summary>
+    /// <summary>... and a numbered ship's is its build's (S42 -> "STARLINK 58", mission menu).</summary>
     public static string CraftKey(string id) =>
-        System.Text.RegularExpressions.Regex.Replace(id.Replace("_LEGTEST", ""), @"(_\d+)+$", "");
+        KittenJeb.Core.Crafts.ShipNumber.CraftOf(Cfg.ShipCrafts, System.Text.RegularExpressions.Regex.Replace(id.Replace("_LEGTEST", ""), @"(_\d+)+$", ""));
 
     /// <summary>A craft's measured ascent (deg along the plane, s from T-0), else the last one measured.</summary>
     /// <summary>... and DR: how far its orbit's node ends from the plane through the pad at T-0 (deg; the ascent aims at the
@@ -94,6 +95,8 @@ internal static class RendezvousLaunch
     /// the 27 deg one to 269 km) - the nearest within AltTolKm and IncTolDeg, the right way (north / south) when given.</summary>
     public static (double Deg, double S, bool Own, double DR) AscentOf(string craft, double km = double.NaN, double incl = double.NaN, bool? north = null)
     {
+        // the cargo ship not flown from a pad yet: the HLS's ascent, the same tanks and engines on the same booster (12-25)
+        if (craft == "KJ_CARGO_STACK" && !Cfg.RdvAscents.ContainsKey(craft)) craft = "HLS_FULL_STACK";
         if (craft.Length > 0 && double.IsFinite(km) && double.IsFinite(incl))
         {
             double[]? m = null;

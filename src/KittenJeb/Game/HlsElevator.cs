@@ -620,13 +620,24 @@ internal static class HlsElevator
             foreach (Vehicle o in Program.VehiclesInFrame)
             {
                 if (o == v || o is KittenEva || o.IsDisposed || o.Orbit.Parent != v.Orbit.Parent || !Has(o)) continue;
-                double d = (o.Orbit.StateVectors.PositionCci - v.Orbit.StateVectors.PositionCci).Length();
+                // measured to the NOSE (the cabin), not to the vehicle's centre of mass: on the pad the HLS is one vehicle with the
+                // tower and its 383 000 t launch mount, its centre of mass ~113 m below the cabin (12-22: indoors kittens there were
+                // "in no HLS" - no decks held them and they fell through the ship to the ground; the same caught on the arms)
+                double d = (NoseCci(o) - v.Orbit.StateVectors.PositionCci).Length();
                 if (d < bestD) { bestD = d; best = o; }
             }
         }
         catch { }
         return best;
     }
+    /// <summary>Where the HLS's nose (its cabin) is, CCI; the vehicle's own position if it has none.</summary>
+    internal static double3 NoseCci(Vehicle o)
+    {
+        double3 c = o.Orbit.StateVectors.PositionCci;
+        if (Nose(o) is not Part np) return c;
+        return c + (np.PositionVehicleAsmb - o.CenterOfMassAsmb).Transform(o.GetAsmb2Cci());
+    }
+
     internal static Part? CagePart(Vehicle v) => Cage(v);
 
     private static Part? Nose(Vehicle v)
@@ -1038,9 +1049,10 @@ internal static class HlsElevator
                     float support = props.TotalMass * (float)kv.Value.Disturbances[0].GravitationMagnitude * (float)__instance.SimStep.DeltaTime;
                     __instance.BodyTerrainAccumulatedImpulse[kv.Key] = support;
                 }
-                if (!DiagAt.TryGetValue(k.Id, out double last) || now - last > 3)
+                double wallD = Environment.TickCount64 / 1000.0;       // real seconds, as above (12-25)
+                if (!DiagAt.TryGetValue(k.Id, out double last) || wallD - last > (k is KittenEva && Optimus.Is(k) ? 30 : 3))
                 {
-                    DiagAt[k.Id] = now;
+                    DiagAt[k.Id] = wallD;
                     // its body's height over what it stands on: on the ground KSA's own (the true standing height, to
                     // set HlsElevatorKittenHeight from - the kittens floated over the cage floor, user 10-28)
                     string hgt = "";

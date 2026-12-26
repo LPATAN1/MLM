@@ -280,7 +280,7 @@ internal static partial class HudKit
         Item.IngotFe => new Col(150, 150, 158, 255), Item.IngotAl => new Col(210, 214, 222, 255), Item.IngotTi => new Col(150, 170, 210, 255),
         Item.IngotSi => new Col(110, 130, 180, 255), Item.IngotAlSi => new Col(180, 196, 206, 255), Item.O2Bottle => new Col(235, 240, 250, 255), Item.H2Bottle => new Col(240, 90, 80, 255),
         Item.WaterBottle => new Col(80, 160, 250, 255), Item.FeedCrate => new Col(176, 128, 80, 255), Item.IronCrate => new Col(220, 80, 70, 255),
-        Item.TiO2Crate => new Col(235, 235, 240, 255), Item.AnorthiteCrate => new Col(90, 140, 240, 255),
+        Item.TiO2Crate => new Col(235, 235, 240, 255), Item.AnorthiteCrate => new Col(90, 140, 240, 255), Item.FoodCrate => new Col(120, 214, 110, 255),
         _ => BaseCatalog.Of(i).Zone switch { ZoneKind.Raw => Raw, ZoneKind.Processed => Proc, _ => Parts },
     };
 
@@ -289,6 +289,7 @@ internal static partial class HudKit
 
     internal static string IconOfBp(string id) => id switch
     {
-        "habitat" => "home", "solar" or "solar_t2" => "solar", "battery" or "battery_t2" or "battery_t3" => "battery", "nuke_mini" => "power", "lamp" => "power", "pad" => "pad", "plant" => "factory", "printer" => "printer", "charger" => "charger", "cells" => "factory", "refinery_t2" => "factory", "tank_sphere" => "drop", "pipe" => "drop", "solar_t3" => "solar", "lab_process" => "robot", "lab_science" => "home", _ => "build",
+        "asm_prospector" or "asm_excavator" or "asm_truck" or "asm_bwe" => "mine",
+        "habitat" => "home", "solar" or "solar_t2" => "solar", "battery" or "battery_t2" or "battery_t3" => "battery", "nuke_mini" => "power", "lamp" or "crate_link" => "power", "pad" => "pad", "plant" => "factory", "printer" => "printer", "drill_t1" or "drill_t2" => "mine", "splitter" => "drop", "charger" or "robot_charger" => "charger", "cells" => "factory", "refinery_t2" => "factory", "tank_sphere" => "drop", "pipe" => "drop", "solar_t3" => "solar", "lab_process" => "robot", "lab_science" => "home", "farm" => "drop", "fridge" => "stock", "robot_factory" => "robot", _ => "build",
     };
 }

@@ -389,8 +389,8 @@ internal static class HlsRope
         }
         rig.Grounded = rig.Pod.Situation.HasTerrainContact();
         DrawCables(hls, rig);
-        double now = KsaBridge.Now;
-        if (now - rig.LastLog >= 1.0)
+        double now = Environment.TickCount64 / 1000.0;           // real seconds: under warp a second of game time is every frame (12-25: 5000 lines in 6 min)
+        if (now - rig.LastLog >= (rig.Grounded ? 10 : 1.0))
         {
             rig.LastLog = now;
             try

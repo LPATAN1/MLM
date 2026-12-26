@@ -16,7 +16,7 @@ namespace KittenJeb.Game.Base;
 /// The window: what to build, every site with its stage, priority (1 first .. 5 last), pause, remove; the habitats' air, power and airlock;
 /// the robots' jobs; the stockpiles and the tool racks; and the DEBUG switches (user 11-10: build without materials, at once, fill the stockpiles).
 /// </summary>
-internal static class BaseUi
+internal static partial class BaseUi
 {
     public static bool Visible;
     private static readonly Dictionary<int, ImInputString> NameBufs = new();
@@ -50,12 +50,14 @@ internal static class BaseUi
     public static bool RtsFrame(Camera cam, IGameViewport vp, ImDrawListPtr dl, float2 mouse, bool overButton)
     {
         float2 p = vp.Position;
-        float bx = p.X + vp.Size.X * 0.5f + 90, by = p.Y + 78;
+        // a column of its own right of everything StarAntRts draws (LIFT / SET DOWN beside RTS, RAISE under it end at centre + 248):
+        // at +90 the button, its note and STOP / AUTO WORK sat on SET DOWN and RAISE (user 12-22)
+        float bx = p.X + vp.Size.X * 0.5f + 260, by = p.Y + 78;
         bool over = mouse.X >= bx && mouse.X <= bx + 90 && mouse.Y >= by && mouse.Y <= by + 34;
         dl.AddQuadFilled(new float2(bx, by), new float2(bx + 90, by), new float2(bx + 90, by + 34), new float2(bx, by + 34),
             Visible ? new ImColor8(60, 140, 230, 240) : new ImColor8(26, 30, 34, over ? (byte)245 : (byte)205));
         dl.AddText(new float2(bx + 18, by + 9), new ImColor8(255, 255, 255, 255), "BASE *");
-        dl.AddText(new float2(bx - 30, by + 38), new ImColor8(255, 190, 90, 230), "* EXPERIMENTAL, IN DEVELOPMENT");
+        dl.AddText(new float2(bx, by + 38), new ImColor8(255, 190, 90, 230), "* EXPERIMENTAL, IN DEVELOPMENT");
         if (over && ImGui.IsMouseClicked(ImGuiMouseButton.Left)) { Visible = !Visible; return true; }
         using (Perf.T("hud.tankpick")) GameHud.HoverTank = _placing.Length == 0 && !overButton && !ImGui.GetIO().WantCaptureMouse && StarAntRts.Body is Celestial hb ? TankUnder(cam, hb, mouse) : 0;
         // what every robot and machine is doing, over its head (11-19)
@@ -67,14 +69,15 @@ internal static class BaseUi
         if (sel.Count > 0)
         {
             int held = sel.Count(b => b.Hold), sent = sel.Count(b => b.AssignedSite != 0);
-            if (SmallBtn(dl, mouse, bx, by + 40, 110, "STOP WORK")) { Say($"{BaseJobs.Stop(sel)} robot(s) stopped: they stand by (AUTO WORK to give them back)"); return true; }
-            if (SmallBtn(dl, mouse, bx + 116, by + 40, 110, "AUTO WORK")) { Say($"{BaseJobs.Auto(sel)} robot(s) back to work, wherever needed"); return true; }
-            dl.AddText(new float2(bx, by + 72), new ImColor8(255, 255, 255, 220),
+            if (SmallBtn(dl, mouse, bx, by + 58, 110, "STOP WORK")) { Say($"{BaseJobs.Stop(sel)} robot(s) stopped: they stand by (AUTO WORK to give them back)"); return true; }
+            if (SmallBtn(dl, mouse, bx + 116, by + 58, 110, "AUTO WORK")) { Say($"{BaseJobs.Auto(sel)} robot(s) back to work, wherever needed"); return true; }
+            dl.AddText(new float2(bx, by + 90), new ImColor8(255, 255, 255, 220),
                 $"{sel.Count} Optimus: {sel.Count - held - sent} on auto, {sent} sent to a site, {held} on hold   (right click a site: work there)");
-            if (Hovering(mouse, bx, by + 40, 226, 28)) return true;
+            if (Hovering(mouse, bx, by + 58, 226, 28)) return true;
         }
         DrawOutlines(cam, vp, dl);
         if ((Visible || _placing == "pipe") && StarAntRts.Body is Celestial ob && _placing != "pipe") BaseFluids.Overlay(ob, dl, c => Screen(cam, ob, c), false);
+        if (StarAntRts.Body is Celestial coreBody) CoreMarks(cam, coreBody, dl, mouse);
         MiningUi.DrawMap(cam, vp, dl, mouse);
         if (_placing.Length == 0 || _placing.StartsWith("zone:") || _placing.StartsWith("area:")) BaseDraw.Ghost = null;
         if (_placing.Length == 0) return over || hud;
@@ -91,6 +94,25 @@ internal static class BaseUi
             if (ImGui.IsKeyDown(ImGuiKey.E)) _yaw -= 0.03;
         }
         if (_placing == "demolish") return Demolish(cam, dl, mouse, at, body);
+        if (_placing == "area:convert")
+        {
+            MiningWorld.Area? pa = MiningWorld.Areas.FirstOrDefault(a => a.Kind == "prospect" && a.Body == body.Id && a.Contains(at));
+            if (pa != null)
+            {
+                double3 rx = pa.Right * pa.Hx, fy = pa.Fwd * pa.Hy;
+                Poly(cam, body, dl, new[] { pa.Origin - rx - fy, pa.Origin + rx - fy, pa.Origin + rx + fy, pa.Origin - rx + fy }, new ImColor8(255, 160, 60, 255));
+                if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) { Say(MiningWorld.TurnIntoMine(pa)); _placing = ""; return true; }
+            }
+            dl.AddText(mouse + new float2(14, 14), new ImColor8(255, 255, 255, 230), pa != null ? $"click: turn {pa.Name} into a mine zone ({MiningWorld.Coverage(pa) * 100:0} % mapped)" : "click a prospecting area (right click: cancel)");
+            return true;
+        }
+        if (_placing == "area:core")                              // debug: a core hole without the kitten's work
+        {
+            string? no = RoomFor("drill_t1", body, at);
+            dl.AddText(mouse + new float2(14, 14), new ImColor8(255, 255, 255, 230), no ?? "click: DEBUG core hole, already studied (right click: cancel)");
+            if (no == null && ImGui.IsMouseClicked(ImGuiMouseButton.Left)) { Drills.Study(Drills.Cored(body, at, 1).Id); _placing = ""; }
+            return true;
+        }
         if (_placing.StartsWith("area:"))
         {
             // a prospecting area or a mine zone (MiningWorld), dragged out as a stockpile is
@@ -148,6 +170,9 @@ internal static class BaseUi
             return true;
         }
         Blueprint bp = BaseCatalog.Blueprints[_placing];
+        // a drill stands on a core hole and nowhere else: it jumps to the free one near the mouse (12-23)
+        Drills.Spot? hole = Drills.IsDrill(bp.Id) ? Drills.FreeSpot(body, at) : null;
+        if (hole != null) at = hole.At;
         // the finished building where it would go, every piece, tinted green (fits) or red (not) by KSA's own highlight (user 11-11: "enteramente verde
         // tipo el shape"). It follows the mouse every frame (moved as a whole, 11-11: rebuilt 8 times a second it looked like 3 fps); its pad is fitted
         // to the ground again once the mouse rests 0.15 s
@@ -169,7 +194,7 @@ internal static class BaseUi
             mg.Origin = dirAt * (body.MeanRadius + body.GetTerrainHeightFromDirCcf(dirAt, true) + _ghostLift);
             mg.Fwd = double3.Normalize(fwd - dirAt * double3.Dot(fwd, dirAt));
         }
-        string? why = Fits(bp, body, at, fwd);
+        string? why = Drills.IsDrill(bp.Id) && hole == null ? Drills.WhyNot(body) : Fits(bp, body, at, fwd);
         BaseDraw.GhostFits = why == null;
         dl.AddText(mouse + new float2(14, 14), new ImColor8(255, 255, 255, 230), why ?? $"{bp.Name}: left click to place (Q/E turn, right click cancel)");
         if (ImGui.IsMouseClicked(ImGuiMouseButton.Left) && why == null)
@@ -180,8 +205,10 @@ internal static class BaseUi
             if (bp.Id == "plant") MiningWorld.OnPlantPlaced(s);
             if (bp.Id == "printer") MiningWorld.OnPrinterPlaced(s);
             if (bp.Id == "refinery_t2") MiningWorld.MakeSlotsFor(s);
+            if (hole != null) Drills.OnPlaced(s, hole);
+            if (bp.Id == "splitter") MiningWorld.MakeSlotsFor(s);
             BaseDraw.ForgetGround();
-            Say($"{s.Name} placed: {bp.Stages.Count} stages, starting with the survey");
+            Say($"{s.Name} placed: {bp.Stages.Count} stages, starting with {(bp.Stages[0].Name == "Survey" ? "the survey" : "the " + bp.Stages[0].Name.ToLowerInvariant())}");
             _placing = "";
         }
         return true;
@@ -203,6 +230,13 @@ internal static class BaseUi
     private static double _ghostMovedAt, _ghostLift;
     private static double3 _ghostLastAt, _ghostLastFwd, _ghostFitAt, _ghostFitFwd;
 
+    /// <summary>Why a building could not stand here (null: it can), facing north.</summary>
+    internal static string? RoomFor(string id, Celestial body, double3 at)
+    {
+        double3 up = double3.Normalize(at), e = double3.Normalize(double3.Cross(new double3(0, 0, 1), up));
+        return Fits(BaseCatalog.Blueprints[id], body, at, double3.Normalize(double3.Cross(up, e)));
+    }
+
     private static string? Fits(Blueprint bp, Celestial body, double3 at, double3 fwd)
     {
         double3 up = double3.Normalize(at);
@@ -216,14 +250,16 @@ internal static class BaseUi
         }
         // up to 10 m of fill (11-11: 4 m stopped a 33 m pad on most lunar ground), its banks as gentle as it needs
         if (hi - lo > MaxFill) return $"too steep here: {hi - lo:0.0} m of fill to level it ({MaxFill:0} m at most)";
+        // a machine is put together on the bare ground, as it will stand on its wheels (12-23)
+        if (BaseCatalog.IsAsm(bp.Id) && hi - lo > Math.Max(0.35, bp.PadHalf.Y * 0.16)) return $"not flat enough to put a machine together: {hi - lo:0.0} m of difference";
         // each footprint as a circle round its corners, its sloped sides (berm) included (11-10: two pads' slopes ran through each other)
         double bermNew = bp.HasPad ? BaseWorld.BermFor(bp, hi - lo + bp.PadRaise + 0.35) : 0;
-        double rad = Math.Sqrt(bp.PadHalf.X * bp.PadHalf.X + bp.PadHalf.Y * bp.PadHalf.Y) * 0.85 + Math.Abs(bp.PadCentre.Y) + bermNew;
+        double rad = Math.Sqrt(bp.PadHalf.X * bp.PadHalf.X + bp.PadHalf.Y * bp.PadHalf.Y) * 0.85 + Math.Abs(bp.PadCentre.Y) + (Drills.IsDrill(bp.Id) ? Math.Abs(bp.PadCentre.X) : 0) + bermNew;
         foreach (Site s in Sites)
         {
             if (s.Kind == "pipe") continue;                  // a buried line: buildings may stand over it
             double r2 = s.Kind == "zone" ? Math.Sqrt(s.ZoneHx * s.ZoneHx + s.ZoneHy * s.ZoneHy) * 0.85
-                : Math.Sqrt(s.Bp.PadHalf.X * s.Bp.PadHalf.X + s.Bp.PadHalf.Y * s.Bp.PadHalf.Y) * 0.85 + Math.Abs(s.Bp.PadCentre.Y) + (s.Bp.HasPad ? Berm(s) : 0);
+                : Math.Sqrt(s.Bp.PadHalf.X * s.Bp.PadHalf.X + s.Bp.PadHalf.Y * s.Bp.PadHalf.Y) * 0.85 + Math.Abs(s.Bp.PadCentre.Y) + (Drills.IsDrill(s.Bp.Id) ? Math.Abs(s.Bp.PadCentre.X) : 0) + (s.Bp.HasPad ? Berm(s) : 0);
             if ((s.Origin - at).Length() < rad + r2 + 0.5) return $"too close to {s.Name}";
         }
         return null;
@@ -420,17 +456,14 @@ internal static class BaseUi
         byte pulse = (byte)(armed ? 160 + 95 * Math.Abs(Math.Sin(now * 6)) : 255);
         Poly(cam, body, dl, new[] { P(-hx, -hy), P(hx, -hy), P(hx, hy), P(-hx, hy) }, new ImColor8(255, 70, 50, pulse));
         string why = s.Hab != null && KittensInside(s, out _) > 0 ? "kittens inside: get them out first"
-                   : s.Bp.LandingPad && BasePads.Incoming(s) ? "a ship is coming down on it" : "";
-        string label = why.Length > 0 ? $"{s.Name}: {why}" : armed ? $"CLICK AGAIN TO REMOVE {s.Name.ToUpperInvariant()}" : $"remove {s.Name}?  (click)";
+                   : Dismantle.Blocked(s);
+        string label = why.Length > 0 ? $"{s.Name}: {why}" : s.Demolish ? (armed ? $"CLICK AGAIN TO KEEP {s.Name.ToUpperInvariant()}" : $"{s.Name} is being taken apart: keep it?  (click)")
+                     : armed ? $"CLICK AGAIN TO TAKE {s.Name.ToUpperInvariant()} APART" : $"take {s.Name} apart?  (click)";
         dl.AddText(mouse + new float2(16, 14), why.Length > 0 ? new ImColor8(255, 200, 80, 240) : new ImColor8(255, 120, 100, 245), label);
         if (!ImGui.IsMouseClicked(ImGuiMouseButton.Left) || why.Length > 0) return true;
         if (!armed) { _demolishArmed = s.Id; _demolishAt = now; return true; }
         _demolishArmed = 0;
-        string name = s.Name;
-        Remove(s);
-        BaseDraw.ForgetGround();
-        BasePower.Replan();
-        Say($"{name} removed");
+        Say(s.Demolish ? Dismantle.Cancel(s) : Dismantle.Begin(s));
         return true;
     }
 
@@ -461,7 +494,7 @@ internal static class BaseUi
     /// <summary>Over each site being built (any view, within 250 m): its name, stage, a bar for the stage and a thin one for the whole, robots on it, why it waits.</summary>
     public static void Overlay()
     {
-        if (Sites.Count == 0 || Program.ControlledVehicle == null) return;
+        if (Sites.Count == 0 || Program.ControlledVehicle == null || UI.Gui.Hidden) return;
         try
         {
             IGameViewport vp = Program.MainViewport;
@@ -486,7 +519,7 @@ internal static class BaseUi
                 float w = 170, x0 = p.X - w / 2, y0 = p.Y - 22;
                 dl.AddQuadFilled(new float2(x0 - 6, y0 - 4), new float2(x0 + w + 6, y0 - 4), new float2(x0 + w + 6, y0 + 46), new float2(x0 - 6, y0 + 46), new ImColor8(14, 16, 20, 190));
                 dl.AddText(new float2(x0, y0), new ImColor8(255, 255, 255, 240), $"{s.Name}");
-                dl.AddText(new float2(x0, y0 + 14), new ImColor8(255, 190, 90, 240), $"{s.Stage + 1}/{s.Bp.Stages.Count} {s.Current!.Name}");
+                dl.AddText(new float2(x0, y0 + 14), new ImColor8(255, 190, 90, 240), (s.Demolish ? "TAKING APART " : "") + $"{s.Stage + 1}/{s.Bp.Stages.Count} {s.Current!.Name}");
                 Bar(dl, x0, y0 + 30, w, 7, StageProgress(s), new ImColor8(255, 150, 40, 255));
                 Bar(dl, x0, y0 + 39, w, 3, Progress(s), new ImColor8(110, 200, 255, 255));
                 string wait = BaseJobs.Waiting(s);
@@ -558,6 +591,8 @@ internal static class BaseUi
         if (DebugFree || DebugInstant) Gui.TextColored(in Gui.Orange, $"DEBUG: {(DebugFree ? "free materials " : "")}{(DebugInstant ? "instant" : "")}");
         if (!StarAntRts.On) Gui.TextColored(in Gui.Muted, "Placing works in the RTS view (RTS button, top of the screen).");
         else Gui.TextColored(in Gui.Muted, "RTS: select robots and right click a site to send them to help there.");
+        bool tut = !Config.Current.TutorialOff;
+        if (ImGui.Checkbox("Tutorial of the first base", ref tut)) { if (tut) Tutorial.Restart(); else Tutorial.Finish(); }
         if (ImGui.BeginTabBar("basetabs"))
         {
             if (ImGui.BeginTabItem("BUILD")) { Build(); ImGui.EndTabItem(); }
@@ -608,6 +643,9 @@ internal static class BaseUi
     private static void SitesTab()
     {
         if (Sites.Count == 0) { ImGui.Text("Nothing yet: BUILD tab."); return; }
+        float lamps = (float)KittenJeb.Util.Config.Current.Starship.BaseLight;
+        if (ImGui.SliderFloat("Base lights brightness", ref lamps, 0.2f, 3f, "%.1f")) KittenJeb.Util.Config.Current.Starship.BaseLight = lamps;
+        if (ImGui.IsItemDeactivatedAfterEdit()) KittenJeb.Util.Config.Save();
         foreach (Site s in Sites.ToList())
         {
             ImGui.PushID(s.Id);
@@ -656,7 +694,12 @@ internal static class BaseUi
                 var (la, lo) = BasePads.LatLon(s);
                 Gui.TextColored(in Gui.Muted, FormattableString.Invariant($"landing site {la:0.00000}, {lo:0.00000}"));
             }
-            if (ImGui.SmallButton("remove")) { Remove(s); BaseDraw.ForgetGround(); return false; }
+            if (ImGui.SmallButton(s.Demolish ? "keep it" : "take apart"))
+            {
+                Say(s.Demolish ? Dismantle.Cancel(s) : s.Hab != null && KittensInside(s, out _) > 0 ? "kittens inside: get them out first" : Dismantle.Begin(s));
+                if (!Sites.Contains(s)) return false;
+            }
+            if (s.Demolish) { ImGui.SameLine(); if (ImGui.SmallButton("remove at once (parts to the store)")) { Dismantle.Now(s); return false; } }
         }
         return true;
     }
@@ -802,7 +845,7 @@ internal static class BaseUi
         }
         ImGui.Separator();
         ImGui.Text("Sites:");
-        foreach (Site s in Sites.Where(x => !x.Complete).ToList())
+        foreach (Site s in Sites.Where(x => x.Building).ToList())
         {
             ImGui.PushID(s.Id + 10000);
             ImGui.Text($"{s.Name}: {s.Current!.Name}");

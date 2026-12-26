@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Reflection;
 using HarmonyLib;
@@ -14,7 +14,7 @@ namespace KittenIce;
 /// </summary>
 internal static class IceRender
 {
-    private static FieldInfo? _batches, _parts, _temps, _tfis, _wets, _flags, _count;
+    private static FieldInfo? _batches, _parts, _temps, _tfis, _wets, _flags, _count, _model;
     public static int Written;
 
     public static bool Install(Harmony h)
@@ -30,6 +30,7 @@ internal static class IceRender
             _wets = AccessTools.Field(batch, "Wetness");
             _flags = AccessTools.Field(batch, "StateBitFlags");
             _count = AccessTools.Field(batch, "Count");
+            _model = AccessTools.Field(batch, "Model");
         }
         var compose = AccessTools.Method(t, "ComposeDynamic");
         if (_batches == null || _parts == null || _temps == null || _tfis == null || _wets == null || _flags == null || _count == null || compose == null)
@@ -45,6 +46,7 @@ internal static class IceRender
     {
         var map = IceSystem.RenderMap;
         var converted = IceConvert.Converted;
+        var worn = Wear.Map;
         if (map.Count == 0 && converted.Count == 0) return;
         try
         {
@@ -59,6 +61,7 @@ internal static class IceRender
                 var tfis = (float[])_tfis!.GetValue(b)!;
                 var wets = (float[])_wets!.GetValue(b)!;
                 var flags = (int[])_flags!.GetValue(b)!;
+                int surf = worn.Count > 0 && _model?.GetValue(b) is PartModelDynamic model ? Wear.Surface(model) : 0;
                 for (int i = 0; i < n && i < parts.Length; i++)
                 {
                     Part? p = parts[i];
@@ -73,8 +76,18 @@ internal static class IceRender
                         if (i < flags.Length) flags[i] &= 0xFFF;
                         continue;
                     }
+                    Wear.Code wear = default;
+                    bool hasWear = surf > 0 && worn.TryGetValue(p.FullPart, out wear);
                     if (!map.TryGetValue(p.FullPart, out var ice) || (ice.Body != null && ice.Body != p))
                     {
+                        if (hasWear)
+                        {
+                            (temps[i], tfis[i], float w) = IceShader.WithWear(Wear.Bare.t, Wear.Bare.f, Wear.Bare.w, surf, Wear.Piece(p, wear.Kind), wear.Dose, wear.Seed);
+                            if (i < wets.Length) wets[i] = w;
+                            if (i < flags.Length) flags[i] = (flags[i] & 0xFFF) | Wear.Bare.flags;
+                            Written++;
+                            continue;
+                        }
                         // a tank we made dynamic: KSA's own frost would cover it whole whatever it holds
                         if (converted.Contains(p.FullPart.Template) && temps[i] < 0) temps[i] = 0;
                         continue;
@@ -84,6 +97,18 @@ internal static class IceRender
                     if (i < wets.Length) wets[i] = ice.PackedW;
                     // KSA's own flags use the low bits (highlight, selection...); ours ride above bit 12
                     if (i < flags.Length) flags[i] = (flags[i] & 0xFFF) | ice.PackedFlags;
+                    if (hasWear && ice.PackedT < 0)
+                    {
+                        (temps[i], tfis[i], float w) = IceShader.WithWear(ice.PackedT, ice.PackedF, ice.PackedW, surf, Wear.Piece(p, wear.Kind), wear.Dose, wear.Seed);
+                        if (i < wets.Length) wets[i] = w;
+                    }
+                    else if (hasWear)
+                    {
+                        // the ice switched off
+                        (temps[i], tfis[i], float w) = IceShader.WithWear(Wear.Bare.t, Wear.Bare.f, Wear.Bare.w, surf, Wear.Piece(p, wear.Kind), wear.Dose, wear.Seed);
+                        if (i < wets.Length) wets[i] = w;
+                        if (i < flags.Length) flags[i] = (flags[i] & 0xFFF) | Wear.Bare.flags;
+                    }
                     Written++;
                 }
             }

@@ -27,6 +27,8 @@ internal sealed class Act
     public double T;
     /// <summary>The crew role it belongs to (-1: any operator; the refinery T2's metal and slag operators, 11-17).</summary>
     public int Role = -1;
+    /// <summary>In a kitten's paws: "kitten" the farm's own (FarmHand), "you" the player's (SciInteract); "" for the robots.</summary>
+    public string Hand = "";
 }
 
 /// <summary>
@@ -49,7 +51,7 @@ internal abstract class Works
     public readonly List<string> Crew = new();
     public bool AutoCrew = true;
     public int Present;                      // crew at work now (BaseJobs.CrewWork)
-    public double CrewFactor => Math.Min(Present, CrewSize) / (double)CrewSize;
+    public double CrewFactor => CrewSize == 0 ? 1 : Math.Min(Present, CrewSize) / (double)CrewSize;
     /// <summary>How many Optimus run it (the T1 machines 2, the refinery T2 4: user 11-17).</summary>
     public virtual int CrewSize => 2;
     /// <summary>A role's kind: 0 carrying (logistics), 1 running the machine (its acts, loading, the control rounds).</summary>
@@ -227,7 +229,7 @@ internal sealed class Printer : Works
             new[] { A3(PrinterLayout.Pallet, 0, -0.22, 0.14), A3(PrinterLayout.Pallet, 0, 0.22, 0.14), A3(PrinterLayout.Pallet, 0, -0.22, 0.48), A3(PrinterLayout.Pallet, 0, 0.22, 0.48) },
             A(PrinterLayout.Pallet, 1.0, 0), PrinterLayout.Pallet),
         new("the printer's crucible", StationKind.In, new[] { Item.IngotFe, Item.IngotAl, Item.IngotTi, Item.IngotSi, Item.IngotAlSi },
-            Enumerable.Range(0, 4).Select(i => A3(PrinterLayout.Crucible, 0, 0, 1.0)).ToArray(), A(PrinterLayout.Crucible, 0, 1.05), PrinterLayout.Crucible, Hidden: true),
+            Enumerable.Range(0, 30).Select(i => A3(PrinterLayout.Crucible, 0, 0, 1.0)).ToArray(), A(PrinterLayout.Crucible, 0, 1.05), PrinterLayout.Crucible, Hidden: true),
         new("the printer's feedstock hopper", StationKind.In, new[] { Item.FeedCrate },
             Enumerable.Range(0, 4).Select(i => A3(PrinterLayout.Hopper, 0, 0, 1.0)).ToArray(), A(PrinterLayout.Hopper, 0, -1.05), PrinterLayout.Hopper, Hidden: true),
         new("the printer's build plate", StationKind.Out, Recipes.Select(r => r.Out).ToArray(),
@@ -250,6 +252,7 @@ internal sealed class Printer : Works
         new Recipe(Item.PvModule, new[] { (Item.IngotSi, 1), (Item.IngotAl, 1), (Item.FeedCrate, 1) }, 25, false, 9000),
         new Recipe(Item.BatteryT2, new[] { (Item.IngotFe, 4), (Item.IngotAl, 2), (Item.IngotSi, 1) }, 90, false, 9000),
         new Recipe(Item.BatteryT3, new[] { (Item.IngotFe, 16), (Item.IngotAl, 8), (Item.IngotSi, 4) }, 480, false, 9000),
+        new Recipe(Item.Hauler, new[] { (Item.IngotFe, 3), (Item.IngotAl, 2) }, 40, false, 9000),      // the mini hauler (12-23): cheap on purpose
         // T2 industry (user 11-17): the pipe sections, the cells' refractory and anodes, the T3 cassettes
         new Recipe(Item.PipeSection, new[] { (Item.IngotAl, 2), (Item.FeedCrate, 1) }, 30, false, 9000),
         new Recipe(Item.AnodeSet, new[] { (Item.IngotFe, 6), (Item.IngotAl, 1) }, 90, false, 9000),
@@ -257,6 +260,10 @@ internal sealed class Printer : Works
         new Recipe(Item.Refractory, new[] { (Item.FeedCrate, 4) }, 60, true, 7000),
         new Recipe(Item.Footing, new[] { (Item.FeedCrate, 3) }, 40, true, 7000),
         new Recipe(Item.PadTiles, new[] { (Item.FeedCrate, 4) }, 50, true, 7000),
+        // 12-23 (user: "hay varios materiales que no puedo construir con la impresora 3d que son vitales"): these two came only from the Earth, 14 and 1 in the
+        // starter cargo, and the later buildings take 23 and 2. Plausible with lunar stuff: coarse silicon power electronics, aluminium wiring; metal seals
+        new Recipe(Item.KitSystems, new[] { (Item.IngotSi, 4), (Item.IngotAl, 2), (Item.IngotFe, 1) }, 60, false, 9000),
+        new Recipe(Item.KitAirlock, new[] { (Item.IngotFe, 4), (Item.IngotAl, 2), (Item.IngotAlSi, 1) }, 90, false, 9000),
     };
     private static Recipe[]? _recipes;
     public static Recipe? RecipeOf(Item i) => Recipes.FirstOrDefault(r => r.Out == i);
@@ -265,6 +272,7 @@ internal sealed class Printer : Works
     public bool Auto = true;
     public Item Order;                       // what it is making now (None: nothing)
     public int Phase;                        // 0 gathering and loading, 1 the start asked for, 2 printing, 3 the part waits on the plate
+    public string Waiting = "";              // the materials it lacks for what is ordered (none in the stockpiles), for the HUD
     public double PrintT;                    // hours printed of this part
     public int Made;
 
@@ -272,6 +280,25 @@ internal sealed class Printer : Works
 
     public Recipe? Current => Order == Item.None ? null : RecipeOf(Order);
     public double Progress => Current is Recipe r ? Math.Clamp(PrintT / (r.Minutes * Research.M(Stat.PrintTime) / 60), 0, 1) : 0;
+
+    /// <summary>That many seconds of printing for the part on the plate (warp the real simulation cannot cover); what is left once it is done.</summary>
+    public double Advance(double seconds)
+    {
+        if (Phase != 2 || Current is not Recipe r) return seconds;
+        double use = Math.Clamp((r.Minutes * Research.M(Stat.PrintTime) / 60 - PrintT) * 3600, 0, seconds);
+        PrintT += use / 3600;
+        return seconds - use;
+    }
+
+    /// <summary>The queue as runs of the same part, for the screens: 39 racks in a row are one entry (12-24: only the first pieces were shown).</summary>
+    public List<(Item item, int n, int last)> Runs()
+    {
+        var l = new List<(Item item, int n, int last)>();
+        for (int i = 0; i < Queue.Count; i++)
+            if (l.Count > 0 && l[^1].item == Queue[i]) l[^1] = (Queue[i], l[^1].n + 1, i);
+            else l.Add((Queue[i], 1, i));
+        return l;
+    }
     public override bool Running => Phase == 2;
     public override bool Staffed(BaseWorld.Site s) => s.Complete;
     public override double2 Post(int role) => role == 0 ? new double2(-4.0, 3.2) : new double2(PrinterLayout.Console.X + 1.6, PrinterLayout.Console.Y - 0.7);
@@ -323,7 +350,7 @@ internal static class Crews
     public static IEnumerable<(BaseWorld.Site s, Works w)> All()
     {
         foreach (BaseWorld.Site s in BaseWorld.Sites)
-            if (MiningWorld.WorksOf(s) is Works w) yield return (s, w);
+            if (!s.Demolish && MiningWorld.WorksOf(s) is Works w) yield return (s, w);
     }
 
     public static bool IsCrew(Optimus.Bot b)

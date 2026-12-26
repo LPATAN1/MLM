@@ -266,6 +266,10 @@ internal static class BaseFluids
                     double take = Math.Min(left, Math.Max(0, HabO2Cap - h.O2StoreKg));
                     h.O2StoreKg += take; left -= take;
                 }
+        // the water splitters: their feed tank (12-23)
+        if (f == Fluid.Water)
+            foreach (NodeRef p in n.Ports)
+                if (left > 0 && Sites.FirstOrDefault(x => x.Id == p.Site) is Site ws && ws.Bp.Id == "splitter" && ws != from) left -= Drills.TakeWater(ws, left);
         foreach (var (s, t) in TanksOn(n, f).OrderBy(x => x.t.Order).ThenBy(x => x.s.Id))
         {
             if (left <= 0) break;

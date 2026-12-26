@@ -31,6 +31,7 @@ internal enum Stat
     LabSpeed,       // the labs' research speed
     T1Plant,        // the T1 plant's processes
     CastSpeed,      // the refinery's caster and refiner
+    FarmGrowth,     // the farms' crops
 }
 
 /// <summary>Who runs a research's experiments.</summary>
@@ -92,6 +93,9 @@ internal static class ResearchTree
         if (!n.Repeat) return;
         n.Name = $"{n.BaseName} {level + 1}";
         n.Days = Math.Round(n.BaseDays * Math.Pow(1.15, level), 1);
+        // what the next level adds to what there is now (+5 % of the first number each: level 11 of a time is -3 %, not -5 %)
+        double up = (1 + 0.05 * (level + 1)) / (1 + 0.05 * level);
+        n.Fx = n.Fx.Select(f => new Fx(f.S, Research.LowerBetter(f.S) ? 1 / up : up)).ToArray();
         n.Cost = n.BaseCost.Select(c => (c.item, (int)Math.Ceiling(c.n * (1 + 0.5 * level)))).ToArray();
     }
 
@@ -165,7 +169,7 @@ internal static class ResearchTree
         N("COLONY", 1, "c_industrial", "Industrial base", 30,
           "The plan for an industry that needs nothing from the Earth: the refinery T2, the solar masts, the sodium batteries. The colony's first big step.",
           "the robots run the furnace, the press and the console in turn while the plan is drawn up", new[] { Rig.Furnace, Rig.Press, Rig.Console },
-          pre: new[] { "c_regolith", "r_tools2", "p_thermal_t1" }, cost: new[] { C(Item.IngotFe, 4), C(Item.IngotAl, 4), C(Item.IngotSi, 2) }, gate: 2, needs: "t2");
+          pre: new[] { "c_regolith", "r_tools2", "p_thermal_t1" }, cost: new[] { C(Item.IngotFe, 4), C(Item.IngotAl, 4), C(Item.IngotSi, 2) }, unlock: new[] { "farm" }, gate: 2, needs: "t2");
 
         // ================================================================================================ TIER 2 - INDUSTRY (days 300-600)
         N("PROCESS", 2, "p_mre", "Industrial MRE cells", 40,
@@ -183,11 +187,11 @@ internal static class ResearchTree
         N("PROCESS", 2, "p_cryo", "Cryogenic storage", 25,
           "Spherical tanks with multilayer insulation and the cryocoolers, and the buried vacuum-jacketed lines between them.",
           "a test vessel chilled in the thermal-vacuum chamber, its boil-off weighed", new[] { Rig.Thermal, Rig.Console },
-          pre: new[] { "c_industrial" }, cost: new[] { C(Item.IngotAl, 4) }, unlock: new[] { "tank_sphere", "pipe" });
+          pre: new[] { "c_industrial" }, cost: new[] { C(Item.IngotAl, 4) }, unlock: new[] { "tank_sphere", "pipe", "splitter" });
         N("MINING", 2, "x_bwe", "Bucket-wheel excavation", 35,
           "A wheel that cuts as it turns, loading a conveyor: hundreds of tonnes an hour in regolith with no water and no air.",
           "bucket teeth run in the wear rig, a scale wheel turned in the pit; the robots take a sample run out in the field", new[] { Rig.Wear, Rig.Field, Rig.Console },
-          pre: new[] { "c_industrial" }, cost: new[] { C(Item.IngotFe, 6) }, unlock: new[] { "deliver:bwe", "deliver:truck" });
+          pre: new[] { "c_industrial" }, cost: new[] { C(Item.IngotFe, 6) }, unlock: new[] { "asm_bwe", "asm_truck", "drill_t2" });
         N("PROCESS", 2, "p_anode1", "Long-life inert anodes", 45,
           "Iridium-coated and ferrite anodes that do not burn in the oxide melt: the sets last far longer.",
           "an anode lowered into the white-hot mini cell, taken out, cut and looked at under the microscope", new[] { Rig.Furnace, Rig.Microscope, Rig.Tensile },
@@ -248,7 +252,7 @@ internal static class ResearchTree
         N("COLONY", 2, "c_solar_industry", "Solar industry", 60,
           "The plan for the big solar field: towers, a refinery running day and night with the cell bank, the LOX farm.",
           "a solar test cassette in the chamber, the furnace and the console busy", new[] { Rig.Thermal, Rig.Furnace, Rig.Console },
-          pre: new[] { "p_mre", "e_pv", "e_naion", "p_cryo" }, cost: new[] { C(Item.IngotSi, 6), C(Item.IngotAl, 6), C(Item.IngotFe, 6) }, gate: 3, needs: "t3");
+          pre: new[] { "p_mre", "e_pv", "e_naion", "p_cryo" }, cost: new[] { C(Item.IngotSi, 6), C(Item.IngotAl, 6), C(Item.IngotFe, 6) }, unlock: new[] { "robot_factory" }, gate: 3, needs: "t3");
 
         // ================================================================================================ TIER 3 - BIG SOLAR (days 600-900)
         N("POWER", 3, "e_hjt", "Heterojunction lunar silicon", 70,
@@ -314,7 +318,7 @@ internal static class ResearchTree
         N("SCIENCE", 3, "s_greenhouse", "Lunar greenhouse", 60,
           "Plants under pink LEDs in lunar regolith with nutrients: fresh food and a happier crew.",
           "a kitten tends the green racks under pink light", new[] { Rig.Greenhouse, Rig.Scope, Rig.Board },
-          pre: new[] { "s_crew_med" }, lab: LabKind.Science, fx: new[] { F(Stat.LabSpeed, 1.10) });
+          pre: new[] { "s_crew_med" }, lab: LabKind.Science, fx: new[] { F(Stat.LabSpeed, 1.10), F(Stat.FarmGrowth, 1.20) });
         N("SCIENCE", 3, "s_seismic", "Seismic network", 40,
           "Seismometers set out round the colony listen to the Moon's quakes: where the ground is firm for the big plants.",
           "a kitten carries a seismometer out, sets it down and walks back", new[] { Rig.Deploy, Rig.Board },

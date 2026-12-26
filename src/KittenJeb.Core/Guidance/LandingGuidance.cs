@@ -715,12 +715,6 @@ public sealed class LandingGuidance
         Diag.Diverted = Diverted;
         Diag.StopDistance = k.AMax > k.GUp && k.VUpLocal < 0 ? k.VUpLocal * k.VUpLocal / (2 * (k.AMax - k.GUp)) : 0;
 
-        // Touching the ground ends every phase that is flying the vehicle down.
-        // KSA's contact flag also covers the ocean and can fire with a tall vehicle's bounds still well above
-        // the surface (seen: "contact" 22 m up near a coast -> engines cut -> fell): only believe it near the ground.
-        // the old part format-style: a part touching the ground (KSA terrain contact) or a leg pressing on it IS the ground,
-        // whatever the height estimate says (it can be metres off over pads and rough terrain). Only a sanity
-        // bound remains against spurious contacts high up.
         bool nearGround = System.Math.Min(k.HBottom, k.HGround) < 15.0;
         // Standing on something the height estimate does not know about (legs longer than thought, uneven
         // ground): contact held for a second while hardly moving up or down is a touchdown whatever the height.
@@ -3232,8 +3226,6 @@ public sealed class LandingGuidance
         bool inArms = Settings.CatchEntryHeight > 0 && _enteredArms;
         double kPos = System.Math.Min(0.35, kVel * TuneKp) * MathUtil.Clamp((hB - 2.0) / 8.0, inArms ? 0.5 : 0.0, 1.0) * TerminalPosGainScale;
         if (tAtt > 1.2) tiltMax = System.Math.Min(tiltMax, 12 * MathUtil.Deg2Rad);
-        // a ship coming down to the chopsticks stays nearly upright and steady (the the old ship parts kOS catch script: guidance
-        // dominated by "up", corrections clamped and damped); 12 deg of tilt made it sway (10-03 drop tests)
         if (TerminalMaxTiltDeg > 0) tiltMax = System.Math.Min(tiltMax, TerminalMaxTiltDeg * MathUtil.Deg2Rad);
         // Translation time used up: stop chasing the target, just null the drift and set down.
         // Hovering costs propellant: never plan to hover longer than the tanks allow (keep ~8 s to set down).
@@ -3336,8 +3328,6 @@ public sealed class LandingGuidance
         else
         {
             if (Phase == LandingPhase.Hover) SetPhase(LandingPhase.Terminal, s.Time, "final descent");
-            // the classic autopilot-style final: slow down to the touchdown speed ~3 m up and hold it until the ground is
-            // actually felt (contact), whatever the height estimate says - never cut on height alone.
             vUpDes = -(Settings.TouchdownSpeed + Settings.TerminalDescentSlope * System.Math.Max(hB - 3.0, 0));
             vUpDes = System.Math.Max(vUpDes, -Settings.GateSpeed * 1.2);
             // tower catch: never go down between the arms off-centre (5 m off, a booster hit a chopstick and wrecked
@@ -3419,17 +3409,6 @@ public sealed class LandingGuidance
     private Vec3 _centreCmd = Vec3.Zero, _centreBias = Vec3.Zero;
     private double _centreT = double.NaN;
 
-    /// <summary>
-    /// The ship's terminal centring. Every sharp lean change first shoves it the wrong way: the engines swing the base
-    /// out to start the turn (lateral accel ~ -0.8 x thrust accel x angular accel / 100, deg/s2; and each degree of
-    /// held lean pushes ~2x its thrust share - fits on the 10-04 and 10-10 12 km drops, tools/burn_lateral.py). The
-    /// terminal law's thrust-model lead made the lean command chatter +-3-7 deg every second; the wag fed the
-    /// sway and the 10-10 drop slid from 5 m to 16 m off above the the old tower set arms and into the tower. Here: a damped
-    /// position + velocity loop (natural frequency 0.25 rad/s, damping 1), the lean gain as measured, the side
-    /// push nobody models observed and leaned against (5 s filter), and the lean changed gently (4 deg/s).
-    /// tools/terminal_sim.py: within 0.5 m in all 162 cases (lean gain x0..x2 of the fit, wag x0.5..x2, delay 0.3 /
-    /// 0.6 s, steady push +-0.3 m/s2); the old law ended 11-20 m off in them.
-    /// </summary>
     private Vec3 ShipCentringAccel(in VehicleState s, in Kin k, double gUp, double tiltMax)
     {
         const double wn = 0.25, zeta = 1.0, leanGain = 2.0, slewDeg = 4.0, biasTau = 5.0;

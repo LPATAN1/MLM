@@ -32,6 +32,10 @@ internal static class Warehouse
 {
     public enum Phase { Up, Closing, Away, Opening }
 
+    /// <summary>What the idle Optimus carry down from the stockpiles (12-23, BaseJobsStore): nothing, all but a stack of each, all.</summary>
+    public enum Stow { Off, KeepStack, All }
+    public static Stow Mode;
+
     public sealed class Lift
     {
         public Phase Phase;
@@ -41,7 +45,8 @@ internal static class Warehouse
         public string Status = "";
     }
 
-    public const double DoorS = 2.5, AwayS = 8.0, IdleS = 12, KeepUpS = 180;
+    public const double DoorS = 2.5, AwayS = 8.0, IdleS = 12, KeepUpS = 180, KeepUpBusyS = 45;
+    private static double _frameS;
     private static readonly Dictionary<int, Lift> Lifts = new();
 
     public static bool IsStore(Site s) => s.Bp.Id == "warehouse";
@@ -66,13 +71,14 @@ internal static class Warehouse
         return true;
     }
 
-    public static void Forget() => Lifts.Clear();
+    public static void Forget() { Lifts.Clear(); Mode = Stow.Off; }
 
     /// <summary>Every frame (game seconds).</summary>
     public static void Update(double dt)
     {
         if (dt <= 0) return;
         double now = KsaBridge.Now;
+        _frameS = dt;
         foreach (Site s in Sites)
         {
             if (!IsStore(s) || !s.Complete) continue;
@@ -93,10 +99,12 @@ internal static class Warehouse
             case Phase.Up:
             {
                 l.Door = 0;
+                // left over on the deck and nobody coming for it: back down, sooner when the lift is wanted for something else
+                double keepUp = l.Requests.Count > 0 || Mode != Stow.Off ? Math.Max(KeepUpBusyS, 4 * _frameS) : KeepUpS;
                 foreach (Slot x in s.Slots)
                 {
                     if (x.Count <= 0 && x.Incoming == 0 && x.Reserved == 0) { x.Lifted = false; if (x.Count <= 0) x.Item = Item.None; }
-                    if (x.Lifted && now - l.UpAt > KeepUpS && x.Reserved == 0) x.Lifted = false;        // nobody came for it: it goes back down
+                    if (x.Lifted && now - Math.Max(l.UpAt, l.LastChange) > keepUp && x.Reserved == 0) x.Lifted = false;        // nobody came for it: it goes back down
                 }
                 bool busy = s.Slots.Any(x => x.Incoming > 0 || x.Reserved > 0);
                 bool waiting = s.Slots.Any(x => x.Lifted && x.Count > 0);

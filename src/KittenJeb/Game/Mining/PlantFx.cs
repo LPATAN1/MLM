@@ -40,6 +40,14 @@ internal static partial class PlantFx
         Grains.Add(new Grain { Body = body.Id, Ccf = at, Vel = vel, FloorR = r - floorBelow, Scale = scale, Model = model < 0 ? G.FxGrain : model, Life = life });
     }
 
+    /// <summary>Welding sparks off a point of a site (the robot factory's arms): n of them this frame.</summary>
+    internal static void Sparks(Celestial body, BaseWorld.Site s, double3 local, double n)
+    {
+        double3 at = s.ToCcf(local), up = s.Up;
+        for (int k = Count(n, 1); k > 0; k--)
+            Spawn(body, at, up * U(-0.2, 1.0) + s.Right * U(-0.8, 0.8) + s.Fwd * U(-0.8, 0.8), Math.Max(0.1, local.Z - 0.05), (float)U(0.25, 0.6), G.FxGlow, U(0.3, 0.9));
+    }
+
     /// <summary>n per second of emission over dt, as a whole number this frame (the rest carried by chance).</summary>
     private static int Count(double perSecond, double dt) { double n = perSecond * dt; int k = (int)n; if (Rng.NextDouble() < n - k) k++; return k; }
 
@@ -85,7 +93,7 @@ internal static partial class PlantFx
     /// <summary>The emitters: from the machines and from each running refinery and printer.</summary>
     private static void Emit(double dt)
     {
-        EmitHaul(dt);
+        EmitHaul(dt); EmitDrills(dt);
         EmitT2(dt);
         foreach (Machine m in All)
         {
@@ -176,6 +184,7 @@ internal static partial class PlantFx
             else if (PrinterOf(s) is Printer pr) PrinterDraw(s, pr, t, w, vp, frame);
         }
         LabFx.Draw(cam, vp, frame);
+        FarmFx.Draw(cam, vp, frame);
         foreach (Grain g in Grains)
         {
             if (Universe.CurrentSystem == null || !Universe.CurrentSystem.All.TryGet(g.Body, out Astronomical? a) || a is not Celestial b) continue;
@@ -380,6 +389,7 @@ internal static partial class PlantFx
 
     public static void Lights(Camera cam, IViewport vp)
     {
+        try { FarmFx.Lights(cam, vp); } catch (Exception ex) { KittenJeb.Util.Log.Debug($"farm lights: {ex.Message}"); }
         try { LabFx.Lights(cam, vp); } catch (Exception ex) { KittenJeb.Util.Log.Debug($"lab lights: {ex.Message}"); }
         double t = KsaBridge.Now, wall = Environment.TickCount64 / 1000.0;
         void L(double4x4 w, double3 local, float range, float power, float3 col)

@@ -128,6 +128,7 @@ internal static partial class HabScreens
     private static void ColonyScreen(Glass g)
     {
         Header(g, "THE COLONY", $"TIER {Research.Tier}", Green);
+        if (Econ.Money.On && Button(14, g.VH - 44, g.VW - 28, 34, Econ.Findings.Label, Econ.Findings.Waiting >= 1, false, 14)) Toast($"results sent: +{Econ.Money.Str(Econ.Findings.Send("laboratory"))}");
         float y = 56;
         ResearchNode? gate = ResearchTree.List.FirstOrDefault(n => n.Gate > 0 && !Research.Done(n.Id));
         if (gate != null)

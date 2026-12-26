@@ -693,7 +693,7 @@ internal static partial class HlsScreens
             }
             (double h, double y, double z)? kitten = cv is KittenEva k2 ? HlsDecks.NoseLocal(host, k2) : null;
             bool click = !ImGui.GetIO().WantCaptureMouse && ImGui.IsMouseClicked(ImGuiMouseButton.Left);
-            float2 mouse = ImGui.GetMousePos();
+            float2 mouse = HlsCrew.Pointer();
             Sample(host);
             Occluders(host);
             _cw = null;

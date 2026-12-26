@@ -4,10 +4,6 @@ using KittenJeb.Core.Physics;
 
 namespace KittenJeb.Core.Guidance;
 
-/// <summary>
-/// One Starship flap as a flat plate whose centre and normal (body frame, relative to the CoM) are known across its
-/// travel (the converter samples the old ship parts's hinge every 15 deg).
-/// </summary>
 public sealed class FlapModel
 {
     public double[] Angles = System.Array.Empty<double>();
@@ -36,11 +32,6 @@ public sealed class FlapModel
     }
 }
 
-/// <summary>
-/// Starship attitude control through its flaps. The flaps are drag plates (the old ship parts: liftMultiplier 0): opening a flap
-/// adds drag at its position. A PD law gives the body torque the attitude needs; a damped least-squares allocation
-/// on the numerical flap Jacobian turns it into flap angles around a trim, within 0..90 deg.
-/// </summary>
 public static class FlapControl
 {
     /// <summary>Normal-force coefficient of a flat plate: ~1.28 sin a subsonic (Hoerner), 2 sin^2 a Newtonian
@@ -221,14 +212,6 @@ public static class FlapControl
         return (n2.Normalized(), b2, authority);
     }
 
-    /// <summary>
-    /// Glide by the flap MODEL: the tilt of the belly-first attitude that makes the flaps' force give the wanted lateral
-    /// acceleration. The flaps' lateral force under a tilt depends on their layout and angles (the old ship parts V3 at 30 deg pushes
-    /// one way, at 50-70 deg the other), so the old "force turns with the belly" rule glided the wrong way or not at
-    /// all. Finite differences of the real force over two small tilts about axes across the flow give a 2x2 Jacobian;
-    /// the tilt solves it, capped at maxTiltDeg. Body frame given by noseBody/bellyBody (the flap models' frame).
-    /// Returns the steered nose/belly and the lateral authority (m/s2) the smallest direction can count on.
-    /// </summary>
     public static (Vec3 nose, Vec3 belly, double authority) SteerBellyModel(Vec3 nose, Vec3 belly, Vec3 aeroAccel, Vec3 airVelocity,
         IReadOnlyList<FlapModel> flaps, double[] trim, double density, double mass, Vec3 noseBody, Vec3 bellyBody, double maxTiltDeg = 25,
         bool bankOnly = false, Vec3 up = default, HullModel hull = default, System.Func<Vec3, double, Vec3>? bodyAero = null)

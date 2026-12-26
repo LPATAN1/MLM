@@ -115,7 +115,6 @@ internal static partial class MainWindow
             Gui.Setting("Grid fin authority x", () => Config.Current.GridFinAuthority, x => Config.Current.GridFinAuthority = Math.Clamp(x, 0.1, 10), "%.1f", 0.1);
         }
 
-        // ---- Experimental the old part format aerodynamics ------------------------------------------------------------
         {
             var ac = Config.Current.Aero;
             bool en = ac.Enabled;
@@ -344,7 +343,6 @@ internal static partial class MainWindow
         }
     }
 
-    /// <summary>the old part format-style suspension of converted legs: tuning + live compression of every foot.</summary>
     private static void DrawSuspension(Vehicle v)
     {
         var cfg = Config.Current.Suspension;

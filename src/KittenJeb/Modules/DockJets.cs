@@ -6,16 +6,6 @@ using KSA;
 
 namespace KittenJeb.Modules;
 
-/// <summary>
-/// The jets of the two vehicles of a docking, flown by pulse time per thruster group (JetPulses) with KSA's own exact
-/// RCS model (each group's force and torque about the centre of mass; checked in game: legtest jetprobe=1, 19 groups
-/// of a the old ship parts ship within 0.1-0.5 mm/s and 1 %). KSA's flight computer is in MANUAL.
-///
-/// Every control period both vehicles' pulses come out of one bounded least-squares problem: the relative velocity
-/// change wanted (CCI), the rotation-rate change each vehicle wants (body), and a small price on propellant. It is
-/// one problem because a the old ship parts ship has no jet that pushes it backwards, and its port side is reached cleanly only by a
-/// few jet pairs (groups 7 + 10): the other ship's forward push gives the same relative change.
-/// </summary>
 internal sealed class DockJets
 {
     public const double Period = 0.1;               // s, one plan per period (about 6 physics steps)

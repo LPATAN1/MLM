@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Text;
 using System.Text.Json;
@@ -60,6 +60,15 @@ public sealed class Settings
     public float GlowFullFlux { get; set; } = 350000f;
     /// <summary>Below this airspeed (m/s) the air is not hot enough to ionise.</summary>
     public float IonisationSpeed { get; set; } = 2600f;
+    /// <summary>The gas (12-23, from SpaceX's pictures): heating where the first faint glow shows (3.8 kW/m2 = some 120 km at orbital speed, lower when
+    /// slower), where it is at its fullest, its brightness (x), thickness (x) and colours: on the wall, the layer, its outskirts.</summary>
+    public float GasStartFlux { get; set; } = 3800f;
+    public float GasFullFlux { get; set; } = 120000f;
+    public float GasBrightness { get; set; } = 1f;
+    public float GasThickness { get; set; } = 1f;
+    public float[] GasHotColor { get; set; } = { 1.0f, 0.62f, 0.40f };
+    public float[] GasColor { get; set; } = { 1.0f, 0.15f, 0.25f };
+    public float[] GasOuterColor { get; set; } = { 0.50f, 0.07f, 0.42f };
     /// <summary>Most volume segments used per vehicle.</summary>
     public int MaxSegments { get; set; } = 220;
 
@@ -89,6 +98,38 @@ public sealed class Settings
     /// <summary>The air decides the colour: these colours on Earth (and unknown worlds), built-in ones for CO2 (Mars,
     /// Venus), nitrogen-methane (Titan) and hydrogen (the giants).</summary>
     public bool PlanetColors { get; set; } = true;
+
+    /// <summary>The sea-level Raptors' plumes as in the photos of the real V3 (PlumeShader.cs); off = as before, at once.</summary>
+    public bool RaptorLook { get; set; }
+    /// <summary>KSA's fold of a plume that points into the wind (landing burns), for the Raptors; off = it ends sooner and opens out (PlumeWind.cs).</summary>
+    public bool RaptorFold { get; set; }
+    /// <summary>The V3 Raptors' heat glow (EngineGlow): the hot band of each bell, rising with burn time, fading once off.</summary>
+    public bool EngineGlow { get; set; } = true;
+    public float EngineGlowBrightness { get; set; } = 1f;
+    /// <summary>Frost on the cold upper engines on the pad before the first burn.</summary>
+    public bool EngineFrost { get; set; } = true;
+    public float EngineFrostOpacity { get; set; } = 1f;
+    /// <summary>Test only (photos of a lone engine): every Raptor at this heat / frost when 0 or more; -1 = off.</summary>
+    public float EngineTestHeat { get; set; } = -1f;
+    public float EngineTestFrost { get; set; } = -1f;
+    /// <summary>Hot staging marks on the booster's forward dome (HotStageScorch): the jets' glow live, heat tint, wear and soot after.</summary>
+    public bool HotStageScorch { get; set; } = true;
+    public float ScorchOpacity { get; set; } = 1f;
+    /// <summary>The burning gas spreading over the dome while the ship's jets hit it (raymarched).</summary>
+    public float SplashBrightness { get; set; } = 1f;
+    /// <summary>Test only: every plume mark at this dose when 0 or more; -1 = off.</summary>
+    public float ScorchTest { get; set; } = -1f;
+    /// <summary>Test only: every plume mark's flames held at this strength when 0 or more (photos of the splash); -1 = off.</summary>
+    public float SplashTest { get; set; } = -1f;
+
+    // ---- the launch pad's steam and water (PadFx.cs, fed by KittenJeb)
+    /// <summary>Raymarched steam clouds and ballistic water on the pad; off = the game's own particles.</summary>
+    public bool PadVolumes { get; set; } = true;
+    public float PadSteamBrightness { get; set; } = 1f;
+    public float PadSteamDensity { get; set; } = 1f;
+    /// <summary>How much steam (x): puffs per second.</summary>
+    public float PadSteamAmount { get; set; } = 1f;
+    public float PadWater { get; set; } = 1f;
 
     // ---- transonic vapour collars (Vapor.cs)
     public bool VaporEnabled { get; set; } = true;

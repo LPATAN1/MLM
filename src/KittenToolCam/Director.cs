@@ -574,11 +574,6 @@ internal static class Director
 
     private static double _shakePhase;
 
-    /// <summary>
-    /// Camera shake while the MAIN engines burn (engine on and throttle up: not the RCS - counting every nozzle, the RCS
-    /// of a belly-flopping ship shook the chase view, user 10-15): stronger close to the vehicle, scaled by the throttle,
-    /// a smooth rumble (two sine waves) rather than a new random jump every frame. Off by default, as in classic camera mods.
-    /// </summary>
     private static double3 Shake(Vehicle v, double dist)
     {
         if (S.ShakeMultiplier <= 0 || _camera == null || Inputs == null) return default;

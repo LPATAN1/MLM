@@ -9,9 +9,14 @@ internal static class SciSpriteSizes
     public static readonly Dictionary<string, (int W, int H)> Of = new()
     {
         ["bg_ground_top"] = (1168, 680),
+        ["bg_lab"] = (1168, 680),
         ["bg_moon"] = (1168, 680),
         ["bg_soil"] = (1168, 680),
         ["compass_rose"] = (512, 512),
+        ["core_case"] = (1400, 143),
+        ["core_rock"] = (1400, 107),
+        ["core_scanner"] = (367, 512),
+        ["core_string"] = (82, 768),
         ["core_tube_side"] = (384, 60),
         ["drill_side"] = (256, 512),
         ["dust_top"] = (512, 512),

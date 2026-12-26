@@ -1,11 +1,5 @@
 namespace KittenPlasma;
 
-/// <summary>
-/// The re-entry effect shaders, the old part format / Firefly style: every part mesh drawn again, additively, three times
-/// (layer 0: the glowing wrap on the walls facing the flow; layers 1 and 2: the trails - vertices on the sides and back
-/// stretched downstream with noise, a short bright one and a long faint one). Vehicle data (flow, intensity, size)
-/// comes from KittenPlasma's uniform buffer in set 8; the instance data and camera are KSA's own (sets 3 and 0).
-/// </summary>
 internal static class FxShaders
 {
     /// <summary>Common declarations; the vertex shader gets KSA's Shared.glsl and Camera.glsl inlined before it.</summary>
@@ -28,6 +22,15 @@ layout(set = 8, binding = 0) uniform FxBlock
     vec4 vapSun;         // xyz sun direction (KSA's world axes)
     vec4 vapVeh[16];     // 4 vapour vehicles x 4: centre+cover radius, flow+intensity, collar stations (3)+count, collar lengths (3)+seed
     FxVehicle veh[8];
+    vec4 glow;           // engine glow / frost (EngineGlow): x nozzle count, y first anchor, z glow brightness, w frost opacity
+    vec4 glowSphere;     // a sphere holding every nozzle drawn (+8 m): xyz centre (camera relative), w radius
+    vec4 scorch;         // hot-staging marks (HotStageScorch): x mark count, y first anchor, z opacity
+    vec4 padUp;          // pad water and steam (PadFx): xyz local up, w steam brightness
+    vec4 padSun;         // sunlight there (rgb, dimmed and warmed near the horizon), w first puff anchor
+    vec4 padSky;         // skylight there (rgb), w first water anchor
+    vec4 padLight[4];    // the fire's light: xyz place (camera relative), w strength
+    vec4 padQ;           // x steam quality 0..1 (fewer looks and less fine detail when the game runs slowly), y steam pixels per screen pixel
+    vec4 boosterUp;      // xyz the marked booster's own axis, up (the plumes lean with the ship: they are not it)
 } fx;
 
 // streak anchors: points on the band where the flow leaves the hull (camera-relative, KSA's world axes)

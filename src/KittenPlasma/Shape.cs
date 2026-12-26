@@ -72,7 +72,7 @@ internal sealed class VehicleShape
         Samples.Sort((x, y) => x.Key.CompareTo(y.Key));
     }
 
-    private static void AddMeshes(Part p, List<(Part, float3, float3, float3, float)> tris)
+    internal static void AddMeshes(Part p, List<(Part, float3, float3, float3, float)> tris)
     {
         try
         {
