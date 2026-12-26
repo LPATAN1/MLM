@@ -5,7 +5,7 @@
 A Starship mod pack for Kitten Space Agency. Launch Starship from a full-scale Starbase, catch both stages with the tower,
 deploy Starlink, refuel in orbit and fly the HLS to the Moon and back. Every flight can run on its own autopilot.
 
-> **MLM 1.1.0 only works with the latest version of the game: Kitten Space Agency 2026.12.16.6121 or newer.** Update the game first.
+> **MLM 1.1 only works with the latest version of the game: Kitten Space Agency 2026.12.16.6121 or newer.** Update the game first.
 > If you are still on 6067, use MLM 1.0.2.
 
 ## Highlights
@@ -131,7 +131,7 @@ When you drive a StarAnt yourself, it uses the normal flight keys: forward and b
 
 ## Installation
 
-1. Download `MLM-1.1.0.zip` from the [Releases](../../releases) page.
+1. Download `MLM-1.1.1.zip` from the [Releases](../../releases) page.
 2. Extract the zip.
 3. Open your game folder: `Documents/My Games/Kitten Space Agency/`.
 4. Copy the `mods` and `Vehicles` folders from the zip into it. Merge them with the folders that are already there.

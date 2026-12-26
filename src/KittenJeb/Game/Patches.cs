@@ -104,6 +104,7 @@ internal static class Patches
         VolumetricResolution.Apply(_harmony);
         ExhaustDiamonds.Apply(_harmony);
         BubbleMergeCache.Apply(_harmony);
+        SoundGuard.Apply(_harmony);
         VirtualConstellation.Apply(_harmony);
         VirtualConstellation.HookSaves(_harmony);
         StarAntSave.Hook(_harmony);
