@@ -59,6 +59,7 @@ internal static class StarbasePad
     public static int PadOf(Vehicle v)
     {
         if (v.Parent is not Celestial c || c.Id != "Earth") return -1;
+        if (GroundCrew.GroundHold.Is(v)) return GroundCrew.GroundOps.PadOf(v);          // on a stand beside the pad: not on it
         double3 p = v.GetPositionCci();
         if (p.Length() - c.MeanRadius > 1000) return -1;
         double3 d = p.Transform(c.GetCci2Ccf()).Normalized();
@@ -77,12 +78,45 @@ internal static class StarbasePad
         return Real.Value != null && PadOf(v) >= 0;
     }
 
+    /// <summary>Where the mount of a pad stands, in the site's frame (its height left out).</summary>
+    public static GroundCrew.GPose Home(int pad)
+    {
+        var (la, lo) = PadLatLon(pad);
+        Celestial c = GroundCrew.GroundSite.Earth!;
+        GroundCrew.GPose p = GroundCrew.GroundSite.Read(c.GetDirCcfFromLatLon(la, lo) * GroundCrew.GroundSite.Radius, new double3(0, 0, 1));
+        return new GroundCrew.GPose(p.E, p.N, 0, PadTurn(pad));
+    }
+
+    /// <summary>The pad a mount belongs to and has left: known by the way it faces (the two differ by 67 deg), for it may stand nearer to the other's pit. -1: it is in its place (to 0.25 m), or
+    /// it is none of them, set down by hand somewhere else.</summary>
+    internal static int Astray(GroundCrew.GPose here, GroundCrew.GPose a, GroundCrew.GPose b)
+    {
+        for (int i = 0; i < 2; i++)
+        {
+            GroundCrew.GPose h = i == 0 ? a : b;
+            if (Math.Abs(Math.IEEERemainder(here.H - h.H, 2 * Math.PI)) > 3 * Math.PI / 180) continue;
+            double off = Math.Sqrt((here.E - h.E) * (here.E - h.E) + (here.N - h.N) * (here.N - h.N));
+            return off is > 0.25 and < 1500 ? i : -1;
+        }
+        return -1;
+    }
+
     /// <summary>Distance from the planet's centre at which this vehicle's centre of mass puts the mount's ground plane on the ground (NaN
     /// unknown). With nothing under it the pad fell 0.4 m before it was anchored, and the grass covered its corners (12-17).</summary>
     public static double StandingRadius(Vehicle v, Part mount)
     {
-        if (v.Parent is not Celestial c) return double.NaN;
-        int pad = Math.Max(PadOf(v), 0);
+        double ground = (mount.PositionVehicleAsmb + new double3(GroundX, 0, 0).Transform(mount.Asmb2VehicleAsmb)).X, r = GroundRadius(v) + v.CenterOfMassAsmb.X - ground;
+        return double.IsFinite(r) ? r : double.NaN;
+    }
+
+    /// <summary>The ground's radius beside the pit of the pad a vehicle stands on.</summary>
+    public static double GroundRadius(Vehicle v)
+    {
+        return v.Parent is Celestial c ? GroundRadius(c, Math.Max(PadOf(v), 0)) : double.NaN;
+    }
+
+    public static double GroundRadius(Celestial c, int pad)
+    {
         var (pla, plo) = PadLatLon(pad);
         double3 up = c.GetDirCcfFromLatLon(pla, plo), east = double3.Cross(double3.UnitZ, up).Normalized(), north = double3.Cross(up, east);
         double h = double.NegativeInfinity;                               // beside the pit, as the scenery is drawn (DrawSite)
@@ -90,9 +124,7 @@ internal static class StarbasePad
         double3 e = east * ct + north * st, n = north * ct - east * st;
         foreach (double3 d in new[] { e, n, -e, -n })
             h = Math.Max(h, c.GetTerrainHeightFromDirCcf((up * c.MeanRadius + d * 75).Normalized()));
-        double ground = (mount.PositionVehicleAsmb + new double3(GroundX, 0, 0).Transform(mount.Asmb2VehicleAsmb)).X;
-        double r = c.MeanRadius + h + v.CenterOfMassAsmb.X - ground;
-        return double.IsFinite(r) ? r : double.NaN;
+        return double.IsFinite(h) ? c.MeanRadius + h : double.NaN;
     }
 
     /// <summary>The landmark (launch menu, plants kept off, scenery) and KSA's flat ground go where the site is.</summary>
@@ -164,6 +196,7 @@ internal static class StarbasePad
             if (terrain == null) return;
             _decalAdded = true;
             foreach (LocationReference l in ____template.Locations) if (IsSite(l)) { if (Real.Value != null) { MoveTo(l); Log.Info(FormattableString.Invariant($"starbase pad: site at its real place {SiteLat:0.00000},{SiteLon:0.00000}, turned {SiteTurn * 180 / Math.PI:0.0} deg")); } UseSite(l); }      // before the clutter takes its empty circles from it
+            DecalModifierReference? stock = null;
             if (Config.Current.Starship.StarbaseSite)
                 foreach (var mod in terrain.ProceduralModifiers.Modifiers)
                     if (mod is DecalModifierReference flat && flat.Key == StockDecal)
@@ -177,7 +210,15 @@ internal static class StarbasePad
                             AccessTools.Method(typeof(DecalModifierReference), "BuildFrame").Invoke(flat, null);
                         }
                         Log.Info("starbase pad: ground flattened out to 750 m for the launch site");
+                        if (Real.Value != null) stock = flat;
                     }
+            // the road to the factory and the factory's yard, level with the site (Ground/)
+            if (stock != null && StaticObject.Find("KJGO_ROAD") != null)
+            {
+                AddFlat(terrain, stock, "KJ_ROAD_Flat", -1700, -450, 1200);
+                AddFlat(terrain, stock, "KJ_FACTORY_Flat", -2900, -1200, 1300);
+                terrain.ProcessModifiers();
+            }
             string dir = TerrainDir;
             if (Real.Value is { } rp)
             {
@@ -200,6 +241,30 @@ internal static class StarbasePad
         {
             Log.Error("starbase pad: trench decal failed", ex);
         }
+    }
+
+    /// <summary>One more disc of flat ground at the site's level: KSA's own one again, elsewhere (east and north of Pad 2, m).</summary>
+    private static void AddFlat(TerrainReference terrain, DecalModifierReference like, string key, double east, double north, double radius)
+    {
+        try
+        {
+            var d = (DecalModifierReference)AccessTools.Method(typeof(object), "MemberwiseClone").Invoke(like, null)!;
+            double a = SiteLat * Math.PI / 180, o = SiteLon * Math.PI / 180, r = 6371000;
+            var at = new PoiReference();
+            double lat = a + north / r, lon = o + east / (r * Math.Cos(a));
+            foreach (var (x, v) in new[] { (at.Latitude, lat), (at.Longitude, lon) }) { x.Radians = v; x.OnDataLoad(KSA.Mod.Empty); }
+            AccessTools.PropertySetter(typeof(LocationReference), nameof(LocationReference.ForwardCcf))
+                .Invoke(at, new object[] { double3.Normalize(new double3(Math.Cos(lat) * Math.Cos(lon), Math.Cos(lat) * Math.Sin(lon), Math.Sin(lat))) });
+            d.Poi = at;
+            d.Key = key;
+            d.Radius = new DoubleReference(radius);
+            d.BiomeMask = uint.MaxValue;
+            AccessTools.Method(typeof(DecalModifierReference), "BuildFrame").Invoke(d, null);
+            if (!d.IsValid()) { Log.Warn($"starbase pad: {key} is not valid - the ground stays as it is there"); return; }
+            terrain.ProceduralModifiers.Modifiers.Add(d);
+            Log.Info(FormattableString.Invariant($"starbase pad: {key}, flat ground {radius:0} m round E {east:0} N {north:0}"));
+        }
+        catch (Exception ex) { Log.Error($"starbase pad: {key}", ex); }
     }
 
     private static void AddTrench(TerrainReference terrain, string file, string key, string map, double lat, double lon)
@@ -310,6 +375,23 @@ internal static class StarbasePad
         catch (Exception ex) { Log.Warn($"starbase pad: launch site not set: {ex.Message}"); }
     }
 
+    /// <summary>Distance from the planet's centre of the ground beside the cut: what the site, the road and the transporters stand on.</summary>
+    internal static double SiteRadius(Celestial celestial)
+    {
+        double now = Environment.TickCount64 * 1e-3;
+        if (!double.IsNaN(_siteRadius) && now - _siteRadiusAt <= 5) return _siteRadius;
+        double3 up = celestial.GetDirCcfFromLatLon(SiteLat, SiteLon), east = double3.Cross(double3.UnitZ, up).Normalized(), north = double3.Cross(up, east);
+        double ct = Math.Cos(SiteTurn), st = Math.Sin(SiteTurn);
+        (east, north) = (east * ct + north * st, north * ct - east * st);
+        double h = double.NegativeInfinity;
+        foreach (double3 d in new[] { east, north, -east, -north })
+            h = Math.Max(h, celestial.GetTerrainHeightFromDirCcf((up * celestial.MeanRadius + d * 75).Normalized()));
+        if (double.IsNaN(_siteRadius) && double.IsFinite(h)) Log.Info(FormattableString.Invariant($"starbase pad: launch site drawn at {h:0.00} m of terrain height"));
+        _siteRadius = celestial.MeanRadius + h;
+        _siteRadiusAt = now;
+        return _siteRadius;
+    }
+
     private static void DrawSite(LocationReference loc, IViewport viewport, Celestial celestial, int frameIndex)
     {
         if (_siteFailed) return;
@@ -325,17 +407,7 @@ internal static class StarbasePad
             double ct = Math.Cos(SiteTurn), st = Math.Sin(SiteTurn);          // the site turns with the pad
             (east, north) = (east * ct + north * st, north * ct - east * st);
             // the ground beside the cut, not the trench floor under the centre: the same flat the mount is placed on
-            double now = Environment.TickCount64 * 1e-3;
-            if (double.IsNaN(_siteRadius) || now - _siteRadiusAt > 5)
-            {
-                double h = double.NegativeInfinity;
-                foreach (double3 d in new[] { east, north, -east, -north })
-                    h = Math.Max(h, celestial.GetTerrainHeightFromDirCcf((up * celestial.MeanRadius + d * 75).Normalized()));
-                if (double.IsNaN(_siteRadius) && double.IsFinite(h)) Log.Info(FormattableString.Invariant($"starbase pad: launch site drawn at {h:0.00} m of terrain height"));
-                _siteRadius = celestial.MeanRadius + h;
-                _siteRadiusAt = now;
-            }
-            if (!double.IsFinite(_siteRadius)) return;
+            if (!double.IsFinite(SiteRadius(celestial))) return;
             double3 o = camera.EclToEgo(celestial.GetPositionEclFromCce(dir * _siteRadius));
             double3 u = up.Transform(ccf2Cce), e = east.Transform(ccf2Cce), n = north.Transform(ccf2Cce);
             var m = new double4x4(u.X, u.Y, u.Z, 0.0, e.X, e.Y, e.Z, 0.0, n.X, n.Y, n.Z, 0.0, o.X, o.Y, o.Z, 1.0);
@@ -343,6 +415,8 @@ internal static class StarbasePad
             // Pad 1's tower as scenery, only while no real one stands there
             if (Environment.TickCount64 - _pad1At > 500) { _pad1At = Environment.TickCount64; _pad1 ??= StaticObject.Find("KJSITE_Pad1"); _pad1Real = StarbaseTowers.At(1) != null; }
             if (!_pad1Real) _pad1?.UpdateRenderData(viewport, frameIndex, in m);
+            GroundCrew.GroundOps.Draw(viewport, celestial, frameIndex);
+            Starfactory.PlantOps.Draw(viewport, celestial, frameIndex);
         }
         catch (Exception ex)
         {

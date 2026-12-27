@@ -11,6 +11,10 @@ namespace KittenJeb.Game.Econ;
 internal static partial class Fleet
 {
     public const double Booster = 100e6, Ship = 100e6, Depot = 100e6, CargoShip = 150e6, Hls = 200e6, Sat = 1e6, Fill = 0.5e6;
+    /// <summary>An engine bought by itself. A vehicle's price has its engines in it: those that are already paid for come off.</summary>
+    public const double Raptor = 1e6, RaptorVac = 1.5e6;
+    /// <summary>Propellant of a whole stack, ship and booster (user 12-27: "unos 20M ambos"). A tanker's flight costs Fill.</summary>
+    public const double Propellant = 20e6;
     /// <summary>The flights that fill a ship in orbit for the Moon.</summary>
     public const int Tankers = 12;
 

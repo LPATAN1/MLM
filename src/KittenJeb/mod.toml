@@ -1,5 +1,5 @@
 name = "KittenJeb"
-assets = [ "Parts/Starlink/StarlinkAssets.xml", "Parts/Starlink/StarlinkParts.xml", "Parts/Starlink/StarlinkGameData.xml", "Parts/Starlink/StarlinkExhaust.xml", "Parts/Vent/VentExhaust.xml", "Parts/PadFx/PadFxEmitters.xml" ]
+assets = [ "Parts/Starlink/StarlinkAssets.xml", "Parts/Starlink/StarlinkParts.xml", "Parts/Starlink/StarlinkGameData.xml", "Parts/Starlink/StarlinkExhaust.xml", "Parts/Vent/VentExhaust.xml", "Parts/PadFx/PadFxEmitters.xml", "Parts/Suits/SuitAssets.xml" ]
 
 [StarMap]
 EntryAssembly = "KittenJeb"

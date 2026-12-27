@@ -172,7 +172,7 @@ internal static class LabFx
         }
         if (!s.Complete) return;
         for (int i = 0; i < sl.Crew.Count; i++)
-            if (!sl.Crew[i].Helmet) Put(G.SciHelmet, L.HelmetHook(i), Yaw(Math.PI), w, vp, frame);
+            if (!sl.Crew[i].Helmet && !Config.Current.KittenSuits) Put(G.SciHelmet, L.HelmetShelf(i) + new double3(0, 0.12, 0.25), Yaw(Math.PI), w, vp, frame);      // ours: HungSuits
         foreach (ScienceLab.Sci k in sl.Crew) DrawKitten(cam, s, body, k, vp, frame);
     }
 
@@ -301,7 +301,7 @@ internal static class LabFx
             task = ("AT " + st.name).ToUpperInvariant();
         }
         bool nowIn = Inside(here) || InAirlock(here), goIn = Inside(to);
-        double2 spot = L.HelmetSpot(i), hook = new(L.HelmetHook(i).X, L.HelmetHook(i).Y);
+        double2 spot = L.HelmetSpot(i), hook = new(L.HelmetShelf(i).X, L.HelmetShelf(i).Y);
         if (nowIn && !goIn && !k.Helmet) k.Steps.Enqueue(new ScienceLab.KStep(spot, hook, 6, "PUTTING THE HELMET ON", Helmet: 1));
         if (!nowIn && goIn && k.Helmet) k.Steps.Enqueue(new ScienceLab.KStep(spot, hook, 6, "TAKING THE HELMET OFF", Helmet: 0));
         else if (nowIn && goIn && k.Helmet) k.Steps.Enqueue(new ScienceLab.KStep(spot, hook, 6, "TAKING THE HELMET OFF", Helmet: 0));
@@ -343,10 +343,20 @@ internal static class LabFx
             SetHelmet(r, k.Helmet);
             var loco = new LocomotionState { Mode = LocomotionMode.Grounded, GroundSpeed = (float)k.Speed, GravityMagnitude = 1.62f, UprightAlignment = 1f, SupportRatio = 1f };
             var inputs = new KittenAnimInputs { MoveHeld = k.Speed > 0.05 };
-            r.UpdateRenderData(vp, frame, Program.GetPlayerDeltaTime(), float4x4.Pack(in m), double3.Zero, double3.Zero, in loco, in inputs);
-            if (!k.Measured) { k.Measured = true; Measure(k, r); }
+            // not here: KSA empties its lists of these meshes after this moment, and the kitten was never seen (12-26)
+            HungSuits.Later(vp, () =>
+            {
+                try
+                {
+                    r.UpdateRenderData(vp, frame, Program.GetPlayerDeltaTime(), float4x4.Pack(in m), double3.Zero, double3.Zero, in loco, in inputs);
+                    if (!k.Measured) { k.Measured = true; Measure(k, r); }
+                }
+                catch (Exception ex) { Stop(ex); }
+            });
         }
-        catch (Exception ex)
+        catch (Exception ex) { Stop(ex); }
+
+        static void Stop(Exception ex)
         {
             _kittensFailed = true;
             Log.Warn($"Research: the lab kittens cannot be drawn ({ex.GetType().Name}: {ex.Message}) - the research goes on without them");

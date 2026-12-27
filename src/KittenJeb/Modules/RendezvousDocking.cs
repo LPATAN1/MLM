@@ -33,6 +33,8 @@ internal sealed class RendezvousModule : AutopilotModule
         return true;
     }
 
+    public override bool Resumed() { Logic.Settings = Config.Current.Rendezvous; return true; }
+
     public override bool Tick(in VehicleState s, double dt)
     {
         if (!OrbitalTools.TryTarget(Vehicle, out var tr, out var tv, out var err))
@@ -355,6 +357,16 @@ internal sealed class DockingModule : AutopilotModule
         return true;
     }
 
+    public override bool Resumed()
+    {
+        Logic.Settings = Config.Current.Docking;
+        if (!PortMode) return true;
+        if (_ours == null || _theirs == null || _target == null) return false;
+        _jA ??= new DockJets(Vehicle);
+        _jB ??= new DockJets(_target);
+        return true;
+    }
+
     public override void OnDisengage()
     {
         Control.TranslationFlags = ThrusterMapFlags.None;
@@ -417,6 +429,14 @@ internal sealed class DockingModule : AutopilotModule
             Control.TranslationFlags = ThrusterMapFlags.None;
             Status = "Docking...";
             return !_ours!.Docked;
+        }
+        if (_target != null && _theirs != null && Followed.Now(_target, _theirs.Parent.FullPart, Vehicle) is var piece && !ReferenceEquals(piece, _target))
+        {
+            Log.Info($"'{Vehicle.Id}': DOCK: the port is in '{piece.Id}' now (was '{_target.Id}')");
+            ReleaseTarget();
+            _target = piece;
+            _jB = new DockJets(piece);
+            _holdB = piece.GetBody2Cci().Concatenate(DockJets.Lvlh(piece).Inverse());
         }
         if (_ours == null || _theirs == null || _target == null || _target.IsDisposed || _ours.Docked || _theirs.Docked || _jA == null)
         {

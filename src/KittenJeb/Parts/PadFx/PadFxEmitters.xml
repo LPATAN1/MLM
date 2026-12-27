@@ -832,4 +832,130 @@
     <Material Ref="KJ_PadFx_Drops" />
   </ParticleEmitter>
   <!-- /KJ_SITE -->
+  <ParticleEmitter Id="KJ_RaptorOut_Flash" Drag="0.6" Density="0.9">
+    <MaxParticles Value="5" />
+    <Mesh Ref="KJ_ParticleSphereHi" />
+    <Renderer>Volumetric</Renderer>
+    <ParticleUpdaters>
+      <ParticleUpdater>SimpleMovement</ParticleUpdater>
+      <ParticleUpdater>Age</ParticleUpdater>
+      <ParticleUpdater>LifetimeEnvelope</ParticleUpdater>
+      <ParticleUpdater>ModelMatrix</ParticleUpdater>
+    </ParticleUpdaters>
+    <SpawnMode>Burst</SpawnMode>
+    <EmitterSpawnLogic>Sphere</EmitterSpawnLogic>
+    <EmitterSize Value="0.5" />
+    <EmitterExtents X="0.7" Y="0" Z="0" />
+    <SpawnRate Value="5" />
+    <SpawnDuration Value="0.1" />
+    <InheritVelocity Value="true" />
+    <VehicleIsParent Value="false" />
+    <EmitterExtra X="0.1" Y="0.5" Z="1.2" W="0" />
+    <ParticleColor X="12" Y="6" Z="1.8" W="1" />
+    <ParticleColorShift X="0.05" Y="0.05" Z="0" />
+    <ParticleSpawnLogic>Fountain</ParticleSpawnLogic>
+    <ParticleLifespan X="0.35" Y="0.8" />
+    <ParticleSize X="1.6" Y="2.4" />
+    <ParticleVelocity X="22" Y="22" Z="22" />
+    <ParticleVelocityShift Value="9" />
+    <ParticleAngularVelocity X="0" Y="0" Z="0" />
+    <ScaleEnvelope Start="0.6" Peak="2.4" PeakAt="0.4" End="3.2" />
+    <AlphaEnvelope Start="1" Peak="0.7" PeakAt="0.15" End="0" />
+    <ColorStops MidAt="0.35">
+      <Start R="24" G="13" B="4" />
+      <Mid R="9" G="2.6" B="0.5" />
+      <End R="0.16" G="0.14" B="0.13" />
+    </ColorStops>
+  </ParticleEmitter>
+  <ParticleEmitter Id="KJ_RaptorOut_Sparks" Drag="0.5" Density="7800">
+    <MaxParticles Value="220" />
+    <Mesh Ref="ParticleSphere" />
+    <Renderer>SimpleColor</Renderer>
+    <ParticleUpdaters>
+      <ParticleUpdater>SimpleMovement</ParticleUpdater>
+      <ParticleUpdater>Age</ParticleUpdater>
+      <ParticleUpdater>ShrinkOverLifetime</ParticleUpdater>
+      <ParticleUpdater>ModelMatrix</ParticleUpdater>
+    </ParticleUpdaters>
+    <SpawnMode>Burst</SpawnMode>
+    <EmitterSpawnLogic>Sphere</EmitterSpawnLogic>
+    <EmitterSize Value="0.5" />
+    <EmitterExtents X="0.9" Y="0" Z="0" />
+    <SpawnRate Value="220" />
+    <SpawnDuration Value="0.1" />
+    <InheritVelocity Value="true" />
+    <VehicleIsParent Value="false" />
+    <EmitterExtra X="0" Y="0" Z="0" W="0" />
+    <ParticleColor X="16" Y="9" Z="3" W="1" />
+    <ParticleColorShift X="0.05" Y="0.05" Z="0" />
+    <ParticleSpawnLogic>Fountain</ParticleSpawnLogic>
+    <ParticleLifespan X="0.5" Y="2.2" />
+    <ParticleSize X="0.02" Y="0.06" />
+    <ParticleVelocity X="48" Y="48" Z="48" />
+    <ParticleVelocityShift Value="30" />
+    <ParticleAngularVelocity X="0" Y="0" Z="0" />
+  </ParticleEmitter>
+  <ParticleEmitter Id="KJ_RaptorOut_Bits" Drag="0.15" Density="7800">
+    <MaxParticles Value="12" />
+    <Material Ref="DebrisMetal" />
+    <Mesh Ref="ShrapnelA" />
+    <Renderer>PbrNoCull</Renderer>
+    <ParticleUpdaters>
+      <ParticleUpdater>SimpleMovement</ParticleUpdater>
+      <ParticleUpdater>Age</ParticleUpdater>
+      <ParticleUpdater>ModelMatrix</ParticleUpdater>
+    </ParticleUpdaters>
+    <SpawnMode>Burst</SpawnMode>
+    <EmitterSpawnLogic>Sphere</EmitterSpawnLogic>
+    <EmitterSize Value="0.5" />
+    <EmitterExtents X="0.8" Y="0" Z="0" />
+    <SpawnRate Value="12" />
+    <SpawnDuration Value="0.1" />
+    <InheritVelocity Value="true" />
+    <VehicleIsParent Value="false" />
+    <EmitterExtra X="0.25" Y="0.4" Z="0" W="0" />
+    <ParticleColor X="0.35" Y="0.31" Z="0.28" W="1" />
+    <ParticleColorShift X="0.05" Y="0.05" Z="0" />
+    <ParticleSpawnLogic>Fountain</ParticleSpawnLogic>
+    <ParticleLifespan X="5" Y="9" />
+    <ParticleSize X="0.18" Y="0.5" />
+    <ParticleVelocity X="26" Y="26" Z="26" />
+    <ParticleVelocityShift Value="12" />
+    <ParticleAngularVelocity X="12" Y="12" Z="12" />
+  </ParticleEmitter>
+  <ParticleEmitter Id="KJ_RaptorOut_Smoke" Drag="0.5" Density="0.95">
+    <MaxParticles Value="90" />
+    <Mesh Ref="KJ_ParticleSphereHi" />
+    <Renderer>Volumetric</Renderer>
+    <ParticleUpdaters>
+      <ParticleUpdater>SimpleMovement</ParticleUpdater>
+      <ParticleUpdater>Age</ParticleUpdater>
+      <ParticleUpdater>LifetimeEnvelope</ParticleUpdater>
+      <ParticleUpdater>ModelMatrix</ParticleUpdater>
+    </ParticleUpdaters>
+    <SpawnMode>Endless</SpawnMode>
+    <EmitterSpawnLogic>Sphere</EmitterSpawnLogic>
+    <EmitterSize Value="0.45" />
+    <EmitterExtents X="0.25" Y="0" Z="0" />
+    <SpawnRate Value="12" />
+    <SpawnDuration Value="0" />
+    <InheritVelocity Value="true" />
+    <VehicleIsParent Value="false" />
+    <EmitterExtra X="0.1" Y="0.3" Z="1.4" W="0" />
+    <ParticleColor X="0.3" Y="0.28" Z="0.27" W="1" />
+    <ParticleColorShift X="0.05" Y="0.05" Z="0" />
+    <ParticleSpawnLogic>Fountain</ParticleSpawnLogic>
+    <ParticleLifespan X="1.6" Y="3.0" />
+    <ParticleSize X="1.0" Y="1.7" />
+    <ParticleVelocity X="30" Y="30" Z="30" />
+    <ParticleVelocityShift Value="8" />
+    <ParticleAngularVelocity X="0" Y="0" Z="0" />
+    <ScaleEnvelope Start="0.7" Peak="2.2" PeakAt="0.4" End="4.5" />
+    <AlphaEnvelope Start="0.9" Peak="0.55" PeakAt="0.25" End="0" />
+    <ColorStops MidAt="0.12">
+      <Start R="6" G="2.2" B="0.5" />
+      <Mid R="0.34" G="0.31" B="0.29" />
+      <End R="0.55" G="0.54" B="0.54" />
+    </ColorStops>
+  </ParticleEmitter>
 </Assets>

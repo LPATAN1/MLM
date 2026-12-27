@@ -54,6 +54,10 @@ internal static class Patches
 
         HlsRing.Apply(_harmony);
         HlsPark.Apply(_harmony);
+        GroundCrew.GroundHold.Apply(_harmony);
+        GroundCrew.StackSwap.Apply(_harmony);
+        EngineModes.Apply(_harmony);
+        GroundCrew.GroundCam.Apply(_harmony);
         StarAnt.Apply(_harmony);
         NoVehicleSiblings.Apply(_harmony);
         VirtualAnts.Apply(_harmony);
@@ -68,8 +72,10 @@ internal static class Patches
         RegenScrubber.Apply(_harmony);
         Base.Fridges.Apply(_harmony);
         CabinAir.Apply(_harmony);
+        Suits.Apply(_harmony);
         BatteryEdit.Apply(_harmony);
         Sci.SciDraw.Apply(_harmony);
+        HungSuits.Apply(_harmony);
         Sci.SciCollide.Apply(_harmony);
         Sci.SciPlace.Apply(_harmony);
         WindowFocus.Apply(_harmony);
@@ -108,6 +114,8 @@ internal static class Patches
         VirtualConstellation.Apply(_harmony);
         VirtualConstellation.HookSaves(_harmony);
         StarAntSave.Hook(_harmony);
+        FlightMemo.Hook(_harmony);
+        OrderMemo.Hook(_harmony);
         OptimusCrate.Apply(_harmony);
         Optimus.Apply(_harmony);
         Base.BaseWorld.Apply(_harmony);
@@ -157,6 +165,9 @@ internal static class Patches
     /// <summary>Runs right before KSA snapshots a vehicle's controls for the next physics step.</summary>
     private static void PrepareWorkerPrefix(Vehicle __instance, SimStep simStep)
     {
+        OrderMemo.Apply(false);
+        try { GroundCrew.GroundHold.BeforeStep(__instance, simStep.DeltaTime); } catch (Exception ex) { Log.Debug($"ground hold: {ex.Message}"); }
+        try { Tower.BeforeStep(__instance); } catch (Exception ex) { Log.Debug($"tower crane: {ex.Message}"); }
         StarAnt.Physics(__instance, simStep.DeltaTime);
         StarAntCarry.CratePhysics(__instance, simStep.DeltaTime);
         try
@@ -177,6 +188,7 @@ internal static class Patches
             Tower.Update(__instance);
             PadEffects.Update(__instance);
             PlumeGround.Update(__instance);
+            RaptorFx.Update(__instance);
             PadLaunch.Update(__instance);
             PadLaunch.CheckRelease(__instance);
             EngineModes.Update(__instance);
@@ -197,6 +209,7 @@ internal static class Patches
             Perf.Add("aero", t); t = Perf.Start();
             // stage hand-over right away (from the UI frame alone it once took 13-18 s: the booster coasted unpowered)
             Separation.Update();
+            FlightMemo.Tick(__instance);
             if (Autopilots.TryGet(__instance, out var ap) && ap != null) ap.Tick();
             Perf.Add("autopilot", t);
         }
@@ -211,7 +224,7 @@ internal static class Patches
     {
         // in the RTS view the keys move the camera (user 11-05: they moved the ship as well)
         // (not an Optimus walking to its order: its forward is ours, not a key - 11-06 "no se mueven cuando estoy en modo RTS")
-        if (StarAntRts.On && !(__instance.ReadOnlyVehicle is KittenEva k && Optimus.Of(k)?.Goal != null)) manualControlInputs = default;
+        if (GroundCrew.GroundCam.On || StarAntRts.On && !(__instance.ReadOnlyVehicle is KittenEva k && Optimus.Of(k)?.Goal != null)) manualControlInputs = default;
         try
         {
             Vehicle v = __instance.ReadOnlyVehicle;

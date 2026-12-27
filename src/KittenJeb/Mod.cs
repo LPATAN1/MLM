@@ -171,10 +171,12 @@ public sealed class Mod
             if (!_legsApplied) ApplyLegStrength();
             if (!Ksa5707Fixes.PadsLastDone) Ksa5707Fixes.PadsLast();   // the templates were not loaded yet at start-up
             GlassShader.Apply();
+            Game.Starfactory.PlantShader.Apply();
             try { WindowFocus.Update(); HlsCrew.Update(); } catch (Exception ex) { Log.Debug($"hls crew: {ex.Message}"); }
             try { using (Perf.T("f.hls")) { HlsDecks.FrameUpdate(); CabinAir.Update(); HlsHelmet.Update(); HlsInteract.Update(); HlsScreens.Update(); } using (Perf.T("f.ant")) { StarAnt.DrawDisplays(); CargoLift.FrameUpdate(); } using (Perf.T("f.crates")) OptimusCrate.FrameUpdate(); using (Perf.T("f.optimus")) Optimus.FrameUpdate(); Game.Base.BaseWorld.FrameUpdate(); using (Perf.T("f.cratescreens")) CrateScreens.Update(); using (Perf.T("f.rts")) StarAntRts.Update(); } catch (Exception ex) { Log.Debug($"hls interact: {ex.Message}"); }
             try { using (Perf.T("f.science")) { Game.Sci.SciWorld.FrameUpdate(); Game.Sci.SciScreens.Update(); Game.Sci.SciInteract.Update(); } } catch (Exception ex) { Log.Debug($"science: {ex.Message}"); }
             if (!_selfTestDone && _legsApplied) RunSelfTest();
+            OrderMemo.Apply(true);
             Separation.Update();
             try { Starlink.Update(); } catch (Exception ex) { Log.Debug($"starlink: {ex.Message}"); }
             try { ConstellationControl.Update(); } catch (Exception ex) { Log.Debug($"constellation: {ex.Message}"); }

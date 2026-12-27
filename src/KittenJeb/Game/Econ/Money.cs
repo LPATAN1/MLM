@@ -48,6 +48,10 @@ internal static class Money
         public List<string> Programme { get; set; } = new();
         public int NextContract { get; set; } = 1;
         public double BoardAt { get; set; }
+        /// <summary>The transporters, the stands and what stands on them (Ground/GroundOps).</summary>
+        public GroundCrew.GroundSaved? Ground { get; set; }
+        /// <summary>What is being built in the Starfactory (Plant/PlantOps).</summary>
+        public Starfactory.PlantWorks? Works { get; set; }
     }
 
     public static Saved S = new();

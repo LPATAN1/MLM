@@ -164,6 +164,8 @@ internal static partial class BaseCatalog
 
     // the vault habitat (tools/hls/blender/base_props.py): R 2.75 m inside the ribs, 9 m long (6 bays of 1.5 m), airlock on +Y
     public const double RIn = 2.75, RibD = 0.16, ROut = RIn + RibD, Bay = 1.5, HalfLen = 4.5, AlW = 2.2, AlL = 2.4, DoorW = 1.0;
+    /// <summary>The habitat's two suit stations by the inner door, the lunar suit's and the cabin suit's: as near the door as they fit, the outer one's helmet under the vault.</summary>
+    public static readonly double[] SuitX = { -0.965, -1.70 };
     public static readonly double AlY = HalfLen + AlL / 2 + 0.04;          // the airlock module's middle
 
     static BaseCatalog()
@@ -334,8 +336,8 @@ internal static partial class BaseCatalog
         var it = new StageDef { Name = "Interior", Info = "food lockers, water tanks, a desk, two beds and a bunk bed" };
         it.Elements.Add(new ElementDef { Name = "lockers", Model = G.HabLockers, At = new double3(-2.05, 3.0, 0.05), Rot = Yaw(-Math.PI / 2), Needs = Item.KitInterior, Work = Work.Place, Seconds = 6, Spot = new double3(-0.9, 3.0, 0.05) });
         it.Elements.Add(new ElementDef { Name = "lockers", Model = G.HabLockers, At = new double3(-2.05, 1.6, 0.05), Rot = Yaw(-Math.PI / 2), Needs = Item.KitInterior, Work = Work.Place, Seconds = 6, Spot = new double3(-0.9, 1.6, 0.05) });
-        it.Elements.Add(new ElementDef { Name = "suit station", Model = G.HabSuit, At = new double3(-1.0, HalfLen - 0.08, 0.05), Rot = Yaw(Math.PI), Needs = Item.KitInterior, Tool = Tool.Driver, Work = Work.Bolt, Seconds = 6, Spot = new double3(-1.0, HalfLen - 1.1, 0.05) });
-        it.Elements.Add(new ElementDef { Name = "suit station", Model = G.HabSuit, At = new double3(-1.75, HalfLen - 0.08, 0.05), Rot = Yaw(Math.PI), Needs = Item.KitInterior, Tool = Tool.Driver, Work = Work.Bolt, Seconds = 6, Spot = new double3(-1.75, HalfLen - 1.1, 0.05) });
+        it.Elements.Add(new ElementDef { Name = "suit station", Model = G.HabSuit, At = new double3(SuitX[0], HalfLen - 0.08, 0.05), Rot = Yaw(Math.PI), Needs = Item.KitInterior, Tool = Tool.Driver, Work = Work.Bolt, Seconds = 6, Spot = new double3(-1.0, HalfLen - 1.1, 0.05) });
+        it.Elements.Add(new ElementDef { Name = "suit station", Model = G.HabSuit, At = new double3(SuitX[1], HalfLen - 0.08, 0.05), Rot = Yaw(Math.PI), Needs = Item.KitInterior, Tool = Tool.Driver, Work = Work.Bolt, Seconds = 6, Spot = new double3(-1.75, HalfLen - 1.1, 0.05) });
         it.Elements.Add(new ElementDef { Name = "water", Model = G.HabWater, At = new double3(1.70, 3.3, 0.05), Scale = new double3(0.75, 0.75, 0.75), Needs = Item.KitInterior, Work = Work.Place, Seconds = 5, Spot = new double3(1.1, 3.3, 0.05) });
         it.Elements.Add(new ElementDef { Name = "water", Model = G.HabWater, At = new double3(1.70, 2.7, 0.05), Scale = new double3(0.75, 0.75, 0.75), Needs = Item.KitInterior, Work = Work.Place, Seconds = 5, Spot = new double3(1.1, 2.7, 0.05) });
         it.Elements.Add(new ElementDef { Name = "desk", Model = G.HabDesk, At = new double3(-1.95, -0.3, 0.05), Rot = Yaw(Math.PI / 2), Needs = Item.KitInterior, Tool = Tool.Driver, Work = Work.Bolt, Seconds = 8, Spot = new double3(-0.8, -0.3, 0.05) });

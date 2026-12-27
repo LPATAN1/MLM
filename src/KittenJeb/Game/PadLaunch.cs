@@ -22,10 +22,35 @@ internal static class PadLaunch
         public Part? Mount, Sqd;
         public bool Released;
         public double IgnitionAt, FullAt, SqdAt, BqdAt, RetractAt, LiftoffAt = double.NaN;
+        public double Last = double.NaN;        // game time of the last look
+        public bool ToldDead;
         public string Status = "";
     }
 
     private static readonly ConditionalWeakTable<Vehicle, Seq> States = new();
+
+    /// <summary>The countdown goes on by this much at most in one frame.</summary>
+    public const double MaxStep = 0.25;
+
+    /// <summary>
+    /// How far the countdown's times move back so that no frame jumps over its steps. Launched at x600 (S66, 12-27) the step already under way was 10 s of game time: T-10 to T-3 in one
+    /// frame, the ignition judged 10 s old before it began, and the stack stood on the pad with its engines lit.
+    /// </summary>
+    internal static double Behind(double last, double now) => double.IsNaN(last) || now - last <= MaxStep ? 0 : now - last - MaxStep;
+
+    /// <summary>Real time from the first click.</summary>
+    private static void StopWarp(Vehicle v)
+    {
+        try
+        {
+            if (KSA.Universe.SimulationSpeed <= 1.0001) return;
+            double was = KSA.Universe.SimulationSpeed;
+            if (KSA.Universe.IsAutoWarpActive) KSA.Universe.AutoWarpStop(true);
+            KSA.Universe.SetNearestSimulationSpeed(1.0);
+            Log.Info($"'{v.Id}': PADB time warp x{was:0} stopped for the launch");
+        }
+        catch (Exception ex) { Log.Warn($"PADB warp: {ex.Message}"); }
+    }
 
     public static bool Detect(Vehicle v)
     {
@@ -86,6 +111,7 @@ internal static class PadLaunch
 
     public static void Start(Vehicle v)
     {
+        if (GroundCrew.GroundOps.WhyNoLaunch(v) is { Length: > 0 } why) { Econ.Money.Say($"'{v.Id}' cannot be launched: {why}.", false); return; }
         var s = States.GetOrCreateValue(v);
         s.Mount = s.Sqd = null;
         foreach (Part p in v.Parts.Parts)
@@ -96,6 +122,9 @@ internal static class PadLaunch
         s.T0 = KsaBridge.Now + CountdownSeconds;
         s.Step = 0;
         s.Released = false;
+        s.Last = KsaBridge.Now;
+        s.ToldDead = false;
+        StopWarp(v);
         LaunchSites.Record(v);
         RecordLaunch(v, s.T0);
         // the booster comes home (12-18: the trailer's stacks were launched without the per-vehicle box ticked and both boosters were
@@ -110,6 +139,25 @@ internal static class PadLaunch
             }
         }
         Log.Info($"'{v.Id}': PADB launch sequence - T-{CountdownSeconds:0}");
+    }
+
+    /// <summary>A loaded game's countdown (OrderMemo): the arms and hoses told again where they were going, and the water on.</summary>
+    internal static void Resumed(Vehicle v, List<string> on)
+    {
+        if (!States.TryGetValue(v, out var s) || double.IsNaN(s.T0) || s.Released) return;
+        if (s.Mount == null) { s.T0 = double.NaN; return; }
+        if (s.Step is >= 1 and < 11 && Tower.MechazillaOf(v) is { } mz) { Drive(mz, "ArmLeft", GroundCrew.ArmsLogic.LaunchOpen); Drive(mz, "ArmRight", GroundCrew.ArmsLogic.LaunchOpen); }
+        if (s.Step is 0 or 1) s.Step = 0;
+        if (s.Step >= 3 && !NoWater) PadEffects.Set(s.Mount, "pad_trench", true);
+        if (s.Step >= 4 && !NoWater) PadEffects.Set(s.Mount, "pad_deluge", true);
+        if (s.Step >= 7) Drive(s.Sqd, "Plate", 1);
+        if (s.Step >= 8) { Drive(s.Sqd, "Deck", 0); Drive(s.Sqd, "Slew", 1); }
+        if (s.Step >= 9) Drive(s.Mount, "Umbilical", 1);
+        if (s.Step >= 10) Drive(s.Mount, "Clamps", 1);
+        s.Last = KsaBridge.Now;
+        on.RemoveAll(x => x.StartsWith(v.Id + " ", StringComparison.Ordinal));
+        on.Add($"{v.Id} goes on with its launch");
+        Log.Info(System.FormattableString.Invariant($"'{v.Id}': PADB goes on after the load at T{-(s.T0 - KsaBridge.Now):+0.0;-0.0} s, step {s.Step}: {s.Status}"));
     }
 
     public static void Abort(Vehicle v)
@@ -133,7 +181,15 @@ internal static class PadLaunch
     public static void Update(Vehicle v)
     {
         if (!States.TryGetValue(v, out var s) || double.IsNaN(s.T0)) return;
-        double now = KsaBridge.Now, tm = s.T0 - now;
+        double now = KsaBridge.Now, behind = s.Released || s.Step >= 11 ? 0 : Behind(s.Last, now);
+        s.Last = now;
+        if (behind > 0)
+        {
+            s.T0 += behind; s.IgnitionAt += behind; s.FullAt += behind; s.SqdAt += behind; s.BqdAt += behind; s.RetractAt += behind;
+            if (LastLaunch is { } ll && ll.Craft == RendezvousLaunch.CraftKey(v.Id)) LastLaunch = (s.T0, ll.SiteCcf, ll.Body, ll.Craft);
+            if (behind > 1) Log.Info(System.FormattableString.Invariant($"'{v.Id}': PADB one frame took {behind + MaxStep:0.0} s of game time - the countdown waits for it"));
+        }
+        double tm = s.T0 - now;
         // the stack catches on something ~4 m up, ~0.9 s after the release, and wobbles (10-22 and 10-23 flights, also
         // with the clamps fully stowed): the physics shapes around it just before that height
         if (!double.IsNaN(s.LiftoffAt) && now - s.LiftoffAt >= 0.75)
@@ -146,17 +202,7 @@ internal static class PadLaunch
         // after the release (10-13 09:47 flight)
         if (!s.Released)
         {
-            try
-            {
-                if (KSA.Universe.SimulationSpeed > 1.0001)
-                {
-                    double was = KSA.Universe.SimulationSpeed;
-                    if (KSA.Universe.IsAutoWarpActive) KSA.Universe.AutoWarpStop(true);
-                    KSA.Universe.SetNearestSimulationSpeed(1.0);
-                    Log.Info($"'{v.Id}': PADB time warp x{was:0} stopped for the launch");
-                }
-            }
-            catch (Exception ex) { Log.Warn($"PADB warp: {ex.Message}"); }
+            StopWarp(v);
         }
         try
         {
@@ -170,6 +216,14 @@ internal static class PadLaunch
                 Drive(s.Sqd, "Slew", 0);
                 Drive(s.Sqd, "Deck", 1);
                 Drive(s.Sqd, "Plate", 0);
+                if (Tower.MechazillaOf(v) is { } mz)
+                {
+                    double was = Tower.Current(mz, "ArmLeft");
+                    Drive(mz, "ArmLeft", GroundCrew.ArmsLogic.LaunchOpen);
+                    Drive(mz, "ArmRight", GroundCrew.ArmsLogic.LaunchOpen);
+                    if (Tower.Current(mz, "Lift") > 0.2) Drive(mz, "Lift", 0.185);          // left low, wide open they would stand in the ship's umbilical arm: up to the catch height
+                    Log.Info(System.FormattableString.Invariant($"'{v.Id}': PADB chopsticks wide open for the launch (from {was:0.000} to {GroundCrew.ArmsLogic.LaunchOpen:0.000})"));
+                }
                 s.Step = 1;
                 s.Status = "pad connected";
             }
@@ -192,12 +246,16 @@ internal static class PadLaunch
                 if (s.Mount != null && !NoWater) PadEffects.Set(s.Mount, "pad_deluge", true);
                 s.Step = 4;
                 s.Status = "deluge: trench + deck";
+                // the tower's invisible shapes on the arms as they are drawn: in a loaded game they stand where the save's rest pose had them until a clip moves (S61 14:29:09: 10 of 43, 2.6 m off)
+                if (Tower.MechazillaOf(v) is { } arms) Log.Info($"'{v.Id}': PADB arms re-posed ({Tower.ReapplyClips(arms)} clips, {Tower.ForceColliderRefresh(v)} shapes) before the ignition");
                 Log.Info($"'{v.Id}': PADB deluge (deck)");
             }
             // ignition: the ascent autopilot's Super Heavy start-up (centre, inner ring, outer ring); everything on the
             // pad stays connected
-            if (s.Step == 4 && tm <= 3)
+            if (s.Step == 4 && tm <= 3 && tm > -20 && !ArmsClear(v)) s.Status = "waiting for the chopsticks to open";
+            else if (s.Step == 4 && tm <= 3)
             {
+                if (!ArmsClear(v)) { s.T0 = double.NaN; s.Status = "the chopsticks did not open - countdown stopped"; Econ.Money.Say($"'{v.Id}' stays on the pad: the tower's arms did not open.", false); if (s.Mount != null) { PadEffects.Set(s.Mount, "pad_trench", false); PadEffects.Set(s.Mount, "pad_deluge", false); } Log.Warn($"'{v.Id}': PADB {s.Status}"); return; }
                 s.Step = 5;
                 s.IgnitionAt = now;
                 s.Status = "ignition";
@@ -220,11 +278,13 @@ internal static class PadLaunch
                     Log.Info(string.Create(System.Globalization.CultureInfo.InvariantCulture,
                         $"'{v.Id}': PADB engines at 100 % ({burning} burning, {thrust / 1e6:0.0} MN) {now - s.IgnitionAt:0.0} s after ignition"));
                 }
-                else if (burning == 0 && now - s.IgnitionAt > 10)
+                else if (burning == 0 && now - s.IgnitionAt > 10 && !s.ToldDead)
                 {
-                    s.Step = 20;
+                    // held as long as nothing burns; should they light after all, it goes on from here: never a stack left on the mount with its engines lit
+                    s.ToldDead = true;
                     s.Status = "no ignition - hold";
-                    Log.Warn($"'{v.Id}': PADB no engines burning 10 s after ignition - not released");
+                    Log.Warn($"'{v.Id}': PADB no engines burning 10 s after ignition - held until they do");
+                    Econ.Money.Say($"'{v.Id}' stays on the pad: no engine lit.", false);
                 }
             }
             // 1-2 s at full thrust, then the ship QD: plate / hoses first, then the arm swings away (fast)
@@ -281,6 +341,14 @@ internal static class PadLaunch
         {
             Log.Warn($"PADB sequence: {ex.Message}");
         }
+    }
+
+    /// <summary>Both chopsticks stand wide open (or the tower has none).</summary>
+    private static bool ArmsClear(Vehicle v)
+    {
+        if (Tower.MechazillaOf(v) is not { } mz) return true;
+        foreach (string c in new[] { "ArmLeft", "ArmRight" }) if (Tower.Current(mz, c) > GroundCrew.ArmsLogic.LaunchOpen + 0.03) return false;          // no such clip: NaN, nothing to wait for
+        return true;
     }
 
     private static bool Done(Part? p, string clip, double at)

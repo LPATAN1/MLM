@@ -236,7 +236,7 @@ internal static partial class HlsPark
         foreach (object o in list)
         {
             if (o is VehicleUpdateState vs && vs.ReadOnlyVehicle is Vehicle v
-                && (IsParked(v) || vs.GetReadOnlyProps().Situation.IsOnRails() && (Tower.IsParked(v) || Rests(v) || Optimus.Frozen && (v is KittenEva k ? Optimus.FrozenNow(k) && Optimus.Is(k) : OptimusCrate.Is(v))))) continue;
+                && (IsParked(v) || vs.GetReadOnlyProps().Situation.IsOnRails() && (Tower.IsParked(v) || GroundCrew.GroundHold.Is(v) || Rests(v) || Optimus.Frozen && (v is KittenEva k ? Optimus.FrozenNow(k) && Optimus.Is(k) : OptimusCrate.Is(v))))) continue;
             return (o as VehicleUpdateState)?.ReadOnlyVehicle?.Id ?? "?";
         }
         return null;
@@ -264,7 +264,7 @@ internal static partial class HlsPark
                 if (v.IsDisposed || !v.HasPhysicsBubble || (_worker!.GetValue(v) as VehicleUpdateState)?.Bubble is not PhysicsBubble bub || !_looked.Add(bub)) continue;
                 if (_measured.Contains(bub)) continue;                                   // full last frame too: KSA has its cost
                 if (bub.NumVehicles < 2 || !v.Situation.HasAnyContact() || _states.GetValue(bub) is not IList list) continue;     // on the ground, in company
-                if (!JustParked && (_anyOn || _units > 0 || Tower.AnyParked) && NotParked(list) == null) continue;
+                if (!JustParked && (_anyOn || _units > 0 || Tower.AnyParked || GroundCrew.GroundHold.Any) && NotParked(list) == null) continue;
                 Universe.LimitNextStep(((SimStep)_lastStep!.GetValue(null)!).NextTime + FirstFullS);
                 return;
             }
@@ -282,7 +282,7 @@ internal static partial class HlsPark
 
     private static bool StepFrame(PhysicsBubble __instance, UniverseTime targetTime)
     {
-        if ((!_anyOn && _units == 0 && !Tower.AnyParked) || _states == null || _single == null || _setStepTime == null) return Full("nothing parked");
+        if ((!_anyOn && _units == 0 && !Tower.AnyParked && !GroundCrew.GroundHold.Any) || _states == null || _single == null || _setStepTime == null) return Full("nothing parked");
         if (JustParked) return Full("units just parked");
         if (!_anyOn && Universe.GetSimulationSpeed() <= 1.5 && !StarAntRail.Wanted) return true;   // asleep at x1: the others still run in full
         try
@@ -322,6 +322,8 @@ internal static partial class HlsPark
         if (Universe.CurrentSystem == null) return;
         WarpPilot.Tick();
         StarbaseTowers.Tick();
+        try { GroundCrew.GroundOps.Tick(); } catch (Exception ex) { Log.Error("ground", ex); }
+        Starfactory.PlantOps.Tick();
         MissionMenu.Tick();
         try { Econ.Money.Tick(); } catch (Exception ex) { Log.Debug($"money: {ex.Message}"); }
         PadQuality.Tick();
@@ -387,6 +389,8 @@ internal static partial class HlsPark
 
     private static bool CanPark(Vehicle hls, bool forRail = false)
     {
+        // on a stand, in the arms, or a stack whose arms work: the ground crew says where it is (12-27: both had it)
+        if (GroundCrew.GroundHold.Is(hls) || GroundCrew.GroundOps.ArmsBusy(hls)) return false;
         bool rail = forRail || StarAntRail.Engaged;
         // a team at work: nothing of it may be parked, least of all its crate (as company it was held still while they carried it, 11-05)
         // (on rails - StarAntRail - the team and its crate are moved by their logic, parked: 11-06; asked BEFORE the rails are on, or it never parked)

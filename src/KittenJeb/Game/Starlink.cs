@@ -117,6 +117,18 @@ internal static class Starlink
         return $"deploying {n} satellite(s)";
     }
 
+    /// <summary>A loaded game's ship letting its satellites out (OrderMemo).</summary>
+    internal static void Resumed(List<string> on)
+    {
+        foreach (var (v, s) in new List<KeyValuePair<Vehicle, Sequence>>(Running))
+        {
+            s.Ship = v;
+            if (s.Door != null && s.Phase is Phase.Opening or Phase.Deploying) s.Door.TimeGoal = s.Door.Shared.Duration;
+            on.Add($"{v.Id} goes on letting its satellites out");
+            Log.Info($"STARLINK '{v.Id}': goes on after the load: {s.Phase}, {s.Deployed} out, {Count(v)} aboard");
+        }
+    }
+
     private static void OpenDoor(Sequence seq)
     {
         seq.Phase = Phase.Opening;
@@ -568,6 +580,19 @@ internal static class Starlink
         if (pez == null) return;
         foreach (KeyframeAnimationModule a in pez.Modules.Get<KeyframeAnimationModule>())
             if (a.TimeGoal > 0) { a.TimeGoal = 0; Log.Info($"STARLINK '{v.Id}': PEZ door closed for launch"); }
+    }
+
+    /// <summary>The door of the dispenser opened or shut by whoever loads the ship on the ground (the Gigabay).</summary>
+    public static void Door(Vehicle v, bool open)
+    {
+        if (v.Parts == null || Running.ContainsKey(v) || PezModule(v) is not { } pez) return;
+        foreach (KeyframeAnimationModule a in pez.Modules.Get<KeyframeAnimationModule>())
+        {
+            float goal = open ? a.Shared.Duration : 0;
+            if (a.TimeGoal == goal) continue;
+            a.TimeGoal = goal;
+            Log.Info($"STARLINK '{v.Id}': PEZ door {(open ? "opens for its satellites" : "shut")}");
+        }
     }
 
     /// <summary>Why the sequence cannot run here (empty: it can): the satellites only go out in space.</summary>

@@ -5,7 +5,7 @@
 A Starship mod pack for Kitten Space Agency. Launch Starship from a full-scale Starbase, catch both stages with the tower,
 deploy Starlink, refuel in orbit and fly the HLS to the Moon and back. Every flight can run on its own autopilot.
 
-> **MLM 1.1 only works with the latest version of the game: Kitten Space Agency 2026.12.16.6121 or newer.** Update the game first.
+> **MLM 1.2 only works with the latest version of the game: Kitten Space Agency 2026.12.16.6121 or newer.** Update the game first.
 > If you are still on 6067, use MLM 1.0.2.
 
 ## Highlights
@@ -14,6 +14,9 @@ deploy Starlink, refuel in orbit and fly the HLS to the Moon and back. Every fli
   about 0.4 m of the arms' centre and the ship within about 0.8 m.
 - **Two real towers at Starbase.** The site is placed at its real location with both launch pads. You can launch from either
   pad, or from both at once and catch two boosters and two ships in the same session.
+- **Starbase builds its own rockets.** A working factory makes boosters and ships piece by piece. Transporters take them to the pad, the tower
+  arms stack them, and what comes back is lowered, repaired and flown again.
+- **Engines that can fail.** Every Raptor has its own number and a small chance of failing. The others make up for it, and you change it by hand.
 - **Missions menu.** Put a ready-made build on each pad, choose how many Starlinks it carries (0 to 58) and spawn a full depot in orbit, all without restarting the game.
 - **A company to run.** Rockets cost money. Starlinks and contracts pay for them, and anything you catch flies again. Turn it off and everything is free.
 - **Ships with a history.** Boosters and ships have names, keep a record of their flights and come home with marks of the re-entry, different on each one.
@@ -46,6 +49,7 @@ The flight computer and the core of the pack.
 - Hot staging, staggered engine start-up and the full pad sequence (deluge, quick disconnect, hold-down release)
 - Starbase with its two towers, launch mounts, flame trenches and pad water
 - Missions menu for setting up launches, choosing what the Cargo carries and spawning a full depot
+- The factory, the ground crew (transporters, stands, arms as a crane), engine store and engine swaps
 - Money, contracts and a fleet of named boosters and ships
 - Its own flight screen, with a button to go back to the game's
 - A tutorial for the first base on the Moon
@@ -66,6 +70,7 @@ All the vehicles and ground hardware.
 - Propellant depot
 - Cargo ship and cargo crates
 - Starlink V3 satellites with ion thrusters and deployable panels
+- The Starbase factory, its road, transporters and stands, and night lights
 - Launch towers with catch arms, ship quick disconnect, launch mount and lights
 - Optimus robots, StarAnt movers and colony buildings
 
@@ -97,6 +102,7 @@ The game's own keys still work as usual. These are the ones MLM adds or changes.
 |---|---|
 | **Y** | Sit down in the nearest free seat, or stand up from your seat |
 | **V** | In a seat: seat view. Walking: first-person view. The mouse looks, **W A S D** walks where you look, **left click** uses what the dot is on, hold **Alt** for the cursor |
+| **U** | Lamps of the lunar helmet |
 | **B** | Board (the game's key). On the HLS it waits until the airlock hatch is open; press it twice to go straight to a seat |
 | **Mouse click** | Press the buttons on the HLS panels: airlock, elevator, lights, cabin screens |
 
@@ -106,6 +112,13 @@ The game's own keys still work as usual. These are the ones MLM adds or changes.
 | **M** | Map view |
 | **F2** | Hide the game's HUD and the windows of the mods |
 | Warp keys | Your warp is kept during automatic phases. Speeding up at the limit hands the warp back to the autopilot |
+
+### Ground crew at Starbase (view from above)
+| Key | What it does |
+|---|---|
+| **W A S D**, **Q / E** | Move and turn the view. Click a transporter to drive it |
+| **W S**, **A D**, **Q / E** | While driving: forward and back, turn, sideways |
+| **F** | While driving: take or set down a stand |
 
 ### Colony (experimental)
 | Key | What it does |
@@ -131,7 +144,7 @@ When you drive a StarAnt yourself, it uses the normal flight keys: forward and b
 
 ## Installation
 
-1. Download `MLM-1.1.1.zip` from the [Releases](../../releases) page.
+1. Download `MLM-1.2.0.zip` from the [Releases](../../releases) page.
 2. Extract the zip.
 3. Open your game folder: `Documents/My Games/Kitten Space Agency/`.
 4. Copy the `mods` and `Vehicles` folders from the zip into it. Merge them with the folders that are already there.
@@ -190,5 +203,5 @@ See [LICENSE](LICENSE).
 
 The source of the five code mods (KittenJeb with KittenJeb.Core, KittenCam, KittenToolCam, KittenIce, KittenPlasma) is in [`src/`](src).
 Build with the .NET 10 SDK against your own copy of the game: `dotnet build src/KittenJeb/KittenJeb.csproj -c Release -p:KsaGameDir="<KSA folder>" -p:InstallMod=false`.
-`hotstage.bin` (KittenPlasma) is too big for the source folder: take it from the release zip.
+`hotstage.bin` (KittenPlasma) and `Parts/Suits` (KittenJeb) are too big for the source folder: take them from the release zip.
 The source is published so you can read it; the [MLM License](LICENSE) still applies (no redistribution or modified versions without permission).

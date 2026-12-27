@@ -48,11 +48,11 @@ internal static class LabLayout
     public const double ModHx = 6.0, ModHy = 3.0, ModH = 3.6, FloorZ = 0.35;
     public static readonly double2 InnerDoor = new(5.6, 2.0), OuterDoor = new(7.6, 2.0), Outside = new(9.0, 2.0);
     public static readonly double2 Telescope = new(-7.2, -5.6), SciJunction = new(9.4, -8.4);
-    /// <summary>The helmet station on the front wall by the hatch (lab_props.py sci_helmet_rack, turned to face into the module): kitten k's
-    /// hook (where its helmet hangs while it is inside) and where it stands to put it on or take it off.</summary>
-    public static readonly double2 HelmetRack = new(5.38, -0.68);
-    public static double3 HelmetHook(int k) => new(HelmetRack.X + (k % 2 == 0 ? 0.28 : -0.28), HelmetRack.Y + 0.21, FloorZ + 1.62);
-    public static double2 HelmetSpot(int k) => new(HelmetRack.X + (k % 2 == 0 ? 0.28 : -0.28), HelmetRack.Y + 0.75);
+    /// <summary>The helmet station on the front wall by the hatch (lab_props.py sci_helmet_rack, turned to face into the module), two shelves one over the other: a helmet
+    /// is 0.72 m wide (user 12-26: the new suits). Kitten k's shelf (its top, at the wall) and where it stands to put its helmet on or take it off.</summary>
+    public static readonly double2 HelmetRack = new(5.35, -0.68);
+    public static double3 HelmetShelf(int k) => new(HelmetRack.X, HelmetRack.Y, FloorZ + (k % 2 == 0 ? 0.98 : 1.70));
+    public static double2 HelmetSpot(int k) => new(HelmetRack.X + (k % 2 == 0 ? 0.0 : -0.55), HelmetRack.Y + 1.08);
 
     /// <summary>The science module's stations: where the kitten stands and what it faces (local; inside ones on the raised floor).</summary>
     public static (double2 at, double2 face, bool inside, string name) Station(Rig r, int k) => r switch

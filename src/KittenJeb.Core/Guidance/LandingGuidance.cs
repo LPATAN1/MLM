@@ -591,6 +591,8 @@ public sealed class LandingGuidance
         _aeroCmdTime = double.NegativeInfinity;
         _aeroAchievedF = 0;
         HoverHold = false;
+        _steer.Reset();
+        _aboveArmsSince = _steerT = double.NaN;
         Diverted = false;
         _hoverStart = double.NaN;
         _hoverDone = false;
@@ -2820,6 +2822,9 @@ public sealed class LandingGuidance
         return System.Math.Max(Settings.GateSpeed, System.Math.Sqrt(System.Math.Max(v2, 0)));
     }
 
+    /// <summary>Landing burn: at least this much thrust upwards (m/s2), 0 = as planned.</summary>
+    public double FirstBrakeAccel { get; set; }
+
     private GuidanceCommand StepLandingBurn(in VehicleState s, PlanetModel planet, in Kin k)
     {
         if (k.AMax <= 0)
@@ -2880,11 +2885,23 @@ public sealed class LandingGuidance
                 }
             }
         }
+        // Super Heavy on its 13: brakes hard at once, so that 5 engines can do the rest (BoosterBurn)
+        if (FirstBrakeAccel > 0)
+        {
+            double aV1 = Vec3.Dot(aThrust, k.Up), want1 = System.Math.Min(FirstBrakeAccel, 0.9 * k.AMax * Settings.MaxThrottle);
+            if (want1 > aV1) aThrust += k.Up * (want1 - aV1);
+        }
         // Slow or laggy vehicles, low and slow: the optimal-control lateral profile overshoots when the attitude
         // lags. Steer sideways with a braking profile instead (approach only as fast as can still be stopped,
         // acting on the predicted lateral velocity); the vertical part stays the solver's.
         double tEff = EffectiveAttitudeTime(5 * MathUtil.Deg2Rad);
-        if (tEff > 1.2 && k.AirSpeed < 120 && IsHoverCapable(s, k))
+        if (Settings.SteerAhead && k.AirSpeed < 120 && IsHoverCapable(s, k))
+        {
+            double aV = Vec3.Dot(aThrust, k.Up);
+            aThrust = k.Up * aV + SteerAhead(s, k, System.Math.Max(aV, k.GUp), Settings.MaxTiltDeg * MathUtil.Deg2Rad);
+            BurnLawDiag = Inv($"steering ahead: {_steer.Ahead.Length:0.0} m off then");
+        }
+        else if (tEff > 1.2 && k.AirSpeed < 120 && IsHoverCapable(s, k))
         {
             double aVert = Vec3.Dot(aThrust, k.Up);
             double maxLat = System.Math.Max(aVert, k.GUp) * System.Math.Tan(Settings.MaxTiltDeg * MathUtil.Deg2Rad);
@@ -3274,7 +3291,7 @@ public sealed class LandingGuidance
         if (vLatDes.Length > vLatLimit) vLatDes = vLatDes.Normalized() * vLatLimit;
         // tower catch: integral action on the position - a small steady side force (fins holding the roll, the
         // attitude loop) left the booster 2 m off-centre for a minute with no lateral speed to act on
-        if (Settings.CatchEntryHeight > 0 && hB < Settings.CatchEntryHeight + 25 && hB > 1)
+        if (!Settings.SteerAhead && Settings.CatchEntryHeight > 0 && hB < Settings.CatchEntryHeight + 25 && hB > 1)
         {
             double dtI = double.IsNaN(_latIntTime) ? 0 : MathUtil.Clamp(s.Time - _latIntTime, 0, 0.5);
             _latInt += k.RLat * dtI;
@@ -3336,11 +3353,14 @@ public sealed class LandingGuidance
             // off-centre by more than 1.5x the tolerance it hovers where it is until centred, then carries on down
             if (Settings.CatchEntryHeight > 0 && hB < Settings.CatchEntryHeight) _enteredArms = true;
             double tolNow = _enteredArms ? 1.5 * Settings.CatchLateralTolerance : Settings.CatchLateralTolerance;
+            // a booster kept waiting above the arms for more than 10 s is let through a little wider (0.1 m a second, 1.5 m at the most): propellant is not for ever
+            if (Settings.SteerAhead && !_enteredArms && _aboveArmsSince > 0) tolNow += MathUtil.Clamp((s.Time - _aboveArmsSince - 10) * 0.1, 0, 1.5);
             if (_enteredArms && _hoverInArms && k.RLat.Length < Settings.CatchLateralTolerance) _hoverInArms = false;
-            if (Settings.CatchEntryHeight > 0 && hB < Settings.CatchEntryHeight + 15 && hB > 2
-                && (k.RLat.Length > tolNow || _hoverInArms || CatchAlignHold && !_enteredArms))
+            if (Settings.CatchEntryHeight > 0 && hB < Settings.CatchEntryHeight + 15 && hB > 2 && !(Settings.SteerAhead && lowFuel)
+                && (k.RLat.Length > tolNow || Settings.SteerAhead && !_enteredArms && _steer.Ahead.Length > tolNow || _hoverInArms || CatchAlignHold && !_enteredArms))
             {
                 if (_enteredArms) _hoverInArms = true;
+                else if (!(_aboveArmsSince > 0)) _aboveArmsSince = s.Time;
                 double hold = Settings.CatchEntryHeight + 3;
                 vUpDes = _enteredArms
                     ? System.Math.Max(vUpDes, 0.0)                                   // hover in place
@@ -3399,6 +3419,7 @@ public sealed class LandingGuidance
         }
         if (ShipCentring && !FreezeLateral && FinalBellyHeading.IsFinite && Settings.CatchEntryHeight > 0)
             aLat = ShipCentringAccel(s, k, gUp, tiltMax);
+        if (Settings.SteerAhead && !FreezeLateral) aLat = lowFuel || _walkAbandoned ? k.VLat * -0.4 : SteerAhead(s, k, gUp, tiltMax);
         Vec3 aCmd = k.Up * aUp + aLat;
         return ThrustVector(s, aCmd, k.Up, tiltMax, k.AMax, saturate: false);
     }
@@ -3817,6 +3838,30 @@ public sealed class LandingGuidance
         double aLat = 0.5 * aPlan * System.Math.Tan(Settings.MaxTiltDeg * MathUtil.Deg2Rad);
         double tWalk = System.Math.Max(tBurn - 1.0, 0.0);
         return aLat * tWalk * tWalk / 4;   // accelerate half the time, brake the other half
+    }
+
+    private readonly LagSteering _steer = new();
+    /// <summary>Steering ahead: seconds it takes to answer, as seen.</summary>
+    public double SeenLate => _steer.Late;
+    public Vec3 SeenPush => _steer.Bias;
+    /// <summary>An engine was lost, or others took over: the push they give is another from now on.</summary>
+    public void EnginesChanged() => _steer.Anew();
+    private double _aboveArmsSince = double.NaN, _steerT = double.NaN;
+    private Vec3 _steerN = Vec3.Zero, _steerTurn = Vec3.Zero;
+    /// <summary>Booster into the arms: the sideways acceleration to ask for, `aUp` being what the engines give upwards.</summary>
+    private Vec3 SteerAhead(in VehicleState s, in Kin k, double aUp, double tiltMax)
+    {
+        // learnt only once slow: before, the air pushes the hull about more than any engine out does
+        Vec3 moving = s.MeasuredAccel.IsFinite && _lastThrottle > 0 && k.AirSpeed < 25 ? s.MeasuredAccel.RejectFrom(k.Up) : new Vec3(double.NaN, double.NaN, double.NaN);
+        double late = MathUtil.Clamp(_trackLag, 1.3, 2.4);
+        // to lean one way the engines first push its foot, and all of it, the other way: up to 2 m/s2 that is not going anywhere. Taken for real movement it was steered against, and it swung. The point
+        // that far up the hull is not thrown about: that one is steered.
+        Vec3 n = s.ThrustAxis.RejectFrom(k.Up);
+        double dtN = s.Time - _steerT;
+        if (dtN > 0 && dtN < 0.5) _steerTurn += ((n - _steerN) / dtN - _steerTurn) * (dtN / (0.15 + dtN)); else if (!(dtN == 0)) _steerTurn = Vec3.Zero;
+        _steerN = n; _steerT = s.Time;
+        double most = System.Math.Min(aUp * System.Math.Tan(tiltMax), 1.6);
+        return _steer.Step(s.Time, k.RLat + n * Settings.SwingArm, k.VLat + _steerTurn * Settings.SwingArm, n * (k.AMax * _lastThrottle), moving, late, most, System.Math.Min(ApproachSpeed, 5), 0.5);
     }
 
     /// <summary>Learns the vehicle's rotation rate and angular acceleration from its thrust axis.</summary>

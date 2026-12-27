@@ -86,6 +86,16 @@ internal static class HlsTrip
         return "";
     }
 
+    /// <summary>A loaded game's trip (OrderMemo).</summary>
+    internal static void Resumed(System.Collections.Generic.List<string> on)
+    {
+        if (!Active) return;
+        if (_v == null) { _phase = Phase.Off; _status = ""; return; }
+        on.RemoveAll(x => x.StartsWith(_v.Id + " ", StringComparison.Ordinal));
+        on.Add($"{_v.Id} goes on with its trip");
+        Log.Info($"HLS trip: goes on after the load: {_phase}, {_sub}: {_status}");
+    }
+
     public static void Stop(string why)
     {
         if (_phase == Phase.Off) return;
@@ -150,6 +160,7 @@ internal static class HlsTrip
         if (!Active) return;
         Vehicle? v = _v;
         if (v == null || v.IsDisposed) { Stop("the vehicle is gone"); return; }
+        if (FlightMemo.Waits(v)) return;                                  // just loaded: LAND takes a few steps to be flying again
         try
         {
             double now = KsaBridge.Now;

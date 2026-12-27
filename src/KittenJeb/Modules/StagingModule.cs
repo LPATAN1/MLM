@@ -105,11 +105,12 @@ internal sealed class StagingModule
                 if (double.IsNaN(_hotThrottleDownAt) && s.Time - _lastStage >= Cooldown)
                 {
                     // 1) the booster drops to its centre 3 at low power
-                    int n = EngineModes.Set(vehicle, ClusterSet.Center3);
+                    var (keep, at) = EngineModes.Parting(ss.HotStagingThrottle);          // 5 of them, as the real one (user 12-27)
+                    int n = EngineModes.Set(vehicle, keep);
                     _hotThrottleDownAt = s.Time;
-                    ThrottleOverride = ss.HotStagingThrottle;
+                    ThrottleOverride = at;
                     Log.Info(string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                        $"'{vehicle.Id}': HOT STAGING at {f * 100:0}% booster propellant: centre 3 at {ss.HotStagingThrottle * 100:0}% ({n} controllers off)"));
+                        $"'{vehicle.Id}': HOT STAGING at {f * 100:0}% booster propellant: {EngineModes.Name(keep)} at {at * 100:0}% ({n} controllers switched)"));
                 }
                 else if (!double.IsNaN(_hotThrottleDownAt) && s.Time - _hotThrottleDownAt >= ss.HotStagingLead)
                 {

@@ -41,6 +41,7 @@ internal static class RendezvousLaunch
     public static string LastWhy = "";
     public static Option? Plan;
     public static Vehicle? Pad, Target;
+    private static Part? _port;               // the target is where this is
     public static string Status = "";
     private static double _insertAt = double.NaN;
     private static double3 _siteCcf;
@@ -354,6 +355,7 @@ internal static class RendezvousLaunch
         Plan = opts[0];
         Pad = pad;
         Target = target;
+        _port = Followed.Port(target);
         var a = Config.Current.Ascent;
         // the pilot's ascent settings come back after this launch (a 1068 km plan stayed there and the tanker's SET
         // ASCENT then picked 561 km, 10-20)
@@ -387,7 +389,16 @@ internal static class RendezvousLaunch
 
     private static (double Alt, double Incl, bool North)? _saved;
 
-    private static void RestoreAscent()
+    /// <summary>A loaded game's launch to a depot (OrderMemo): not without its ships.</summary>
+    internal static void Resumed()
+    {
+        if (Prep is { Tanker: null }) Prep = null;
+        if (State is Stage.Off or Stage.Done) return;
+        if (Plan == null || Target == null || Pad == null && State is Stage.Warping or Stage.Countdown) { Log.Warn("RDVLAUNCH: the launch of the saved game has lost its ships: dropped"); RestoreAscent(); State = Stage.Off; return; }
+        Log.Info($"RDVLAUNCH: goes on after the load: {State}: {Status}");
+    }
+
+    internal static void RestoreAscent()
     {
         if (_saved is not { } sv) return;
         var a = Config.Current.Ascent;
@@ -428,6 +439,7 @@ internal static class RendezvousLaunch
         if (State == Stage.Off || State == Stage.Done || Plan == null) return;
         double now = KsaBridge.Now;
         if (Target == null || Target.IsDisposed) { Cancel("the target is gone"); return; }
+        if (Followed.Now(Target, _port) is var piece && !ReferenceEquals(piece, Target)) { Log.Info($"RDVLAUNCH: the target's port is in '{piece.Id}' now (was '{Target.Id}')"); Target = piece; }
         switch (State)
         {
             case Stage.Warping:

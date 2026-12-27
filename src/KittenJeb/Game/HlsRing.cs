@@ -170,6 +170,13 @@ internal static class HlsRing
         catch (Exception ex) { Log.Debug($"HLS cap: {ex.Message}"); }
     }
 
+    internal static bool IsCapped(Vehicle v)
+    {
+        if (_capped == 0) return false;
+        foreach (EngineController c in v.Parts.Modules.Get<EngineController>()) if (SlCap.TryGetValue(c, out var box) && box.Value > 0) return true;
+        return false;
+    }
+
     /// <summary>Back to one throttle for all: at the end of a burn, so that the pilot's own flying is never held down.</summary>
     public static void ReleaseCap(Vehicle v)
     {

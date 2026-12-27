@@ -86,6 +86,17 @@ internal static class PropTransfer
         return j;
     }
 
+    /// <summary>A loaded game's transfers (OrderMemo).</summary>
+    internal static void Resumed(List<string> on)
+    {
+        _jobs = Array.FindAll(_jobs, j => j.V != null && j.To.Length > 0 && !j.Done);
+        foreach (Job j in _jobs)
+        {
+            on.Add($"{j.V.Id} goes on with its propellant transfer");
+            Log.Info($"XFER '{j.V.Id}': goes on after the load, {j.From.Length} donor and {j.To.Length} receiver tank(s): {j.Status}");
+        }
+    }
+
     public static void Stop(Job j, string why)
     {
         j.Done = true;
@@ -327,6 +338,15 @@ internal static class PropTransfer
         }
     }
 
+    /// <summary>Every tank is still in this vehicle: one that went off with the other piece has its number in another list, and somebody else's tank would be filled.</summary>
+    private static bool Together(Job j)
+    {
+        var tree = j.V.Parts;
+        foreach (Tank t in j.From) if (!ReferenceEquals(t.Parent.FullPart.Tree, tree)) return false;
+        foreach (Tank t in j.To) if (!ReferenceEquals(t.Parent.FullPart.Tree, tree)) return false;
+        return true;
+    }
+
     private static bool Ok(Mole m, int n) => (m.IsLiquid || m.IsSolid) && m.StatesIdx >= 0 && m.StatesIdx < n;
 
     /// <summary>One step of dt seconds on these mole states.</summary>
@@ -334,6 +354,7 @@ internal static class PropTransfer
     {
         double budget = j.RateKgS * dt;
         if (!(budget > 0)) return;
+        if (!Together(j)) { Stop(j, "stopped: the ships came apart"); return; }
         int n = states.Length;
         if (!double.IsNaN(j.FillTo))
         {

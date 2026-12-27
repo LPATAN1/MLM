@@ -44,7 +44,8 @@ internal static partial class MissionMenu
         if (InEditor()) Hud.FlightHud.Rest();
         else try { under = Hud.FlightHud.Draw(vp); } catch (Exception ex) { Util.Log.Debug($"hud: {ex.Message}"); }
         try { Econ.ContractView.Draw(vp, under); } catch (Exception ex) { Util.Log.Debug($"contract marks: {ex.Message}"); }
-        if (!Visible) { Launcher(vp); return; }
+        _hoverPanel = false;
+        if (!Visible) { Launcher(vp); GroundBar(vp); return; }
         double wall = Environment.TickCount64 / 1000.0;
         if (wall - _scanAt > 15) { _scanAt = wall; Scan(); }
         float ph = _mini ? TitleH : PH;
@@ -69,6 +70,8 @@ internal static partial class MissionMenu
         }
         catch (Exception ex) { Util.Log.Debug($"mission menu draw: {ex.Message}"); }
         finally { ImGui.End(); }
+        _hoverPanel = _hover;
+        GroundBar(vp);
     }
 
     // ------------------------------------------------------------------ the look: flat, quiet, one accent (user 12-17: "que no parezca tan IA")
@@ -83,12 +86,12 @@ internal static partial class MissionMenu
     // ------------------------------------------------------------------ the tab that opens it
     private static void Launcher(IGameViewport vp)
     {
-        if (StarAntRts.On || Hud.FlightHud.On || InEditor()) return;       // our own screen has them in its bar; the base view has its own button (GameHud: the money in the resource bar)
+        if (StarAntRts.On || Hud.FlightHud.On || InEditor() || GroundCrew.GroundCam.On) return;       // our own screen has them in its bar; the base view has its own button (GameHud: the money in the resource bar)
         bool map = vp.Mode == CameraMode.Map;
         // MISSIONS near the Earth or in the map; CONTRACTS anywhere (the Moon is where most are done)
         bool earth = map || Program.ControlledVehicle == null || Program.ControlledVehicle.Orbit?.Parent is Celestial { Id: "Earth" };
         const float w = 118, h = 32;
-        int n = (earth ? 1 : 0) + (Econ.Money.On ? 1 : 0) + 1;
+        int n = (earth ? 1 : 0) + (earth && GroundCrew.GroundOps.On ? 1 : 0) + (Econ.Money.On ? 1 : 0) + 1;
         float2 a = vp.Position + V(0, (float)Math.Round(vp.Size.Y * 0.32f));
         ImGui.SetNextWindowPos(a);
         ImGui.SetNextWindowSize(V(w + 2, n * (h + 4)));
@@ -114,6 +117,7 @@ internal static partial class MissionMenu
                 a += V(0, h + 4);
             }
             if (earth) One("LAUNCH", 0);
+            if (earth && GroundCrew.GroundOps.On) One("GROUND", GroundTab);
             if (Econ.Money.On) One("CONTRACTS", 2);
             One("OUR UI", -1);
         }
@@ -152,6 +156,7 @@ internal static partial class MissionMenu
         float y = a.Y + TitleH;
         dl.AddLine(V(a.X + 28, y), V(b.X - 28, y), Line, 1);
 
+        if (_tab == GroundTab) { GroundPage(dl, V(a.X + 28, y), V(b.X - 28, b.Y)); return; }
         if (_tab == 1) { CargoPage(dl, V(a.X + 28, y), V(b.X - 28, b.Y)); return; }
         if (_tab == 2) { ContractsPage(dl, V(a.X + 28, y), V(b.X - 28, b.Y)); return; }
         if (_tab == 4) { FleetPage(dl, V(a.X + 28, y), V(b.X - 28, b.Y)); return; }

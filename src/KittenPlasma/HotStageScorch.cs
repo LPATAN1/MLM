@@ -16,7 +16,7 @@ namespace KittenPlasma;
 /// plume's cone that faces the engine - the dome, the hot-staging ring's struts - no dome geometry needed:
 /// live: the steel glowing where the jets hit and the flames' light on the ring; after: stainless heat tint in rings (straw, bronze, purple,
 /// blue at the centre of each impact), mottled wear and faint soot streaks spreading out along the dome.
-/// Kept for this game session only (not in the save).
+/// Kept with the booster by KittenJeb, in its saved game (Kept, Keep); without it, for this game session only.
 /// </summary>
 internal static class HotStageScorch
 {
@@ -41,6 +41,32 @@ internal static class HotStageScorch
         public float4 Phase;
     }
 
+    /// <summary>Set by KittenJeb: the marks this vehicle's booster bears (ScorchText), null none; and to keep them, false: not known whose they are yet.</summary>
+    public static Func<Vehicle, string?>? Kept;
+    public static Func<Vehicle, string, bool>? Keep;
+
+    /// <summary>A booster seen for the first time with marks of earlier flights: another part is made of it at every stacking (user 12-27: "no se queda con las marcas ... cuando lo reutilizo").</summary>
+    private static Record? Marked(Booster b)
+    {
+        if (ScorchText.Read(Kept?.Invoke(b.Vehicle)) is not { } m) return null;
+        var rec = new Record { Part = b.Part, ApexH = double.IsNaN(b.ApexH) ? m.Apex : b.ApexH };
+        foreach (ScorchText.Jet j in m.Jets)
+            if (rec.Plumes.Count < MaxPlumes) { rec.Plumes.Add(new Plume { Kind = j.Kind, ExitLocal = new double3(j.X, j.Y, j.Z), DirLocal = new double3(j.Dx, j.Dy, j.Dz), Dose = j.Dose, Seed = j.Seed }); rec.Kept += j.Dose; }
+        Records.Add(rec);
+        Log.Info($"HOT STAGE: '{b.Vehicle.Id}' bears {rec.Plumes.Count} marks of earlier flights");
+        return rec;
+    }
+
+    private static void KeepMarks(Record rec, Vehicle v)
+    {
+        double sum = 0;
+        foreach (Plume p in rec.Plumes) sum += p.Dose;
+        if (Keep == null || Math.Abs(sum - rec.Kept) < 0.01) return;
+        var l = new List<ScorchText.Jet>();
+        foreach (Plume p in rec.Plumes) l.Add(new ScorchText.Jet(p.Kind, p.ExitLocal.X, p.ExitLocal.Y, p.ExitLocal.Z, p.DirLocal.X, p.DirLocal.Y, p.DirLocal.Z, p.Dose, p.Seed));
+        if (Keep(v, ScorchText.Write(rec.ApexH, l))) rec.Kept = sum;
+    }
+
     private sealed class Plume
     {
         public double3 ExitLocal, DirLocal;   // in the cluster part's own frame
@@ -62,6 +88,7 @@ internal static class HotStageScorch
         public double3 CentreLocal, UpLocal;
         public double VentAt = double.NaN, VentOff = double.NaN, LitAt = double.NaN;   // the cold gas from the chilling ship engines; the ship lit
         public readonly List<Plume> Plumes = new();
+        public double Kept;   // the doses kept with the booster so far, summed
     }
 
     /// <summary>A booster's engine cluster this frame (EngineGlow collects them).</summary>
@@ -129,6 +156,7 @@ internal static class HotStageScorch
             {
                 rec = Records.FirstOrDefault(r => r.SeenAt < now && (r.LastCce - clusterCce).Length() < 25 && !boosters.Any(o => ReferenceEquals(o.Part, r.Part)));
                 if (rec != null) rec.Part = b.Part;
+                else rec = Marked(b);
             }
             // the boost ring shut down with the ship still on, its engines about to light: they chill and spin up, cold gas out of the ring
             bool vent = b.Thin && b.Count >= 20 && b.Lit is >= 1 and <= 5 && !burning.Any(n => n.Vehicle == b.Vehicle) && idle.Any(n => n.Vehicle == b.Vehicle);
@@ -187,6 +215,7 @@ internal static class HotStageScorch
                 pl.Rate = Math.Max(pl.Rate, rate);
             }
             if (rec == null) continue;
+            if (!lit) KeepMarks(rec, b.Vehicle);
             rec.LastCce = clusterCce;
             rec.SeenAt = now;
             if (vent && (double.IsNaN(rec.VentAt) || now - rec.VentAt > 30)) { rec.VentAt = now; rec.VentOff = rec.LitAt = double.NaN; Log.Info($"HOT STAGE: '{b.Vehicle.Id}' at {b.Lit} engines, the ship's chilling: cold gas"); }

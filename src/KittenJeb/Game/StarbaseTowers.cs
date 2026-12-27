@@ -54,10 +54,14 @@ internal static class StarbaseTowers
     {
         Vehicle? t = At(pad);
         if (t == null) return "";
+        if (GroundCrew.GroundOps.Uses(pad)) return "the ground crew is at work there";
         if (!TowerOnly(t)) return $"'{t.Id}' stands on it";
+        if (Tower.MechazillaOf(t) is { } mz)
+            foreach (var ap in Autopilots.Driving())
+                if (ap.DriverKind == DriverKind.Landing && ap.Landing.ComesTo(mz)) return $"'{ap.Vehicle.Id}' is coming to it";
         foreach (Vehicle v in Vehicles())
         {
-            if (ReferenceEquals(v, t) || !(StarshipControl.IsBooster(v) || StarshipControl.IsShipStage(v))) continue;
+            if (ReferenceEquals(v, t) || GroundCrew.GroundHold.Is(v) && StarbasePad.PadOf(v) != pad || !(StarshipControl.IsBooster(v) || StarshipControl.IsShipStage(v))) continue;
             if (!LaunchSites.TryGet(v, out var s) || s == null || s.Body.Id != "Earth" || StarbasePad.PadAt(s.Lat, s.Lon) != pad) continue;
             return Tower.IsHeld(v) || KsaBridge.OnGround(v) ? $"'{v.Id}' is in its arms" : $"'{v.Id}' is coming back to it";
         }
@@ -84,7 +88,17 @@ internal static class StarbaseTowers
 
     private static string Name(int pad) => pad == 0 ? "Pad 2" : "Pad 1";
 
-    /// <summary>Main thread, once a frame: the pad without a tower gets one while the other is in use.</summary>
+    private static double _firstAt;
+
+    /// <summary>Someone looks at Starbase: the ground view is open, or the vehicle flown is near.</summary>
+    private static bool Someone(Celestial earth)
+    {
+        if (GroundCrew.GroundCam.On) return true;
+        if (Program.ControlledVehicle is not { IsDisposed: false } me || !ReferenceEquals(me.Parent, earth)) return false;
+        return (me.GetPositionCci() - GroundCrew.GroundSite.Point(0, 0, 0).Transform(earth.GetCcf2Cci())).Length() < 20_000;
+    }
+
+    /// <summary>Main thread, once a frame: the pad without a tower gets one, both when neither has.</summary>
     public static void Tick()
     {
         double wall = Environment.TickCount64 / 1000.0;
@@ -94,10 +108,19 @@ internal static class StarbaseTowers
         try
         {
             Vehicle? a = At(0), b = At(1);
-            if ((a == null) == (b == null)) return;
+            if (a != null && b != null) return;
+            if (a == null && b == null)
+            {
+                // nothing launched yet in this game: Pad B had its tower as scenery and Pad A none at all (user 12-27: "ha desaparecido una torre")
+                if (wall < _firstAt || !GroundCrew.GroundSite.Ready(out Celestial earth) || !Someone(earth)) return;
+                _firstAt = wall + 60;
+                _next = wall + 3;
+                Raise(0, earth);
+                return;
+            }
             Vehicle there = (a ?? b)!;
             // not under a landing or a countdown, and only with someone there to see it
-            if (!Tower.IsAnchored(there) || Program.ControlledVehicle is not { } me || me.Parent != there.Parent || (me.GetPositionCci() - there.GetPositionCci()).Length() > 20_000) return;
+            if (!Tower.IsAnchored(there) || !GroundCrew.GroundCam.On && (Program.ControlledVehicle is not { } me || me.Parent != there.Parent || (me.GetPositionCci() - there.GetPositionCci()).Length() > 20_000)) return;
             if (!double.IsNaN(PadLaunch.TMinus(there)) || Vehicles().Any(v => Autopilots.TryGet(v, out var ap) && ap != null && ap.DriverKind == DriverKind.Landing)) return;
             Raise(a == null ? 0 : 1, (Celestial)there.Parent);
         }

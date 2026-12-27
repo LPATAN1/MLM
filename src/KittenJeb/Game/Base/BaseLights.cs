@@ -56,14 +56,14 @@ internal static class BaseLights
         return list;
     }
 
-    private static int Limit() => _any ? GroundLights : 8;
+    private static int Limit() => _any || Starfactory.NightLights.Lit > 0 ? GroundLights : 8;
 
     /// <summary>The ground's own share of the base's lights (the main view only: in the others the buildings take theirs from the same list).</summary>
     private static void GroundPostfix(IViewport inViewport, ref UboLightingData outLightingData)
     {
-        if (!_any || inViewport.LightMode != ViewportLightMode.Clustered) return;
+        if (!_any && Starfactory.NightLights.Lit <= 0 || inViewport.LightMode != ViewportLightMode.Clustered) return;
         for (int i = 0; i < outLightingData.ForwardLightCount && i < GroundLights; i++)
-            if (outLightingData.ForwardLightPositionRange[i].W is LampRange or WorkRange)
+            if (outLightingData.ForwardLightPositionRange[i].W is LampRange or WorkRange or Starfactory.NightLights.Reach)
             {
                 float4 c = outLightingData.ForwardLightColorSpotOffset[i];
                 outLightingData.ForwardLightColorSpotOffset[i] = new float4(c.X * GroundGain, c.Y * GroundGain, c.Z * GroundGain, c.W);

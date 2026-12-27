@@ -28,6 +28,7 @@ internal static class Separation
     {
         // a satellite out of the PEZ: not a stage
         if (Starlink.OnSplit(original, created)) return;
+        if (GroundCrew.GroundOps.Quiet) return;            // the arms take a stage off the stack: nobody flies
         double now = KsaBridge.Now;
         if (_splits.TryGetValue(original, out var prev) && now - prev.time < 0.5) _splits[original] = (prev.time, prev.count + 1);
         else _splits[original] = (now, 1);
@@ -50,9 +51,11 @@ internal static class Separation
         {
             try
             {
-                EngineModes.Set(lower, ClusterSet.Center3);
-                Autopilots.For(lower).Control.SetEngine(true, Config.Current.Starship.HotStagingThrottle);
-                Log.Info($"'{lower.Id}': Super Heavy keeps its centre 3 lit at {Config.Current.Starship.HotStagingThrottle * 100:0}% through the separation");
+                var (keep, at) = EngineModes.Parting(Config.Current.Starship.HotStagingThrottle);
+                EngineModes.HoldAfterParting(lower);
+                EngineModes.Set(lower, keep, light: true);
+                Autopilots.For(lower).Control.SetEngine(true, at);
+                Log.Info($"'{lower.Id}': Super Heavy keeps {EngineModes.Name(keep)} lit at {at * 100:0}% through the separation");
             }
             catch (Exception ex) { Log.Debug($"separation: keeping the centre engines failed: {ex.Message}"); }
         }

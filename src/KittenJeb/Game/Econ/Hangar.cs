@@ -16,12 +16,20 @@ internal sealed class Craft
     public Fleet.Upper Kind { get; set; }
     public int Flights { get; set; }
     public int Caught { get; set; }
-    /// <summary>hangar, pad (stacked), flight, arms (caught, not yet taken in), lost.</summary>
+    /// <summary>hangar, pad (stacked), flight, arms (caught, not yet taken in), ground (on a stand, or the ground crew has it), lost.</summary>
     public string State { get; set; } = "hangar";
     /// <summary>The vehicle it is in now, "" in the hangar.</summary>
     public string Vehicle { get; set; } = "";
     /// <summary>What its re-entries have left on it, 0..1 (WearBook); null: never written, a game from before 317.</summary>
     public double? Wear { get; set; }
+    /// <summary>A booster: what the ships' engines have left on its dome, as KittenPlasma writes it (ScorchText); "" nothing.</summary>
+    public string Marks { get; set; } = "";
+    /// <summary>The saved build it was made from, "" not known.</summary>
+    public string Build { get; set; } = "";
+    /// <summary>Serial numbers of its Raptors, in the order they went in; empty: not known (made before the Starfactory).</summary>
+    public List<int> Engines { get; set; } = new();
+    /// <summary>Places of its engines that are out (Starfactory.EngineBook).</summary>
+    public List<int> Out { get; set; } = new();
     public List<Money.Line> Story { get; set; } = new();
     public bool Booster => Kind == Fleet.Upper.None;
     public bool Flown => Flights > 0;
@@ -43,7 +51,7 @@ internal static partial class Fleet
     }
 
     // ------------------------------------------------------------------ names
-    private static bool Taken(string name) => Named(name) != null || Universe.CurrentSystem?.All.TryGet(name, out Astronomical _) == true;
+    private static bool Taken(string name) => Named(name) != null || Starfactory.PlantOps.Named(name) || Universe.CurrentSystem?.All.TryGet(name, out Astronomical _) == true;
 
     public static string NextBooster(int skip = 0)
     {
@@ -202,7 +210,7 @@ internal static partial class Fleet
     {
         double usd = m.Sats * Sat;
         bool stack = m.Boosters > 0 && m.Uppers > 0;
-        if (stack) usd += Fill;
+        if (stack && Money.S.Ground?.Dry.Contains(vehicle) != true) usd += Propellant;
         if (stack && m.Cargo > 0 && Money.S.Loads.TryGetValue(LoadKey(vehicle), out Cargo.Load? l)) usd += Cargo.Price(l);
         return usd;
     }
@@ -265,7 +273,7 @@ internal static partial class Fleet
         if (m.Booster) b.Add(booster != null ? Old(booster) : $"New booster {newBooster}", booster != null ? 0 : Booster);
         if (m.Sats > 0) b.Add($"{m.Sats} satellites", m.Sats * Sat);
         if (load > 0) b.Add("Load", load);
-        b.Add("Propellant", Fill);
+        b.Add("Propellant", Propellant);
         return b;
     }
 
@@ -296,7 +304,7 @@ internal static partial class Fleet
             Census c = CountCached(v);
             if (!c.Any) continue;
             bool pad = StarbasePad.PadOf(v) >= 0;
-            string state = c.Boosters > 0 && c.Uppers > 0 && v.Parts.Count > 0 && pad && KsaBridge.OnGround(v) ? "pad"
+            string state = GroundCrew.GroundHold.Is(v) ? "ground" : c.Boosters > 0 && c.Uppers > 0 && v.Parts.Count > 0 && pad && KsaBridge.OnGround(v) ? "pad"
                          : pad && v.GetSurfaceSpeed() < 0.5 ? "arms" : "flight";
             l.Add(new Seen(v.Id, c, state));
         }

@@ -146,6 +146,7 @@ internal static partial class LegTest
                     else if (k == "ropes") Config.Current.Starship.HlsElevatorRopes = v != "0";
                     else if (k == "orbit") _orbitKm = double.Parse(v, inv);   // the cage on real ropes (HlsRope)
                     else if (k == "manual") _manual = v != "0";
+                    else if (k == "suits") { _suits = v != "0"; _suitLamps = v == "2"; }
                     else if (k == "shiporbit") { _soKm = double.Parse(v, inv); _manual = true; }   // the ship in orbit over Starbase, the user flies it home (LegTestOrbit)
                     else if (k == "shipt") _soTonnes = double.Parse(v, inv);
                     else if (k == "battery") _batteryFull = v != "0";     // the vehicle's batteries kept full all the test (user 12-14)
@@ -265,7 +266,7 @@ internal static partial class LegTest
             switch (_stage)
             {
                 case Stage.WaitWorld:
-                    if (Program.ControlledVehicle != null && t > 5) Next(Stage.Spawn, "world ready");
+                    if (Program.ControlledVehicle != null && t > 5 && !_suits) Next(Stage.Spawn, "world ready");
                     else if (t > 15) Next(Stage.LoadSave, "no world after 15 s: loading a save");
                     break;
                 case Stage.LoadSave:
@@ -286,6 +287,7 @@ internal static partial class LegTest
                     break;
                 case Stage.Spawn:
                     if (t < 2) break;
+                    if (_suits) { SuitsTick(t); break; }
                     if (MakeCrafts()) break;
                     if (!double.IsNaN(_soKm)) { ShipOrbitTick(t); break; }
                     if (_shipCatch) { ShipCatchSpawn(t); break; }

@@ -82,6 +82,7 @@ internal static partial class HlsCrew
                 if (cv is KittenEva kv) SetFirstPerson(!(FirstPerson && ViewportRegistry.MainViewport.Mode == CameraMode.Fixed), kv);     // from another view (C, the map): back into its eyes
                 else if (cv != null && IsHls(cv)) ToggleSeatView(cv);
             }
+            if (keys) SuitLamps.Key(cv);
             if (!_sitHooked) SitPostfix();
             if (FirstPerson && (cv is not KittenEva || cv != _fpKitten)) SetFirstPerson(false, null);
             KeepSeatView(cv);

@@ -25,8 +25,8 @@ internal static partial class MissionMenu
     // ------------------------------------------------------------------ prices
     /// <summary>A depot already up and filled, a cargo ship already round the Moon: somebody else's flights, paid as such.</summary>
     private const double Delivery = 500e6;
-    private static double DepotPrice => Fleet.Depot + Fleet.Fill * (1 + Fleet.Tankers * _depotFill);
-    private static double CargoPrice => Fleet.CargoShip + Fleet.Fill * (1 + Fleet.Tankers) + Cargo.Price(Cargo.Plan) + Delivery;
+    private static double DepotPrice => Fleet.Depot + Fleet.Propellant + Fleet.Fill * (Fleet.Tankers * _depotFill);
+    private static double CargoPrice => Fleet.CargoShip + Fleet.Propellant + Fleet.Fill * (Fleet.Tankers) + Cargo.Price(Cargo.Plan) + Delivery;
 
     private static bool Afford(double usd)
     {
@@ -150,6 +150,7 @@ internal static partial class MissionMenu
         foreach (Craft c in _deal.Fly[pad])
         {
             c.Vehicle = vehicle;
+            if (!c.Booster && Choice[pad].Length > 0 && Find(Choice[pad]) is { } made && made.Made.Upper == c.Kind) c.Build = made.Craft;
             if (c.Kind == Fleet.Upper.Cargo) Money.S.Loads[vehicle] = Cargo.Plan.Copy();
         }
     }
@@ -448,6 +449,7 @@ internal static partial class MissionMenu
     {
         if (c.State == "hangar") return "in the hangar";
         if (c.State == "lost") return "lost";
+        if (c.State == "ground") return GroundCrew.GroundOps.Where(c.Vehicle);
         Vehicle? v = World(c);
         int pad = v != null ? StarbasePad.PadOf(v) : -1;
         string at = pad < 0 ? "" : pad == 0 ? "Pad A" : "Pad B";

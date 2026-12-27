@@ -425,7 +425,7 @@ internal static partial class MainWindow
         Gui.Tip("At separation the booster gets LAND towards the LANDING target (launch site by default), the ship keeps ASCENT.");
 
         ImGui.SeparatorText(Lang.S("Engine sequence (V3)"));
-        var sets = new[] { "3 centre", "13 (centre + inner ring)", "all 33" };
+        var sets = new[] { "3 centre", "13 (centre + inner ring)", "all 33", "5 (the healthiest)" };
         bool hs = cfg.HotStaging;
         if (ImGui.Checkbox(Lang.S("Hot staging"), ref hs)) { cfg.HotStaging = hs; Gui.MarkDirty(); }
         Gui.Tip("ASCENT on a full stack: at the reserve below, the booster drops to its centre 3 and the ship lights all its engines while still attached; the booster keeps the reserve for its boostback and landing.");
@@ -433,6 +433,16 @@ internal static partial class MainWindow
         bool st = cfg.StaggeredStart;
         if (ImGui.Checkbox(Lang.S("Staggered engine start-up + release"), ref st)) { cfg.StaggeredStart = st; Gui.MarkDirty(); }
         Gui.Tip("Launch: centre 3, inner ring, outer ring one after the other, released from the pad / launch mount once all 33 burn.");
+        bool rq = cfg.RealEngineSequence;
+        if (ImGui.Checkbox(Lang.S("Real engine sequence on the way home"), ref rq)) { cfg.RealEngineSequence = rq; Gui.MarkDirty(); }
+        Gui.Tip("Booster: turns on 5 at low power, boostback on 33 and 3 for the end of it, landing burn on 13, then the 5 healthiest, then 3 for the catch. Ship: shuts one of its 3 for the last metres. Off: the old one (13, then 3).");
+        Gui.Setting("Starbase lights at night (x)", () => cfg.SiteLight, x => cfg.SiteLight = Math.Clamp(x, 0, 4), "%.1f", 0.1);
+        Gui.Tip("Lamp posts, yard masts and floodlights of the factory, the road and the pads. They go on when the sun goes down. 0 = off.");
+        if (ImGui.Button(Lang.S("Put one Raptor out (test)")))
+        {
+            int was = EngineModes.Fail(v, new Random());
+            Log.Info(was > 0 ? $"'{v.Id}': Raptor {was} put out by the pilot" : $"'{v.Id}': no Raptor is on");
+        }
         bool ef = cfg.EngineFlip;
         if (ImGui.Checkbox(Lang.S("Boostback flip on the engines"), ref ef)) { cfg.EngineFlip = ef; Gui.MarkDirty(); }
         Gui.Tip("The booster turns for the boostback on its centre 3 (gimbals), as the real one, instead of waiting for its RCS.");
@@ -461,7 +471,7 @@ internal static partial class MainWindow
         int bb = (int)cfg.BoostbackEngines, lb = (int)cfg.LandingBurnEngines;
         if (ImGui.Combo(Lang.S("Boostback burn"), ref bb, Lang.All(sets), sets.Length)) { cfg.BoostbackEngines = (ClusterSet)bb; Gui.MarkDirty(); }
         if (ImGui.Combo(Lang.S("Landing burn start"), ref lb, Lang.All(sets), sets.Length)) { cfg.LandingBurnEngines = (ClusterSet)lb; Gui.MarkDirty(); }
-        Gui.Tip("The landing burn lights on this set and finishes on the centre 3 once they can hold the booster (V3: 13 -> 3).");
+        Gui.Tip("The landing burn lights on this set and finishes on the centre 3 once they can hold the booster (V3: 13 -> 5 -> 3).");
         Gui.Setting("13 -> 3 below speed (m/s)", () => cfg.CenterSwitchSpeed, x => cfg.CenterSwitchSpeed = Math.Clamp(x, 10, 200), "%.0f", 5);
         Gui.Setting("13 -> 3 below height (m)", () => cfg.CenterSwitchHeight, x => cfg.CenterSwitchHeight = Math.Clamp(x, 10, 1000), "%.0f", 10);
         Gui.Setting("Chopsticks: close in at (m)", () => cfg.CatchPreCloseHeight, x => cfg.CatchPreCloseHeight = Math.Clamp(x, 5, 150), "%.0f", 5);
@@ -484,7 +494,7 @@ internal static partial class MainWindow
         Gui.Setting("Caught: throttle down over (s)", () => cfg.CatchThrottleDownSeconds, x => cfg.CatchThrottleDownSeconds = Math.Clamp(x, 0.5, 15), "%.1f", 0.5);
         var eg = EngineModes.Read(v);
         if (eg.Middle > 0)
-            Gui.Row("Cluster now", $"{eg.Center} centre + {(eg.MiddleOn ? eg.Middle : 0)} inner + {(eg.OuterOn ? eg.Outer : 0)} outer lit");
+            Gui.Row("Cluster now", $"{eg.Lit} of {eg.Center + eg.Middle + eg.Outer} on" + (eg.Good < eg.Center + eg.Middle ? $", {eg.Center + eg.Middle - eg.Good} out" : ""));
         Gui.TextWrapped("Ship: all engines on the ascent, only the Raptor Vacuums in space (deorbit), the sea-level Raptors for the flip and the landing burn.");
 
         ImGui.SeparatorText(Lang.S("Tower"));

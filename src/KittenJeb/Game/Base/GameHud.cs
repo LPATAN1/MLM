@@ -66,6 +66,14 @@ internal static partial class GameHud
         return true;
     }
 
+    /// <summary>A whole picture on any four corners (from its upper left, clockwise).</summary>
+    internal static bool Quad(ImDrawListPtr dl, string name, float2 a, float2 b, float2 c, float2 d, byte alpha)
+    {
+        if (Pic(name) is not ImTextureRef t) return false;
+        dl.AddImageQuad(t, a, b, c, d, V(0, 0), V(1, 0), V(1, 1), V(0, 1), new ImColor8(255, 255, 255, alpha));
+        return true;
+    }
+
     public static string PicOf(Item i) => i switch
     {
         Item.Beam => "item_beam", Item.Plate => "item_plate", Item.Footing => "item_footing", Item.KitAirlock => "item_kit_airlock", Item.KitSystems => "item_kit_systems",

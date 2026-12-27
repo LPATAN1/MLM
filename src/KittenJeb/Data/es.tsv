@@ -1636,7 +1636,7 @@ Lower the booster onto the mount after the catch	Bajar el booster a la plataform
 Line the grid fins up with the chopsticks	Alinear las aletas de rejilla con los palillos
 Chopsticks: clearance to the hull (m)	Palillos: holgura con el casco (m)
 Caught: throttle down over (s)	Capturado: reducir empuje en (s)
-Cluster now	Grupo ahora
+Cluster now	Racimo ahora
 {0} centre + {1} inner + {2} outer lit	{0} centrales + {1} interiores + {2} exteriores encendidos
 Ship: all engines on the ascent, only the Raptor Vacuums in space (deorbit), the sea-level Raptors for the flip and the landing burn.	Nave: todos los motores en el ascenso, solo los Raptor de vacío en el espacio (salida de órbita) y los de nivel del mar para el volteo y el encendido de aterrizaje.
 Build: OLIT Base (or Base_Section) + ONE full OLIT Core (rails, crew arm, cables for the whole tower) + 7 OLIT Core_Section + OLIT Top. Mechazilla on the full core's upper connector, ship QD arm on the lower one. OLM (launch mount) under the catch point, rocket on the OLM.	Montaje: OLIT Base (o Base_Section) + UN OLIT Core completo (raíles, brazo de tripulación, cables de toda la torre) + 7 OLIT Core_Section + OLIT Top. Mechazilla en el conector superior del Core completo, brazo QD de la nave en el inferior. OLM (plataforma de lanzamiento) bajo el punto de captura y el cohete en la OLM.
@@ -2058,3 +2058,9 @@ Deluge, trench, DSS and tower vent: each ramps up / down at its own rate. The fl
 The tower's light groups, each with its own switch, blink and intensity multiplier. Off at start.	Los grupos de luces de la torre, cada uno con su interruptor, parpadeo y multiplicador de intensidad. Apagados al empezar.
 The two argon Hall thrusters (0.5 N in all, Isp 2,500 s, 9 kW). They push along the satellite's +Y; with the attitude hold the satellite keeps its antennas on the Earth and turns that push along (prograde) or against (retrograde) its orbit. Thrust also runs in time warp, added to the orbit as persistent thrust. KSA's own engine keys work too while this is off.	Los dos propulsores Hall de argón (0,5 N en total, Isp 2.500 s, 9 kW). Empujan hacia el +Y del satélite; con la orientación mantenida, el satélite sigue con las antenas hacia la Tierra y gira ese empuje a favor (prógrado) o en contra (retrógrado) de su órbita. El empuje también actúa durante el warp, sumado a la órbita como empuje persistente. Las teclas de motor de KSA también funcionan mientras esto está apagado.
 Classic path: a classic gravity-turn ascent path, scaled to this planet's atmosphere. On real-scale planets, once in thin air with the apoapsis still short, a closed-loop insertion takes over (PVG). 'Pure' never hands over.	Trayectoria clásica: un ascenso clásico con giro por gravedad, escalado a la atmósfera de este planeta. En planetas a escala real, ya en aire fino y con la apoapsis aún corta, toma el mando una inserción en lazo cerrado (PVG). 'Puro' nunca cede el mando.
+Kittens wear our suits (cabin and lunar)	Los kittens llevan nuestros trajes (cabina y lunar)
+This kitten wears the cabin suit	Este kitten lleva el traje de cabina
+Lunar helmet lamps	Focos del casco lunar
+Real engine sequence on the way home	Secuencia real de motores en la vuelta
+Booster: turns on 5 at low power, boostback on 33 and 3 for the end of it, landing burn on 13, then the 5 healthiest, then 3 for the catch. Ship: shuts one of its 3 for the last metres. Off: the old one (13, then 3).	Booster: gira con 5 a poca potencia, vuelve con 33 y acaba con 3; frena con 13, pasa a los 5 más sanos y a 3 para la captura. Ship: apaga uno de sus 3 en los últimos metros. Desactivado: la de antes (13 y luego 3).
+Put one Raptor out (test)	Apagar un Raptor (prueba)

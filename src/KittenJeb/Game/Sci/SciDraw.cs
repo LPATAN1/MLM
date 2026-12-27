@@ -66,6 +66,12 @@ internal static class SciDraw
         _models[model].AddInstance(new PartModelDynamic.PerInstanceData { ModelMatrix = float4x4.Pack(in m), Temperature = 250f, StateBitFlag = _flags }, _vp, _frame);
     }
 
+    /// <summary>One of the kit's models drawn for somebody else (the helmet lamps' lenses), placed in the camera's frame.</summary>
+    internal static void Glow(int model, double4x4 m, IViewport vp, int frame)
+    {
+        if (Models() is { } l && model < l.Length) l[model].AddInstance(new PartModelDynamic.PerInstanceData { ModelMatrix = float4x4.Pack(in m), Temperature = 250f }, vp, frame);
+    }
+
     // KSA's part highlight for the thing being placed: bit 0 tints red, bit 10 makes it green (as BaseDraw)
     private static int _flags;
 
@@ -150,6 +156,7 @@ internal static class SciDraw
     // ------------------------------------------------------------------ drawing
     private static void DrawPostfix(IViewport viewport, int frameIndex)
     {
+        SuitLamps.Frame(viewport, frameIndex);
         if (Universe.CurrentSystem == null || SciWorld.Things.Count == 0 && SciWorld.Rocks.Count == 0) return;
         if (Models() == null) return;
         try

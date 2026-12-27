@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using Brutal.Numerics;
 using KittenJeb.Core.Guidance;
@@ -478,6 +480,69 @@ internal sealed class LandingModule : AutopilotModule
 
     public Vec3 SiteNow() => KsaBridge.SiteFromLatLon(_body ?? Vehicle.Orbit.Parent, TargetLat, TargetLon);
 
+    private bool Refuse(string why)
+    {
+        Status = why;
+        Log.Warn($"'{Vehicle.Id}': LAND refused: {why}");
+        Game.Econ.Money.Say($"{Vehicle.Id} stays up there. {why}.", false);
+        return false;
+    }
+
+    /// <summary>What of this module's own goes with a saved game: what it knows of this landing. Not here: what is looked up again or put right by itself in the next steps
+    /// (the arms, which engines are on, the engines that are out).</summary>
+    private static readonly HashSet<string> Kept = new()
+    {
+        nameof(_landStartTime), nameof(_rolledFor), nameof(_shipRolled), nameof(_boosterSet), nameof(_burn), nameof(_hand), nameof(_onThree), nameof(_flipDescent), nameof(_beyondAtCut), nameof(_cutFallTime),
+        nameof(_cutAt), nameof(_lbState), nameof(_lbRange0), nameof(_lbH0), nameof(_lbStart), nameof(_hlsFineSite), nameof(_hlsSettled), nameof(_hlsHolding), nameof(_hlsOnPad), nameof(_hlsRcsTime),
+        nameof(_hlsContactAt), nameof(_hlsStableSince),
+    };
+
+    /// <summary>A landing that FlightMemo saves. One that is over (caught, just down) is kept as it stands by OrderMemo for its last seconds.</summary>
+    internal bool UnderWay => Guidance.IsActive && !_caught && Guidance.Phase is not (LandingPhase.Landed or LandingPhase.Aborted or LandingPhase.Idle);
+
+    public override bool Resumed() { Guidance.Settings = Config.Current.Landing; return _caught || Guidance.Phase == LandingPhase.Landed; }
+
+    /// <summary>The game is being saved with this landing under way.</summary>
+    internal void Remember(FlightMemo.Row r)
+    {
+        if (!UnderWay) return;
+        r.Landing = true;
+        r.Mode = TargetMode.ToString();
+        r.Ring = _ringOn;
+        (r.Lat, r.Lon, r.Target, r.Picked) = (TargetLat, TargetLon, TargetDescription, CatchTowerId);
+        if (_catch is { } c) (r.Tower, r.Pad) = (c.tower.Id, StarbasePad.PadOf(c.tower));
+        r.Guidance = System.Text.Json.JsonSerializer.SerializeToElement(StateMemo.Take(Guidance));
+        var own = StateMemo.Take(this, Kept.Contains);
+        if (_shipOff is { } off && !EngineModes.Dead(off)) own["shipOff"] = System.Array.IndexOf(Vehicle.Parts.Modules.Get<EngineController>().ToArray(), off);
+        r.Module = System.Text.Json.JsonSerializer.SerializeToElement(own);
+    }
+
+    /// <summary>The tower it was coming to when the game was saved. False: it is not there, or a ship may not go to it any more; picked anew then.</summary>
+    private bool SameTower(FlightMemo.Row r, out (Vehicle tower, Part mz) pick)
+    {
+        pick = default;
+        if (r.Tower.Length == 0) return false;
+        var towers = Tower.CatchTowers(Vehicle.Orbit.Parent);
+        int i = r.Pad >= 0 ? towers.FindIndex(t => StarbasePad.PadOf(t.tower) == r.Pad) : -1;
+        if (i < 0) i = towers.FindIndex(t => t.tower.Id == r.Tower);
+        if (i < 0 || _ship && TowerBlocked(towers[i], true)) return false;
+        pick = towers[i];
+        return true;
+    }
+
+    private void Recall(FlightMemo.Row r, double now)
+    {
+        if (!r.Fresh(now) || r.Guidance is not { } head) { Log.Info($"'{Vehicle.Id}': the landing begins anew, its memory is of another moment"); return; }
+        int n = StateMemo.Give(Guidance, head), m = 0;
+        if (r.Module is { } own)
+        {
+            m = StateMemo.Give(this, own);
+            if (own.TryGetProperty("shipOff", out var k) && Vehicle.Parts.Modules.Get<EngineController>() is var all && k.GetInt32() is >= 0 and var at && at < all.Length) _shipOff = all[at];
+        }
+        if (_boosterSet is { } set && StarshipControl.IsBooster(Vehicle)) EngineModes.Set(Vehicle, set, light: true);
+        Log.Info(string.Create(CultureInfo.InvariantCulture, $"'{Vehicle.Id}': goes on where it was: {Guidance.Phase}, {Guidance.Diag.HeightBottom:0} m above its place, {now - r.Time:0.00} s after the save ({n} + {m} things remembered)"));
+    }
+
     public override bool OnEngage(in VehicleState s)
     {
         // arrays out: the engines are kept off, so no landing until they are in (they may be out in orbit since 11-04)
@@ -493,6 +558,12 @@ internal sealed class LandingModule : AutopilotModule
             Log.Warn($"'{Vehicle.Id}': LAND refused - a Starship HLS lands on the Moon only");
             return false;
         }
+        var memo = FlightMemo.Claim(Vehicle);          // it was landing when this game was saved
+        if (memo != null)
+        {
+            if (System.Enum.TryParse(memo.Mode, out LandingTargetMode mode)) TargetMode = mode;
+            if (memo.Picked.Length > 0) CatchTowerId = memo.Picked;
+        }
         _ship = StarshipControl.IsShip(Vehicle);
         _recovery = _ship ? Config.Current.Starship.ShipRecovery
             : StarshipControl.IsBooster(Vehicle) ? Config.Current.Starship.BoosterRecovery : StarshipRecovery.Pad;
@@ -501,10 +572,17 @@ internal sealed class LandingModule : AutopilotModule
         _catchPreset = null;
         (Vehicle tower, Part mz) pick = default;
         string pickWhy = "";
-        bool picked = _recovery == StarshipRecovery.Tower && PickCatchTower(out pick, out pickWhy);
+        bool same = memo != null && (_recovery != StarshipRecovery.Tower || memo.Tower.Length == 0 || SameTower(memo, out pick));
+        bool picked = same ? pick.tower != null : _recovery == StarshipRecovery.Tower && PickCatchTower(out pick, out pickWhy);
+        if (!picked && _ship && pickWhy.Length > 0) return Refuse(pickWhy);
         if (picked) _catchPreset = pick;
         // the tower at the launch site: the target stays the site as in every proven catch
-        if (picked && pickWhy != "at the launch site")
+        if (same)
+        {
+            (TargetLat, TargetLon, TargetDescription) = (memo!.Lat, memo.Lon, memo.Target);
+            _body = Vehicle.Orbit.Parent;
+        }
+        else if (picked && pickWhy != "at the launch site")
         {
             (TargetLat, TargetLon) = KsaBridge.LatLonOf(Vehicle.Orbit.Parent, KsaBridge.V(pick.tower.Orbit.StateVectors.PositionCci));
             TargetDescription = $"tower '{pick.tower.Id}' ({pickWhy})";
@@ -515,6 +593,19 @@ internal sealed class LandingModule : AutopilotModule
             Status = err;
             Log.Warn($"'{Vehicle.Id}': LAND refused: {err}");
             return false;
+        }
+        else if (_ship && _recovery == StarshipRecovery.Tower && !picked && Tower.Nearest(SiteNow(), 5_000) is { } there)
+        {
+            // coordinates beside a tower: the same rule
+            var to = there;
+            if (!FreeTower(Tower.CatchTowers(Vehicle.Orbit.Parent), ref to, ref pickWhy, true, true)) return Refuse(pickWhy);
+            if (!ReferenceEquals(to.mz, there.mz))
+            {
+                _catchPreset = to;
+                (TargetLat, TargetLon) = KsaBridge.LatLonOf(Vehicle.Orbit.Parent, KsaBridge.V(to.tower.Orbit.StateVectors.PositionCci));
+                TargetDescription = $"tower '{to.tower.Id}' ({pickWhy})";
+                _body = Vehicle.Orbit.Parent;
+            }
         }
         if (s.MaxThrust <= 0 && KsaBridge.EngineCount(Vehicle) == 0)
         {
@@ -645,8 +736,9 @@ internal sealed class LandingModule : AutopilotModule
         if (_hls)
         {
             if (!HlsSolar.Stowed(Vehicle)) HlsSolar.Retract(Vehicle, "LAND engaged: the engines need them in");
-            HlsPickFlatSite(Config.Current.Starship.HlsZoneSearch, Config.Current.Starship.HlsZoneRadius, Config.Current.Starship.HlsZoneCell);
-            int lit = HlsRing.LightRaptors(Vehicle);
+            bool low = memo != null && memo.Fresh(s.Time) && memo.Ring;
+            if (memo == null) HlsPickFlatSite(Config.Current.Starship.HlsZoneSearch, Config.Current.Starship.HlsZoneRadius, Config.Current.Starship.HlsZoneCell);
+            int lit = low ? 0 : HlsRing.LightRaptors(Vehicle);
             Log.Info($"'{Vehicle.Id}': HLS lunar landing: {lit} Raptor controller(s) lit, landing ring locked until {Config.Current.Starship.HlsRingHeight:0} m");
         }
         _armsClosing = false;
@@ -673,6 +765,9 @@ internal sealed class LandingModule : AutopilotModule
         }
         _catch = _catchPreset;
         _catchPreset = null;
+        _burn.Reset(); _boosterSet = null; _good = -1; _rolledFor = null; _shipOff = null; _hand = new(); _onThree = false; _slOut = 0; _vacOut = false; _shipRolled = false; Guidance.FirstBrakeAccel = 0;
+        _guard.Forget();          // not where an earlier LAND thought it was (12-27)
+        _frozenLogged = false;
         _catchSearch = site;
         if (_recovery == StarshipRecovery.Tower && TryCatchSite(s, planet, out Vec3 catchSite, out _))
         {
@@ -682,6 +777,7 @@ internal sealed class LandingModule : AutopilotModule
         }
         Guidance.Start(CatchState(s, planet, site), planet, site);
         _landStartTime = s.Time;
+        if (memo != null) Recall(memo, s.Time);
         // from orbit: vent the propellant above the proven return reserve first (as the real ship), then deorbit
         if (_ship && Guidance.Phase == LandingPhase.Deorbit && Config.Current.Starship.ShipVentOnDeorbit)
         {
@@ -691,7 +787,7 @@ internal sealed class LandingModule : AutopilotModule
         DrainEvents();
         _telemetry?.Dispose();
         _telemetry = new Telemetry($"landing_{Vehicle.Id}",
-            "t,phase,alt,h_pad,h_bottom,h_ground,v_up,v_lat,air_speed,lat_dist,miss,impact_t,stop_h,t_go,req_acc,avail_acc,throttle,tilt,mass,dv_left,dv_reserve,beta,q,diverted,fins,fin_tilt,fin_defl_max,aero_cmd,aero_achieved,aero_eff,glide_reach,outer_on,agility_deg_s2,track_lag,status");
+            "t,phase,alt,h_pad,h_bottom,h_ground,v_up,v_lat,air_speed,lat_dist,miss,impact_t,stop_h,t_go,req_acc,avail_acc,throttle,tilt,mass,dv_left,dv_reserve,beta,q,diverted,fins,fin_tilt,fin_defl_max,aero_cmd,aero_achieved,aero_eff,glide_reach,outer_on,agility_deg_s2,track_lag,seen_late,seen_push,status");
         return Guidance.Phase != LandingPhase.Aborted;
     }
 
@@ -733,9 +829,11 @@ internal sealed class LandingModule : AutopilotModule
         if (!_ship && eg.Middle > 0 && Guidance.Phase is not (LandingPhase.LandingBurn or LandingPhase.Terminal or LandingPhase.Hover
                 or LandingPhase.Touchdown or LandingPhase.Landed))
         {
-            int lit = eg.Center + (eg.MiddleOn ? eg.Middle : 0) + (eg.OuterOn ? eg.Outer : 0);
+            int lit = eg.Lit;
             int landing = Config.Current.Starship.LandingBurnEngines switch { ClusterSet.Center3 => eg.Center, ClusterSet.Inner13 => eg.Center + eg.Middle, _ => eg.Center + eg.Middle + eg.Outer };
-            if (lit > 0) gs.LandingThrust = s.MaxThrust / lit * landing;
+            // each engine's whole thrust: 33 at the hull's limit are far from it (that made the 13 look a third as strong)
+            double whole = s.ThrustCap > 0.001 ? s.MaxThrust / s.ThrustCap : s.MaxThrust;
+            if (lit > 0) gs.LandingThrust = s.ThrustCap < 0.999 ? System.Math.Min(whole / lit * landing, s.MaxThrust) : s.MaxThrust / lit * landing;
         }
         // a Super Heavy is predicted with the drag of the attitude it will fall in (engines first), not the one it
         // happens to show on its way over the top
@@ -767,12 +865,15 @@ internal sealed class LandingModule : AutopilotModule
             Control.TranslationFlags = KsaBridge.TranslationFor(Vehicle, Vec3.Zero);
             return true;
         }
+        if (_ship) ShipEnginesOut(s);
+        if (_ship && _hand.Begun) gs.ThrustAxis = FromBody(_hand.Nose(s.Time)).Normalized();
         var cmd = Guidance.Step(gs, planet, ApproachSite(site));
         StepTiming(stepT0, p0, st0, dc0, dt0, tc0, tt0);
         if (_ship)
         {
             ManageShipEngines(s, planet);
             if (!StarshipControl.Fly(Vehicle, Guidance, ref cmd, s)) SteerWithFins(s, ref cmd, dt);
+            ShipOnTwo(s, planet, site, ref cmd);
         }
         else
         {
@@ -1115,7 +1216,75 @@ internal sealed class LandingModule : AutopilotModule
 
     /// <summary>The tower the pilot picked for the catch (its vehicle id), "" = automatic: the one at the launch site,
     /// else the nearest one on this body.</summary>
-    public string CatchTowerId { get; set; } = "";
+    public string CatchTowerId
+    {
+        get => _towerId;
+        set
+        {
+            _towerId = value;
+            _towerPart = value.Length > 0 && Tower.CatchTower(Vehicle.Orbit.Parent, value) is { } t ? t.mz : null;
+        }
+    }
+    private string _towerId = "";
+    private Part? _towerPart;           // the tower itself: its vehicle's name changes when the stack on it takes off
+
+    /// <summary>LAND is bringing this vehicle to that Mechazilla.</summary>
+    public bool ComesTo(Part mz) => !_caught && _catch is { } c && ReferenceEquals(c.mz, mz);
+
+    /// <summary>Not a tower to come to: somebody in its arms, a stage or a stack on its mount, or another one on its way to it.</summary>
+    private bool TowerTaken((Vehicle tower, Part mz) t)
+    {
+        if (Tower.IsBusy(t.tower, Vehicle) || PadLaunch.Detect(t.tower)) return true;
+        int pad = StarbasePad.PadOf(t.tower);
+        if (pad >= 0 && KittenJeb.Game.GroundCrew.GroundOps.Uses(pad)) return true;
+        foreach (var ap in Autopilots.Driving())
+            if (!ReferenceEquals(ap.Vehicle, Vehicle) && ap.DriverKind == DriverKind.Landing && ap.Landing.ComesTo(t.mz)) return true;
+        return false;
+    }
+
+    /// <summary>...or a booster that nobody has written down stands on its mount.</summary>
+    private bool TowerBlocked((Vehicle tower, Part mz) t, bool ship)
+    {
+        if (TowerTaken(t)) return true;
+        if (!ship || Universe.CurrentSystem == null) return false;
+        Vec3 at = KsaBridge.V(t.tower.Orbit.StateVectors.PositionCci), up = at.Normalized();
+        if (Tower.CatchPoint(t.tower, t.mz, 0.5, out Vec3 c)) at = c;
+        foreach (Vehicle v in Universe.CurrentSystem.All.OfType<Vehicle>())
+            if (!v.IsDisposed && !ReferenceEquals(v, Vehicle) && !ReferenceEquals(v, t.tower) && ReferenceEquals(v.Orbit?.Parent, Vehicle.Orbit.Parent) && StarshipControl.IsBooster(v)
+                && (KsaBridge.V(v.Orbit!.StateVectors.PositionCci) - at) is var d && d.Length < 300 && d.RejectFrom(up).Length < 14 && v.GetSurfaceSpeed() < 3) return true;
+        return false;
+    }
+
+    /// <summary>What keeps a tower from catching a ship, for the pilot.</summary>
+    private string WhyBlocked((Vehicle tower, Part mz) t)
+    {
+        if (Tower.IsBusy(t.tower, Vehicle)) return "its arms hold another vehicle";
+        foreach (var ap in Autopilots.Driving())
+            if (!ReferenceEquals(ap.Vehicle, Vehicle) && ap.DriverKind == DriverKind.Landing && ap.Landing.ComesTo(t.mz)) return $"'{ap.Vehicle.Id}' is coming to it";
+        return "its launch mount is not free";
+    }
+
+    /// <summary>This tower, or the free one beside it if it is taken. A ship never comes to one with a booster on its mount (user 12-27): false, `why` says it. A booster keeps to its own.</summary>
+    private bool FreeTower(List<(Vehicle tower, Part mz)> towers, ref (Vehicle tower, Part mz) pick, ref string why, bool ship, bool log)
+    {
+        var mz = pick.mz;
+        int first = towers.FindIndex(t => ReferenceEquals(t.mz, mz));
+        if (first < 0) return true;
+        Vec3 at = KsaBridge.V(pick.tower.Orbit.StateVectors.PositionCci);
+        var apart = towers.ConvertAll(t => (KsaBridge.V(t.tower.Orbit.StateVectors.PositionCci) - at).Length).ToArray();
+        var taken = towers.ConvertAll(t => TowerBlocked(t, ship)).ToArray();
+        int k = CatchChoice.Pick(first, apart, taken, ship);
+        if (k == first) return true;
+        if (k < 0)
+        {
+            why = "No free tower for a ship: " + string.Join("; ", towers.FindAll(t => (KsaBridge.V(t.tower.Orbit.StateVectors.PositionCci) - at).Length < 5_000).ConvertAll(t => $"'{t.tower.Id}': {WhyBlocked(t)}"));
+            return false;
+        }
+        if (log) Log.Info($"'{Vehicle.Id}': catch tower '{towers[k].tower.Id}': '{pick.tower.Id}' is taken ({WhyBlocked(pick)})");
+        pick = towers[k];
+        why = "the free tower of the launch site";
+        return true;
+    }
 
     /// <summary>Which tower catches this vehicle: the pilot's pick; else the one within 5 km of the launch site (the
     /// old rule); else - no site recorded (a loaded save) or no tower there (the ship of another build, or a site
@@ -1125,10 +1294,12 @@ internal sealed class LandingModule : AutopilotModule
         pick = default;
         why = "";
         var body = Vehicle.Orbit.Parent;
+        bool ship = StarshipControl.IsShip(Vehicle);
         if (CatchTowerId.Length > 0)
         {
-            var chosen = Tower.CatchTower(body, CatchTowerId);
-            if (chosen != null) { pick = chosen.Value; why = "picked by the pilot"; return true; }
+            var chosen = _towerPart != null ? Tower.Holding(body, _towerPart) : null;
+            chosen ??= Tower.CatchTower(body, CatchTowerId);
+            if (chosen != null) { pick = chosen.Value; why = "picked by the pilot"; return !ship || FreeTower(Tower.CatchTowers(body), ref pick, ref why, true, log); }
             Log.Warn($"'{Vehicle.Id}': the catch tower '{CatchTowerId}' is not on this body any more: automatic");
         }
         if (TargetMode != LandingTargetMode.LaunchSite) return false;     // coordinates etc.: the tower at that point
@@ -1142,14 +1313,13 @@ internal sealed class LandingModule : AutopilotModule
             double d = (KsaBridge.V(t.tower.Orbit.StateVectors.PositionCci) - from).Length;
             if (d < best) { best = d; pick = t; }
         }
-        // its own tower still has somebody in its arms: the other one of the same site (12-17: Starbase has two)
-        if (hasSite && best < 5_000 && Tower.IsBusy(pick.tower, Vehicle))
-            foreach (var t in towers)
-                if (!ReferenceEquals(t.tower, pick.tower) && !Tower.IsBusy(t.tower, Vehicle) && (KsaBridge.V(t.tower.Orbit.StateVectors.PositionCci) - from).Length < 5_000)
-                {
-                    if (log) Log.Info($"'{Vehicle.Id}': catch tower '{t.tower.Id}': its own, '{pick.tower.Id}', is taken");
-                    pick = t; why = "the free tower of the launch site"; return true;
-                }
+        // its own tower is taken: the other one of the same site (12-17: Starbase has two). A ship from a loaded game, with no launch site recorded, too: S61 was sent into B33 (12-27)
+        if (ship || hasSite && best < 5_000)
+        {
+            var own = pick.mz;
+            if (!FreeTower(towers, ref pick, ref why, ship, log)) return false;
+            if (!ReferenceEquals(pick.mz, own)) return true;
+        }
         if (hasSite && best < 5_000) { why = "at the launch site"; return true; }
         why = hasSite ? $"nearest to the launch site, {best / 1000:0.0} km from it" : "no launch site recorded: the nearest one";
         if (log) Log.Info($"'{Vehicle.Id}': catch tower '{pick.tower.Id}': {why}");
@@ -1161,7 +1331,8 @@ internal sealed class LandingModule : AutopilotModule
     private double _caughtAt = double.NaN;
     private double _armsWaitSince = double.NaN;
     private bool _armsClosing, _armsPreClose, _caught, _pinsLogged, _betaLogged, _trolleyLogged, _rollLogged;
-    private Vec3 _catchSite, _siteFixed;
+    private Vec3 _catchSite;
+    private readonly SiteGuard _guard = new();
     private bool _frozenLogged;
     private double _rollRef = double.NaN, _rollRefAt = double.NaN;
     private bool _finAligning, _rollSettled;
@@ -1178,6 +1349,12 @@ internal sealed class LandingModule : AutopilotModule
         site = armsPoint = Vec3.Zero;
         _catch ??= Tower.Nearest(_catchSearch, 5_000);
         if (_catch == null) return false;
+        if (!Tower.Has(_catch.Value.tower, _catch.Value.mz) && Tower.Follow(Vehicle.Orbit.Parent, _catch.Value.mz, _guard.Known ? _guard.At(planet, s.Time) : _catchSearch) is { } now)
+        {
+            // the stack on it took off, or was joined there: the tower is another vehicle since (12-27: S55 flew after S56)
+            Log.Info($"'{Vehicle.Id}': its tower is '{now.tower.Id}' now (was '{_catch.Value.tower.Id}')");
+            _catch = now;
+        }
         var (tower, mz) = _catch.Value;
         Vec3 h = KsaBridge.V(Vehicle.BoundingBoxHalfExtentsAsmb);
         Vec3 axisB = KsaBridge.V(Brutal.Numerics.double3.UnitX.Transform(Vehicle.Helm2Body)).Normalized();
@@ -1225,32 +1402,19 @@ internal sealed class LandingModule : AutopilotModule
         if (!Tower.CatchPoint(tower, mz, closed, out armsPoint)) return false;
         Vec3 up = armsPoint.Normalized();
         site = armsPoint - up * _catchPinDrop;
-        if (_ship) site += up * Config.Current.Starship.ShipPinsAboveCatchPoint;
+        if (_ship) site += up * Config.Current.Starship.ShipSeatAboveCatchPoint;
         // The tower is anchored to the ground: keep its catch point in planet-fixed coordinates. In the 04:01 flight the
         // tower's state vectors stopped following the ground 50 m above the catch (the target ran off at the Earth's
         // rotation speed, 360 m/s) - a position that jumps sideways is ignored, the ground-fixed one is used.
-        if (_siteFixed.LengthSquared > 1)
+        site = _guard.Take(site, planet, s.Time);
+        if (_guard.Off > 0)
         {
-            Vec3 expected = planet.FromEpoch(_siteFixed, s.Time);
-            double jump = (site - expected).RejectFrom(up).Length;
-            if (jump > 20)
+            armsPoint = site + up * _catchPinDrop;
+            if (!_frozenLogged)
             {
-                if (!_frozenLogged)
-                {
-                    _frozenLogged = true;
-                    Log.Warn(string.Create(CultureInfo.InvariantCulture, $"'{Vehicle.Id}': tower position jumped {jump:0} m sideways (its state stopped following the ground) - flying to its ground-fixed catch point"));
-                }
-                site = expected;
-                armsPoint = site + up * _catchPinDrop;
+                _frozenLogged = true;
+                Log.Warn(string.Create(CultureInfo.InvariantCulture, $"'{Vehicle.Id}': the catch point of '{tower.Id}' is {_guard.Off:0} m from its place on the ground - flying to its ground-fixed catch point"));
             }
-            else
-            {
-                _siteFixed = planet.ToEpoch(site, s.Time);
-            }
-        }
-        else
-        {
-            _siteFixed = planet.ToEpoch(site, s.Time);
         }
         try
         {
@@ -1304,6 +1468,18 @@ internal sealed class LandingModule : AutopilotModule
             Guidance.Settings = cs;
             Log.Info(string.Create(CultureInfo.InvariantCulture, $"'{Vehicle.Id}': ship catch gate: centred within {cs.CatchLateralTolerance:0.0} m before going below {cs.CatchEntryHeight + 3:0} m above the catch; the arms shut only then"));
         }
+        // steered from where it will be (it went 5 - 6 m too far in on every catch, 12-27), and nothing of it below the top of the arms until it is over the gap between them
+        if (!_ship && Config.Current.Starship.BoosterSteerAhead && !Guidance.Settings.SteerAhead && _catchPinDrop > 1)
+        {
+            var cs = Guidance.Settings.Clone();
+            cs.SteerAhead = true;
+            cs.CatchEntryHeight = _catchPinDrop + 5;
+            cs.CatchLateralTolerance = Config.Current.Starship.BoosterOverTheGap;
+            cs.GateHeight = System.Math.Max(cs.GateHeight, _catchPinDrop + 15);
+            Guidance.Settings = cs;
+            Log.Info(string.Create(CultureInfo.InvariantCulture, $"'{Vehicle.Id}': steered ahead of itself into the arms; from {cs.CatchEntryHeight + 3:0} m above the catch only within {cs.CatchLateralTolerance:0.0} m of the middle; its middle is thrown {KsaBridge.SwingArm(Vehicle, s.BottomOffset):0.0} m a radian"));
+        }
+        if (Guidance.Settings.SteerAhead) Guidance.Settings.SwingArm = KsaBridge.SwingArm(Vehicle, s.BottomOffset);          // as heavy as it is now
         // optional (off): the catches that worked (03:24, 03:41) came down 2-3 m off and let the closing arms centre it
         if (!_ship && Config.Current.Starship.CatchEntryGate && Guidance.Settings.CatchEntryHeight <= 0 && _catchPinDrop > 1)
         {
@@ -1349,7 +1525,8 @@ internal sealed class LandingModule : AutopilotModule
                 if (s.Time - _railsCycleAt < 1.5) railsGoal = 1;
                 else { _railsCycled = true; Tower.ReapplyClips(mz); }
             }
-            Tower.Drive(mz, "Rails", railsGoal);
+            if (_caught && Tower.Seated(Vehicle)) { var (left, right, _) = Game.GroundCrew.ArmsLogic.Bearing(false); Tower.DriveRails(mz, left, right); }          // up under its pins, each arm's by itself
+            else Tower.Drive(mz, "Rails", railsGoal);
         }
         bool descending = Guidance.Phase is LandingPhase.LandingBurn or LandingPhase.Terminal or LandingPhase.Hover;
         // 1) early: close in round the booster while it is still coming down (a few metres of room each side)
@@ -1464,6 +1641,7 @@ internal sealed class LandingModule : AutopilotModule
                         _armOffsetLatched = d;
                         _armLatchedAtCatch = _caught;
                     }
+                    if (_caught && Tower.Seating(Vehicle)) _armOffsetLatched = dNow;          // it comes to the middle by itself: each arm keeps by its side
                     d = _armOffsetLatched;
                 }
                 double gapNow = GapOf(goal, mz);
@@ -1677,6 +1855,113 @@ internal sealed class LandingModule : AutopilotModule
         return t;
     }
 
+    private bool _vacOut;                    // a vacuum Raptor of the ship does not work
+    private int _slOut;                      // so many of its sea-level ones
+    private bool _shipRolled;
+
+    /// <summary>
+    /// Raptors of the ship that are out for good (user 12-27: it should be able to land on two, with more risk). The two left push off the middle and KSA leans the ship for it by itself:
+    /// the guidance must not take that lean for a push aside, as in the hand-over before the catch. One shut on purpose for the catch is lit again when another fails.
+    /// </summary>
+    private void ShipEnginesOut(in VehicleState s)
+    {
+        if (_hls || _caught) return;
+        try
+        {
+            bool landing = Guidance.Phase is LandingPhase.LandingBurn or LandingPhase.Terminal or LandingPhase.Hover;
+            if (landing && !_shipRolled) { _shipRolled = true; EngineModes.Fail(Vehicle, EngineRisk.Dice, EngineRisk.ShipLanding); }
+            var sl = new System.Collections.Generic.List<EngineController>();
+            bool vacOut = false;
+            foreach (EngineController e in Vehicle.Parts.Modules.Get<EngineController>())
+            {
+                if (e.Parent?.FullPart?.Template.Id is not { } id || !id.StartsWith("KJV3_R3", StringComparison.Ordinal) || e.Rockets.Length != 1) continue;
+                if (id.Contains("_VAC", StringComparison.Ordinal)) vacOut |= EngineModes.Dead(e); else sl.Add(e);
+            }
+            _vacOut = vacOut;
+            if (!landing || sl.Count != 3) return;
+            int dead = sl.FindAll(EngineModes.Dead).Count;
+            if (dead == _slOut || dead == 3) return;
+            _slOut = dead;
+            foreach (EngineController e in sl) if (!e.IsActive && !EngineModes.Dead(e)) { EngineModes.Trim(e, 1); e.SetIsActive(Vehicle, true); }
+            double3 mid = default, stay = default, com = Vehicle.CenterOfMassAsmb;
+            foreach (EngineController e in sl) { double3 p = Pivot(e) - com; mid += p / 3; if (!EngineModes.Dead(e)) stay += p / (3 - dead); }
+            _shipOff = sl.Find(EngineModes.Dead);
+            _hand = new();
+            _hand.Without(s.Time, (stay.Y, stay.Z), (mid.Y, mid.Z), -mid.X);
+            Log.Warn(string.Create(CultureInfo.InvariantCulture, $"'{Vehicle.Id}': {dead} of 3 sea-level Raptors out in {Guidance.Phase}, {Guidance.Diag.HeightBottom:0} m above the catch: it goes on with {3 - dead}, leaning {Vec3.Angle(_hand.Push(1), _hand.Push(0)) * MathUtil.Rad2Deg:0.0} deg for it"));
+        }
+        catch (Exception ex) { Log.Debug($"ship engines out: {ex.Message}"); }
+    }
+
+    private EngineController? _shipOff;
+    private EngineHandover _hand = new();
+    private bool _onThree;                   // told once that it stays on three
+
+    private Vec3 FromBody(Vec3 b) => KsaBridge.V(new double3(b.X, b.Y, b.Z).Transform(Vehicle.GetBody2Cci()));
+
+    /// <summary>The ship's last metres into the chopsticks on two engines, as the real one (user 12-27): once it stands over the catch and two can hold it well, the third fades
+    /// out while the others take over. The one along the arms goes, never one that leaves the push off to a chopstick. See EngineHandover: KSA leans the ship for it by itself.</summary>
+    private void ShipOnTwo(in VehicleState s, PlanetModel planet, Vec3 site, ref GuidanceCommand cmd)
+    {
+        var cfg = Config.Current.Starship;
+        if (!cfg.RealEngineSequence || _hls || _catch == null || _caught) return;
+        try
+        {
+            if (_shipOff == null)
+            {
+                double h = Guidance.Diag.HeightBottom;
+                if (_onThree || Guidance.Phase != LandingPhase.Terminal || !(h < cfg.ShipHandoverHeight)) return;
+                Vec3 up = s.Position.Normalized(), v = s.Velocity - planet.SurfaceVelocity(s.Position);
+                double down = System.Math.Max(-Vec3.Dot(v, up), 0), side = v.RejectFrom(up).Length, g = planet.Gravity(s.Position).Length;
+                if (h < cfg.ShipHandoverLowest)
+                {
+                    _onThree = true;
+                    Log.Info(string.Create(CultureInfo.InvariantCulture, $"'{Vehicle.Id}': on three Raptors to the catch: not steady in time for two ({Guidance.Diag.LateralDistance:0.0} m off, {side:0.0} m/s aside, {down:0.0} m/s down)"));
+                    return;
+                }
+                double full = s.ThrustCap > 0.05 ? s.MaxThrust / s.ThrustCap : s.MaxThrust, two = full * 2 / 3 / System.Math.Max(s.Mass, 1);
+                if (!(Guidance.Diag.LateralDistance < 2.5) || side > 1.5 || two < 1.6 * g || g + down * down / (2 * System.Math.Max(h, 1)) > 0.7 * two) return;
+                var lit = new System.Collections.Generic.List<EngineController>();
+                foreach (EngineController e in Vehicle.Parts.Modules.Get<EngineController>()) if (e.IsActive && e.Rockets.Length == 1) lit.Add(e);
+                if (lit.Count != 3) return;
+                var at = lit.ConvertAll(Pivot);
+                double3 mid = (at[0] + at[1] + at[2]) / 3, com = Vehicle.CenterOfMassAsmb;
+                double3 o = KsaBridge.D(-Tower.TowardsTower(_catch.Value.tower, _catch.Value.mz, site)).Transform(Vehicle.GetBody2Cci().Inverse());
+                int pick = 0; double most = -1;
+                for (int i = 0; i < 3; i++) { double along = System.Math.Abs(double3.Dot(at[i] - mid, o)); if (along > most) { most = along; pick = i; } }
+                double arm = com.X - mid.X;
+                if (arm < 3) return;
+                double3 stay = (mid * 3 - at[pick]) / 2 - com, goes = at[pick] - com;
+                _hand.Begin(s.Time, (stay.Y, stay.Z), (goes.Y, goes.Z), arm);
+                _shipOff = lit[pick];
+                Vec3 a = _hand.Push(1), b = _hand.Push(0);
+                Log.Info(string.Create(CultureInfo.InvariantCulture, $"'{Vehicle.Id}': one Raptor hands over to the other two: {h:0} m above the catch, {down:0.0} m/s down, {side:0.0} m/s aside, {Guidance.Diag.LateralDistance:0.0} m off; the ship leans {Vec3.Angle(a, b) * MathUtil.Rad2Deg:0.0} deg more for it (engines {arm:0.0} m behind the centre of mass)"));
+            }
+            if (_shipOff.IsActive && !EngineModes.Dead(_shipOff))
+            {
+                double share = _hand.Share(s.Time);
+                EngineModes.Trim(_shipOff, share);
+                if (share <= 0)
+                {
+                    _shipOff.SetIsActive(Vehicle, false);
+                    Log.Info(string.Create(CultureInfo.InvariantCulture, $"'{Vehicle.Id}': that Raptor is out, two to the catch: {Guidance.Diag.HeightBottom:0} m above it, {Guidance.Diag.LateralDistance:0.0} m off"));
+                }
+            }
+            if (cmd.EngineOn && cmd.Direction.LengthSquared > 0.5)
+                cmd.Direction = (cmd.Direction.Normalized() + FromBody(_hand.Early(s.Time))).Normalized();
+        }
+        catch (Exception ex) { Log.Debug($"ship on two: {ex.Message}"); }
+    }
+
+    /// <summary>Where an engine of one rocket swings (vehicle axes).</summary>
+    private double3 Pivot(EngineController e)
+    {
+        foreach (GimbalController g in Vehicle.Parts.Modules.Get<GimbalController>())
+            foreach (RocketNozzle n in g.Data.Nozzles)
+                if (ReferenceEquals(n.Rocket, e.Rockets[0])) return double3.Unpack(in g.Data.PivotPosVehicleAsmb);
+        return e.Rockets[0].Parent.PositionVehicleAsmb;
+    }
+
     /// <summary>Starship: the Raptor Vacuums only burn in near-vacuum (deorbit); in the air the flip and the landing
     /// burn use the sea-level engines, like the real ship.</summary>
     private void ManageShipEngines(in VehicleState s, PlanetModel planet)
@@ -1688,6 +1973,8 @@ internal sealed class LandingModule : AutopilotModule
         // off: LAND then saw dv 0), but not for the deorbit burn: vacuum Raptors only there
         bool slWanted = Guidance.Phase != LandingPhase.Deorbit
                         && (rho0 <= 0 || rho / rho0 > 1e-4 || Guidance.Phase is LandingPhase.LandingBurn or LandingPhase.Terminal or LandingPhase.Hover);
+        // a vacuum Raptor out: two of them push aside and nothing gimbals; the sea-level ones do it
+        if (want && _vacOut) { want = false; slWanted = true; }
         if (slWanted != _slOn)
         {
             int m = KsaBridge.SetSeaLevelEngines(Vehicle, slWanted);
@@ -1707,6 +1994,9 @@ internal sealed class LandingModule : AutopilotModule
     /// lit, so its ignition timing follows automatically.
     /// </summary>
     private ClusterSet? _boosterSet;
+    private readonly KittenJeb.Core.Guidance.BoosterBurn _burn = new();
+    private int _good = -1;
+    private LandingPhase? _rolledFor;
 
     /// <summary>Super Heavy (a cluster with an inner ring): the flip on the centre 3, the boostback on the set chosen
     /// (13), the landing burn lit on its set (13) and finished on the centre 3 once they can hold the booster.</summary>
@@ -1716,12 +2006,27 @@ internal sealed class LandingModule : AutopilotModule
         if (g.Middle == 0 || _ship) return false;
         var cfg = Config.Current.Starship;
         ClusterSet want;
+        bool real = cfg.RealEngineSequence;
+        Guidance.FirstBrakeAccel = 0;
         switch (Guidance.Phase)
         {
             case LandingPhase.Boostback:
                 // V3: the centre 3 carry on through the separation; a moment later the other 10 light WHILE it is still
                 // turning (the flip on 3 alone took 34 s), and the boostback burns on 13
-                want = Guidance.EngineFlipping && s.Time - _landStartTime < cfg.FlipCenterSeconds ? cfg.FlipEngines : cfg.BoostbackEngines;
+                Guidance.Settings.EngineFlipThrottle = real ? cfg.FlipThrottle : System.Math.Min(0.25, cfg.FlipThrottle);
+                if (!real) want = Guidance.EngineFlipping && s.Time - _landStartTime < cfg.FlipCenterSeconds ? ClusterSet.Center3 : ClusterSet.Inner13;
+                // the real one: the 5 of the separation go on, no harder while the ship is still over it, 5 at low power to turn, 33 to go back, 3 for the last of it
+                else if ((_boosterSet == null || _boosterSet == EngineModes.Parting(0.25).set) && !_burn.Trimming && s.Time - _landStartTime < cfg.FlipCenterSeconds)
+                {
+                    (want, double soft) = EngineModes.Parting(0.25);
+                    Guidance.Settings.EngineFlipThrottle = System.Math.Min(soft, cfg.FlipThrottle);
+                }
+                else if (Guidance.EngineFlipping && !_burn.Trimming && _boosterSet != cfg.BoostbackEngines) want = cfg.FlipEngines;
+                else
+                {
+                    _burn.TrimDv = cfg.BoostbackTrimDv;
+                    want = _burn.Boostback(Guidance.Diag.BoostbackDv, _boosterSet == cfg.BoostbackEngines && Guidance.Diag.BoostbackDv > 0) == 3 ? ClusterSet.Center3 : cfg.BoostbackEngines;
+                }
                 break;
             case LandingPhase.LandingBurn or LandingPhase.Terminal or LandingPhase.Hover:
             {
@@ -1729,7 +2034,7 @@ internal sealed class LandingModule : AutopilotModule
                 // thrust without the structural cap (it made 3 look too weak: the switch never happened), speed over
                 // the ground (the inertial one includes the Earth's rotation: "< 120 m/s" was never true)
                 double g0 = planet.Gravity(s.Position).Length;
-                int lit = g.Center + (g.MiddleOn ? g.Middle : 0) + (g.OuterOn ? g.Outer : 0);
+                int lit = g.Lit;
                 double full = s.ThrustCap > 0.05 ? s.MaxThrust / s.ThrustCap : s.MaxThrust;
                 double perEngine = lit > 0 ? full / lit : 0;
                 bool centreEnough = perEngine * g.Center > 1.25 * s.Mass * g0;
@@ -1762,18 +2067,43 @@ internal sealed class LandingModule : AutopilotModule
                 // before the catch, at 5 m; at 0.7 it comes as the terminal phase starts, ~8 s before. The 10-13 crash case
                 // (19 of 21 m/s2 = 90 %) stays blocked.
                 bool centreCanStop = !double.IsFinite(h) || aStop3 < cfg.CenterSwitchReserve * perEngine * g.Center / System.Math.Max(s.Mass, 1);
-                want = _boosterSet == ClusterSet.Center3 || centreEnough && lastMetres && centreCanStop ? ClusterSet.Center3 : cfg.LandingBurnEngines;
+                bool three = centreEnough && lastMetres && centreCanStop;
+                if (real && cfg.LandingBurnEngines == ClusterSet.Inner13)
+                {
+                    int n5 = _burn.Step(new KittenJeb.Core.Guidance.BoosterBurn.Descent(s.Time, double.IsFinite(h) ? h : 1e6, Guidance.Settings.GateHeight, Guidance.Phase != LandingPhase.LandingBurn,
+                        vDn3, vSide, Guidance.Walking, three, g0, perEngine / System.Math.Max(s.Mass, 1), g.Good));
+                    want = n5 == 3 ? ClusterSet.Center3 : n5 == 5 ? ClusterSet.Best5 : ClusterSet.Inner13;
+                    Guidance.FirstBrakeAccel = _burn.FirstBrake;
+                }
+                else want = _boosterSet == ClusterSet.Center3 || three ? ClusterSet.Center3 : cfg.LandingBurnEngines;
                 break;
             }
             case LandingPhase.Correction or LandingPhase.EntryBurn or LandingPhase.Deorbit:
-                want = cfg.BoostbackEngines;
+                want = real ? ClusterSet.Inner13 : cfg.BoostbackEngines;
+                break;
+            case LandingPhase.Coast when real:
+                // nothing burns, but the landing burn is timed on the engines that are ready: the 13, not the 3 that ended the boostback
+                if (s.EngineThrusting && _boosterSet == ClusterSet.Center3) return true;          // that burn's tail
+                want = cfg.LandingBurnEngines;
                 break;
             default:
                 return true;                       // coasting: the set lit last stays (nothing burns)
         }
-        if (_boosterSet != want)
+        bool burns = Guidance.Phase != LandingPhase.Coast;
+        // some of them may not light; the choice is made again with those that did
+        if (burns && (_boosterSet != want || _rolledFor != Guidance.Phase) && want is ClusterSet.Inner13 or ClusterSet.All33)
         {
-            int n = EngineModes.Set(Vehicle, want);
+            _rolledFor = Guidance.Phase;
+            EngineModes.Set(Vehicle, want, light: true);
+            if (EngineModes.Fail(Vehicle, EngineRisk.Dice, want == ClusterSet.All33 ? EngineRisk.Boostback : EngineRisk.Landing) > 0) g = EngineModes.Read(Vehicle);
+        }
+        if (_boosterSet != want || burns && g.Good != _good)
+        {
+            if (_boosterSet == want && _good >= 0)
+                Log.Warn($"'{Vehicle.Id}': a Raptor is out ({g.Good} of {g.Center + g.Middle} left that steer): the others make up for it");
+            if (_good >= 0 && g.Good != _good) Guidance.EnginesChanged();       // they push another way now: seen anew
+            _good = g.Good;
+            int n = EngineModes.Set(Vehicle, want, light: true);
             _boosterSet = want;
             Log.Info(string.Create(CultureInfo.InvariantCulture,
                 $"'{Vehicle.Id}': Super Heavy {Guidance.Phase}: {EngineModes.Name(want)} ({n} controller(s) switched; {(s.Velocity - planet.SurfaceVelocity(s.Position)).Length:0} m/s, {Guidance.Diag.HeightBottom:0} m above the catch)"));
@@ -2168,13 +2498,14 @@ internal sealed class LandingModule : AutopilotModule
         double maxDefl = 0;
         if (fins != null) foreach (double x in fins.Deflections) maxDefl = System.Math.Max(maxDefl, System.Math.Abs(x));
         _telemetry.Write(s.Time, string.Format(CultureInfo.InvariantCulture,
-            "{0:0.00},{1},{2:0.0},{3:0.0},{4:0.0},{5:0.0},{6:0.00},{7:0.00},{8:0.0},{9:0.0},{10:0.0},{11:0.0},{12:0.0},{13:0.00},{14:0.00},{15:0.00},{16:0.000},{17:0.0},{18:0},{19:0},{20:0},{21:0.000000},{22:0},{23},{25},{26:0.0},{27:0.0},{28:0.000},{29:0.000},{30:0.00},{31:0},{32},{33:0.0},{34:0.00},\"{24}\"",
+            "{0:0.00},{1},{2:0.0},{3:0.0},{4:0.0},{5:0.0},{6:0.00},{7:0.00},{8:0.0},{9:0.0},{10:0.0},{11:0.0},{12:0.0},{13:0.00},{14:0.00},{15:0.00},{16:0.000},{17:0.0},{18:0},{19:0},{20:0},{21:0.000000},{22:0},{23},{25},{26:0.0},{27:0.0},{28:0.000},{29:0.000},{30:0.00},{31:0},{32},{33:0.0},{34:0.00},{35:0.00},{36:0.00},\"{24}\"",
             s.Time, Guidance.Phase, s.Position.Length - planet.Radius, d.HeightAbovePad, d.HeightBottom, d.HeightAboveGround,
             d.VerticalSpeed, d.LateralSpeed, d.AirSpeed, d.LateralDistance, d.Miss, d.ImpactTime, d.PredictedStopHeight,
             d.TimeToGo, d.RequiredAccel, d.AvailableAccel, d.CommandThrottle, d.CommandTiltDeg, s.Mass, d.DeltaVLeft,
             d.DeltaVReserve, d.Ballistic, d.DynamicPressure, d.Diverted ? 1 : 0, d.Status,
             fins?.Fins.Length ?? 0, d.FinTiltDeg, maxDefl * MathUtil.Rad2Deg, d.AeroCommand, d.AeroAchieved, d.AeroEfficiency,
-            d.GlideReach, KsaBridge.ClusterCores(Vehicle).outerActive ? 1 : 0, d.AgilityAccelDeg, d.TrackLag));
+            d.GlideReach, KsaBridge.ClusterCores(Vehicle).outerActive ? 1 : 0, d.AgilityAccelDeg, d.TrackLag,
+            double.IsFinite(Guidance.SeenLate) ? Guidance.SeenLate : 0, Guidance.SeenPush.Length));
     }
 
     public void CopyTargetFrom(LandingModule other)

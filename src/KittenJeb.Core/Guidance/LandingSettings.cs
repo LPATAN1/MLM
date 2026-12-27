@@ -46,6 +46,10 @@ public sealed class LandingSettings
     /// no tower) and how well centred it must be to go below it (m). Above it, it holds and centres first.</summary>
     public double CatchEntryHeight { get; set; } = 0;
     public double CatchLateralTolerance { get; set; } = 1.0;
+    /// <summary>Booster into the arms: steered from where it will be once what is already ordered has happened (LagSteering), in the landing burn and down between the arms.</summary>
+    public bool SteerAhead { get; set; }
+    /// <summary>Steering ahead: metres its middle is thrown the other way per radian of lean, while the engines at its foot swing it over (inertia / (mass x arm of the engines); B33 with 517 t: 12 - 14 m).</summary>
+    public double SwingArm { get; set; } = 13;
 
     /// <summary>Extra height added to the measured leg offset (m).</summary>
     public double ExtraBottomOffset { get; set; } = 0.0;

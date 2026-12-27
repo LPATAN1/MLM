@@ -80,6 +80,24 @@ internal static class HlsInterior
         Log.Info($"HLS interior {(on ? "drawn (a kitten inside)" : "only from the seats again")}");
     }
 
+    /// <summary>The interior is in this view's picture.</summary>
+    public static bool Seen(IViewport vp) => View || _drawn || vp.RendersInterior();
+
+    private static bool? _oldSuits;
+    private static int _look;
+
+    /// <summary>The two suits and helmets that are part of the ship's own interior model: only with our suits off (HungSuits hangs ours in their place).</summary>
+    public static void OldSuits(bool on)
+    {
+        if (_oldSuits == on || _oldSuits == null && _look++ % 60 != 0) return;       // no HLS seen yet: looked for now and then
+        foreach (PartModel pm in PartModel.Instances)
+            if (pm.Template is { Key: "KJHLS_IVA_Suit_M0_Model" or "KJHLS_IVA_Helmet_M0_Model" } t)
+            {
+                t.RayTracing = on ? PartModelModule.RaytracingMode.Disabled : PartModelModule.RaytracingMode.ShadowProxy;       // a shadow proxy is never drawn
+                _oldSuits = on;
+            }
+    }
+
     private static void ApplyTemplates()
     {
         try

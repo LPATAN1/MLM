@@ -213,7 +213,7 @@ internal static partial class MissionMenu
 
     /// <summary>The pad emptied for a new build: what stands on it (a stack, its tower, a caught booster) goes. Without "clear" only an
     /// empty tower makes room; anything else stops the setup.</summary>
-    private static bool ClearPad(int pad, bool wanted)
+    private static bool ClearPad(int pad, bool wanted, bool swap = false)
     {
         foreach (Vehicle v in AllVehicles())
         {
@@ -221,7 +221,7 @@ internal static partial class MissionMenu
             bool towerOnly = v.Parts.Parts.ToArray().All(p => p.Template.Id.StartsWith("KJGSE_", StringComparison.Ordinal));
             if (!wanted && towerOnly) continue;                      // an unused pad keeps its tower
             if (!_clear && !towerOnly) { _status = $"{PadName(pad)}: '{v.Id}' stands there. Tick \"Clear the pads first\"."; Todo.Clear(); return false; }
-            if (Program.ControlledVehicle == v)
+            if (Program.ControlledVehicle == v && !swap)
             {
                 // the pilot sits in it (the usual case: the map opened from the rocket on the pad): control goes to another vehicle first
                 Vehicle? other = AllVehicles().Where(o => o != v && StarbasePad.PadOf(o) != pad && !Gone.Contains(o)).OrderBy(o => StarbasePad.PadOf(o) >= 0 ? 0 : 1).FirstOrDefault();
@@ -235,6 +235,7 @@ internal static partial class MissionMenu
             InputEvents.VehicleDestroyBuffer.Add(new InputEvents.VehicleDestroyData { Vehicle = v, Recovered = true });
             Log.Info($"mission menu: '{v.Id}' cleared off {PadName(pad)}");
         }
+        if (wanted) GroundCrew.GroundOps.PadCleared(pad);
         return true;
     }
 
@@ -247,10 +248,10 @@ internal static partial class MissionMenu
         if (hls && !legs) LegTest.AddHlsLegs(tree);
     }
 
-    private static bool PlaceStack(int pad, string craft, int sats)
+    private static bool PlaceStack(int pad, string craft, int sats, PartTree? ready = null)
     {
         string kind = CraftName(craft, sats), name = ShipFor(pad) is { Length: > 0 } own ? own : NextName(kind);
-        Vehicle? v = StarbaseTowers.SpawnOn(pad, craft, name, Complete, () => LoadBuild(craft, sats));
+        Vehicle? v = StarbaseTowers.SpawnOn(pad, craft, name, Complete, () => ready ?? LoadBuild(craft, sats));
         if (v == null) { _status = $"'{craft}' could not be set on {PadName(pad)} (see the log)."; Todo.Clear(); return false; }
         NumberUsed(v.Id, kind);
         DealDone(pad, v.Id);

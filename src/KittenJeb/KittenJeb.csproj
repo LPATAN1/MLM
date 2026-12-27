@@ -37,6 +37,8 @@
     <Reference Include="Brutal.Numerics"><HintPath>$(KsaGameDir)\Brutal.Numerics.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Brutal.Maths"><HintPath>$(KsaGameDir)\Brutal.Maths.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Brutal.Core"><HintPath>$(KsaGameDir)\Brutal.Core.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Brutal.Collections"><HintPath>$(KsaGameDir)\Brutal.Collections.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Brutal.Memory"><HintPath>$(KsaGameDir)\Brutal.Memory.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Brutal.Logging"><HintPath>$(KsaGameDir)\Brutal.Logging.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Brutal.Strings"><HintPath>$(KsaGameDir)\Brutal.Strings.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Brutal.ImGui"><HintPath>$(KsaGameDir)\Brutal.ImGui.dll</HintPath><Private>false</Private></Reference>

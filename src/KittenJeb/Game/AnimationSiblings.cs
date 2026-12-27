@@ -33,6 +33,7 @@ internal static class AnimationSiblings
             var clips = parent.Modules.Get<KeyframeAnimationModule>();
             if (clips.Length < 2) return true;
             var lookup = __instance.Shared.PartLookup;
+            bool turned = GroundCrew.GroundArms.Turned(parent, out doubleQuat turn);       // the arms as a crane: a quarter round the tower
             foreach (Part part in parent.SubParts)
             {
                 if (lookup.TryGetValue(part.Id, out var animated))
@@ -42,6 +43,7 @@ internal static class AnimationSiblings
                     part.PositionParentAsmb = double3.Unpack(in translation);
                     part.Asmb2ParentAsmb = doubleQuat.Unpack(in rotation);
                     part.Scale = double3.Unpack(in scale);
+                    if (turned) { part.PositionParentAsmb = part.PositionParentAsmb.Transform(turn); part.Asmb2ParentAsmb = part.Asmb2ParentAsmb.Concatenate(turn); }
                     continue;
                 }
                 bool other = false;

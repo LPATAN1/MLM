@@ -86,7 +86,7 @@ internal static class HlsInteract
             return ElvLabel(b) + (HlsElevator.PanelEnabled(host, b) ? "" : "  (ahora no)");
         }
         if (id.StartsWith("life_", StringComparison.Ordinal)) return LifeStatus.ButtonLabel(host, id.Substring(5));
-        if (id.StartsWith("suit", StringComparison.Ordinal)) return HlsHelmet.HasHelmet(k) ? "Suit: take the helmet off" : "Suit: put the helmet on";
+        if (id.StartsWith("suit", StringComparison.Ordinal)) return HlsHelmet.StationLabel(k, id == "suit1" ? 1 : 0);
         if (id.EndsWith("_hatch", StringComparison.Ordinal)) return HlsAirlock.HatchOpeningCached(host) > 0.5 ? "Close the hatch" : "Open the hatch";
         if (id.EndsWith("_out", StringComparison.Ordinal)) return "Cycle out: depressurise and open the outer door";
         if (id.EndsWith("_in", StringComparison.Ordinal)) return "Cycle in: close the outer door and pressurise";
@@ -105,7 +105,7 @@ internal static class HlsInteract
             return;
         }
         if (id.StartsWith("life_", StringComparison.Ordinal)) { LifeStatus.Press(host, id.Substring(5)); return; }
-        if (id.StartsWith("suit", StringComparison.Ordinal)) { HlsHelmet.Toggle(k); return; }
+        if (id.StartsWith("suit", StringComparison.Ordinal)) { HlsHelmet.Station(k, id == "suit1" ? 1 : 0); return; }
         if (id.EndsWith("_hatch", StringComparison.Ordinal)) HlsAirlock.ToggleHatch(host);
         else if (id.EndsWith("_out", StringComparison.Ordinal)) HlsAirlock.CycleOut(host, deployAfter: true);
         else if (id.EndsWith("_in", StringComparison.Ordinal)) HlsAirlock.CycleIn(host);

@@ -307,6 +307,19 @@ internal static class KsaBridge
         };
     }
 
+    /// <summary>Metres the middle of a vehicle steered by the engines at its foot is thrown the other way per radian it leans over: inertia / (mass x arm). A Super Heavy coming home: 12 - 14 m.</summary>
+    public static double SwingArm(Vehicle vehicle, double foot)
+    {
+        try
+        {
+            var I = vehicle.TotalMassPropsBody.Inertia;
+            double x = I.XX, y = I.YY, z = I.ZZ, across = x + y + z - System.Math.Max(x, System.Math.Max(y, z)) - System.Math.Min(x, System.Math.Min(y, z));
+            double arm = across / (vehicle.TotalMass * System.Math.Max(foot, 5));
+            return arm is > 6 and < 25 ? arm : 13;
+        }
+        catch { return 13; }
+    }
+
     /// <summary>
     /// Pitch/yaw angular acceleration the flight computer can command (rad/s^2): RCS plus gimbal authority at
     /// the present throttle (KSA computes both as torque / inertia). Halved: KSA's attitude controller does not
@@ -692,7 +705,7 @@ internal static class KsaBridge
                 Rocket[]? rc = cur.Module.Rockets;
                 if (rc == null || rc.Length == 0) continue;
                 bool all = true;
-                foreach (var c in rc) all &= rocketStates.States[c.StatesIdx].IsPropellantAvailable;
+                foreach (var c in rc) all &= rocketStates.States[c.StatesIdx].IsPropellantAvailable && EngineModes.ShareOf(c) >= 1;
                 RocketControllerData data;
                 if (all)
                 {
@@ -704,7 +717,7 @@ internal static class KsaBridge
                     for (int j = 0; j < rc.Length; j++)
                     {
                         if (!rocketStates.States[rc[j].StatesIdx].IsPropellantAvailable) continue;
-                        var part = RocketControllerData.ComputeFromRockets(rc.AsSpan(j, 1), p, thr);
+                        var part = RocketControllerData.ComputeFromRockets(rc.AsSpan(j, 1), p, thr * (float)EngineModes.ShareOf(rc[j]));
                         data.ThrustMax += part.ThrustMax;
                         data.MassFlowRateMax += part.MassFlowRateMax;
                     }
@@ -903,7 +916,7 @@ internal static class KsaBridge
                 EngineController c = span[i];
                 string id = (c.TemplateId ?? "").ToUpperInvariant();
                 bool vac = id.Contains("_VAC") || id.Contains("R1V") || id.Contains("RVAC");
-                if (!vac || c.IsActive == on) continue;
+                if (!vac || c.IsActive == on || on && EngineModes.Dead(c)) continue;
                 c.SetIsActive(vehicle, on);
                 n++;
             }
@@ -928,7 +941,7 @@ internal static class KsaBridge
                 EngineController c = span[i];
                 string id = (c.TemplateId ?? "").ToUpperInvariant();
                 bool vac = id.Contains("_VAC") || id.Contains("R1V") || id.Contains("RVAC");
-                if (vac || c.IsActive == on) continue;
+                if (vac || c.IsActive == on || on && EngineModes.Dead(c)) continue;
                 c.SetIsActive(vehicle, on);
                 n++;
             }

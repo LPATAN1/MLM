@@ -18,6 +18,12 @@ internal sealed class Config
     public bool WindowVisible { get; set; } = true;
     /// <summary>Our own flight screen instead of KSA's gauges (Game/Hud).</summary>
     public bool OwnHud { get; set; } = true;
+    /// <summary>The kittens wear KittenJeb's own suits (Game/Suits.cs) instead of KSA's.</summary>
+    public bool KittenSuits { get; set; } = true;
+    /// <summary>The suit each kitten (by name) has on: "cabin" or "lunar". Only the player changes it.</summary>
+    public Dictionary<string, string> KittenSuitOf { get; set; } = new();
+    /// <summary>The kittens (by name) with their lunar helmet's lamps switched on.</summary>
+    public HashSet<string> KittenLampsOn { get; set; } = new();
     public string Language { get; set; } = "en";           // the KittenJeb window: "en" or "es" (UI/Lang.cs)
 
     public bool BodyLift { get; set; } = true;
@@ -225,6 +231,14 @@ internal sealed class Config
                         Current.Starship.FlipEngines = KittenJeb.Game.ClusterSet.Center3;
                         Log.Info("settings: Super Heavy flip on the centre 3 (13 for the boostback burn once turned)");
                     }
+                }
+                if (!Current.Starship.RealSequenceReviewed)
+                {
+                    Current.Starship.RealSequenceReviewed = true;
+                    if (Current.Starship.FlipEngines == KittenJeb.Game.ClusterSet.Center3) Current.Starship.FlipEngines = KittenJeb.Game.ClusterSet.Best5;
+                    if (Current.Starship.BoostbackEngines == KittenJeb.Game.ClusterSet.Inner13) Current.Starship.BoostbackEngines = KittenJeb.Game.ClusterSet.All33;
+                    if (Current.Starship.FlipThrottle == 0.25) Current.Starship.FlipThrottle = 0.40;
+                    Log.Info("settings: Super Heavy's real engine sequence: flip on 5, boostback on 33 then 3, landing burn on 13, 5 and 3");
                 }
                 if (!Current.Starship.BurnGReverted)
                 {
@@ -569,8 +583,8 @@ public sealed class StarshipSettings
     /// <summary>Super Heavy turns for the boostback with its centre engines gimballing (as the real one) instead of on RCS.</summary>
     public bool EngineFlip { get; set; } = true;
 
-    /// <summary>Engines of the Super Heavy boostback burn (V3: the 13 gimballing ones).</summary>
-    public KittenJeb.Game.ClusterSet BoostbackEngines { get; set; } = KittenJeb.Game.ClusterSet.Inner13;
+    /// <summary>Engines of the Super Heavy boostback burn (V3: all 33, and 3 for the end of it).</summary>
+    public KittenJeb.Game.ClusterSet BoostbackEngines { get; set; } = KittenJeb.Game.ClusterSet.All33;
 
     /// <summary>Engines lighting the Super Heavy landing burn (V3: 13, down to the centre 3 once those can hold it).</summary>
     public KittenJeb.Game.ClusterSet LandingBurnEngines { get; set; } = KittenJeb.Game.ClusterSet.Inner13;
@@ -590,9 +604,17 @@ public sealed class StarshipSettings
     public double VacuumLightDelay { get; set; } = 2.0;
 
     /// <summary>Engines the Super Heavy turns round on for the boostback (V3: the 13 gimballing ones) and their throttle.</summary>
-    public KittenJeb.Game.ClusterSet FlipEngines { get; set; } = KittenJeb.Game.ClusterSet.Center3;   // 13 lit at once pushed the booster into the ship
+    public KittenJeb.Game.ClusterSet FlipEngines { get; set; } = KittenJeb.Game.ClusterSet.Best5;   // 13 lit at once pushed the booster into the ship
+    /// <summary>The real sequence (user 12-27): flip on 5, boostback 33 then 3, landing burn 13, 5, 3; the ship lands on 3 and shuts one for the last metres.</summary>
+    public bool RealEngineSequence { get; set; } = true;
+    public bool RealSequenceReviewed { get; set; }
+    /// <summary>The boostback goes to 3 engines for the last of it (m/s).</summary>
+    public double BoostbackTrimDv { get; set; } = 45;
+    /// <summary>The ship hands one of its three over to the other two between these heights above the catch (m); not steady by the lower one, it comes in on three.</summary>
+    public double ShipHandoverHeight { get; set; } = 30;
+    public double ShipHandoverLowest { get; set; } = 20;
     public bool FlipEnginesReviewed { get; set; }
-    public double FlipThrottle { get; set; } = 0.25;
+    public double FlipThrottle { get; set; } = 0.40;
 
     /// <summary>HLS lunar landing: height above the ground where the landing-thruster ring takes over from the Raptors
     /// (they shut down so they never blast the regolith, as on the real HLS).</summary>
@@ -638,6 +660,7 @@ public sealed class StarshipSettings
     /// rope joints (HlsRope) - it swings, sets down, the ropes go slack. Off: the animated cage.</summary>
     public bool HlsElevatorRopes { get; set; } = true;
     /// <summary>HLS elevator: height of a riding kitten's centre of mass over the cage floor (m): its feet on the floor.</summary>
+    public double SiteLight { get; set; } = 1;             // Starbase by night: x the brightness of its lamps (NightLights)
     public double BaseLight { get; set; } = 1;             // the base's lamps and work lights: x their brightness (BaseLights)
     public double BigBellLight { get; set; } = 0;          // the light KSA puts at a vacuum Raptor's exit: x its intensity, 0 = none (LightShadows)
     public double HlsElevatorKittenHeight { get; set; } = 0.41;   // measured 10-28: a kitten resting on a real floor (airlock, rope cage) has its body 0.41 m over it; 0.55 floated it over the drawn cage
@@ -777,6 +800,9 @@ public sealed class StarshipSettings
     /// <summary>Hold above the arms until centred before going down between them (off: the behaviour of the catches
     /// that worked - terminal at the normal gate, the closing arms centre the booster).</summary>
     public bool CatchEntryGate { get; set; } = false;
+    /// <summary>Booster into the chopsticks: steered from where it will be once it has done what it was already told, and holding above the arms until within BoosterOverTheGap (m) of the middle.</summary>
+    public bool BoosterSteerAhead { get; set; } = true;
+    public double BoosterOverTheGap { get; set; } = 2.5;
 
     /// <summary>Tower catch: until the landing burn, aim this far in front of the chopsticks (open end, arms' axis) so
     /// the burn brings the booster in along the arms (m; 0 = straight down onto the catch point).</summary>
@@ -942,7 +968,11 @@ public sealed class StarshipSettings
     public double ShipCatchPinsFromTop { get; set; } = 13.6;
     public double ShipCaughtBelow { get; set; } = 0.8;
     public double ShipHullDiameterAtPins { get; set; } = 9.65;
-    public double ShipPinsAboveCatchPoint { get; set; } = -0.2;   // pins at the arm top (+0.6) when caught at 0.8 (10-13; +0.6 / +0.22 left them too high)
+    /// <summary>Ship catch: the catch height (0 m) is this far over the converter's catch point: its pins on the raised landing rails, where ArmsLogic.Bearing has them (1.10). At -0.2 (until 350)
+    /// a ship was held with its pins half a metre inside the arms, and they shook it.</summary>
+    public double ShipSeatAboveCatchPoint { get; set; } = 1.02;
+    /// <summary>A caught ship comes to its seat in the arms by itself: upright, in the middle, its pins on the rails (CatchSeat). Off: held as it was caught.</summary>
+    public bool ShipSettlesInArms { get; set; } = true;
     /// <summary>Ship catch: the arms close in only below this height above the catch (m): its aft flaps (lowest ~14 m of the
     /// ship) must be below the arms first. They shut to the hull at CatchCloseHeight (10 m).</summary>
     public double ShipCatchPreCloseHeight { get; set; } = 15;

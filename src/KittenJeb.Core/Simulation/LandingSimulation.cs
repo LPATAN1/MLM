@@ -20,10 +20,15 @@ public sealed class SimVehicle
     public double MaxThrustVacuum;
     public double MaxThrustSeaLevel;
     public double MassFlowMax;
+    /// <summary>What the landing burn will have, told to the guidance (engine sets of a Super Heavy); 0 = as now.</summary>
+    public double LandingThrust;
     public double MinThrottle;
 
     /// <summary>Actual thrust / thrust reported to guidance (engine model error).</summary>
     public double ThrustTruthScale = 1.0;
+
+    /// <summary>The engines push this much off the way the vehicle points (rad): one of them is out.</summary>
+    public double PushOff;
 
     /// <summary>True drag area (Cd*A, m^2). Guidance does not know it and must estimate it in flight.</summary>
     public double DragArea;
@@ -155,6 +160,12 @@ public sealed class LandingSimulation
     /// <summary>Called every step before the guidance (tests: pushes, recordings).</summary>
     public Action<LandingSimulation>? BeforeStep { get; set; }
 
+    /// <summary>A hull of the test's own: turns the vehicle (its Axis) for the command and gives the way the engines push. Null = the simple model, pushing along the axis.</summary>
+    public Func<LandingSimulation, GuidanceCommand, Vec3>? Hull { get; set; }
+    /// <summary>The axis the guidance is told, when it is not the vehicle's.</summary>
+    public Func<Vec3>? SeenAxis { get; set; }
+    private Vec3 _push;
+
     public VehicleState Measure()
     {
         var v = Vehicle;
@@ -166,10 +177,11 @@ public sealed class LandingSimulation
             Velocity = v.Velocity,
             Mass = v.Mass,
             MaxThrust = v.Propellant > 0 ? ThrustAt(alt) : 0,
+            LandingThrust = v.LandingThrust,
             MinThrottle = v.MinThrottle,
             MassFlowMax = v.MassFlowMax,
             PropellantMass = v.Propellant,
-            ThrustAxis = v.Axis,
+            ThrustAxis = SeenAxis?.Invoke() ?? v.Axis,
             RcsLateralAccel = v.RcsLateralAccel,
             AttitudeAccel = (v.AngularAccel > 0 ? v.AngularAccel : 4 * v.SlewRate) * v.ReportedAgilityScale,
             MeasuredAccel = _lastNonGravAccel,
@@ -285,7 +297,8 @@ public sealed class LandingSimulation
             want *= v.AeroEffectiveness;
             v.AeroAccel += (want - v.AeroAccel) * (Dt / (1.0 + Dt)); // ~1 s to trim to a new angle of attack
         }
-        if (v.AngularAccel > 0)
+        if (Hull != null) _push = Hull(this, cmd);
+        else if (v.AngularAccel > 0)
         {
             // time-optimal attitude control with limited angular acceleration (brakes to arrive at rest),
             // acting on the command given AttitudeDelay seconds ago
@@ -350,7 +363,7 @@ public sealed class LandingSimulation
         {
             double alt = r.Length - Planet.Radius;
             Vec3 a = Vec3.Zero;
-            if (v.EngineOn && v.Propellant > 0) a += v.Axis * (ThrustAt(alt) * v.ThrustTruthScale * v.Throttle / m);
+            if (v.EngineOn && v.Propellant > 0) a += (Hull != null ? _push : v.PushOff != 0 ? v.Axis.RotateAbout(Vec3.UnitZ, v.PushOff) : v.Axis) * (ThrustAt(alt) * v.ThrustTruthScale * v.Throttle / m);
             double rho = Planet.DensityAt(alt);
             if (rho > 0)
             {

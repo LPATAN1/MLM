@@ -55,6 +55,19 @@ internal static partial class MainWindow
                 Config.Current.KeepWindowsOnF2 = noHud;
                 Config.Save();
             }
+            bool suits = Config.Current.KittenSuits;
+            if (ImGui.MenuItem(Lang.S("Kittens wear our suits (cabin and lunar)"), "", ref suits))
+            {
+                Config.Current.KittenSuits = suits;
+                Config.Save();
+            }
+            if (suits && Program.ControlledVehicle is KittenEva kitten && !Optimus.Is(kitten))
+            {
+                bool cabin = HlsHelmet.InCabinSuit(kitten);
+                if (ImGui.MenuItem(Lang.S("This kitten wears the cabin suit"), "", ref cabin)) HlsHelmet.WearCabinSuit(kitten, cabin);
+                bool lamps = SuitLamps.On(kitten.Id);
+                if (ImGui.MenuItem(Lang.S("Lunar helmet lamps"), "U", ref lamps, SuitLamps.Has(kitten))) SuitLamps.Switch(kitten);
+            }
             if (ImGui.MenuItem(Lang.S("Release all autopilots")))
             {
                 Autopilots.ReleaseAll("released from the menu");

@@ -32,6 +32,8 @@ internal static class Tower
         public double3 Trolley;
     }
 
+    internal sealed record Still(Part Mount, GroundCrew.GPose At);
+
     internal sealed class State
     {
         public bool Ground;
@@ -46,14 +48,27 @@ internal static class Tower
         // hard pin (physics thread): the anchored pose in the bubble frame, turned with the planet every step
         public bool HasPin;
         public double3 PinPos;
+        public double UprightLog = double.NegativeInfinity, GroundR = double.NaN, GroundRAt = double.NegativeInfinity;
+        public int Uprights;
+        /// <summary>Where the mount stands, imposed at the end of every step while the arms work or time is accelerated; the most a step had moved it (m).</summary>
+        public volatile Still? Level;
+        /// <summary>Its arms work while it is on rails (warp): a clip running does not wake it.</summary>
+        public volatile bool Crane;
+        public Still? LevelAt;
+        public double Shook;
+        public int Steps;
+        public double3 PinCom;                     // the centre of mass the pin was taken for (assembly)
         public System.Numerics.Quaternion PinRot;
         public WeakReference<Vehicle>? Self;
         public Part? Mount;
         public Vehicle? Rider;                     // the caught vehicle parked with it for time warp
         public double FreefallLogged = double.NegativeInfinity;
+        public double HomeLogged = double.NegativeInfinity;
         public double PinRadius = double.NaN;      // height the pin is taken at (a pad with no ground under it), NaN = as it stands
         public double AnchoredAt = double.NegativeInfinity;
         public bool TrolleyPreset, PresetLogged;
+        public double Push = double.NaN, PushSeen = double.NaN;
+        public bool PushBooster;
         public double ClipSig = double.NaN;      // sum of the Mechazilla clip positions last frame
         public int RefreshTail;
         public bool CrewArmRetracted;
@@ -176,7 +191,7 @@ internal static class Tower
             }
             harmony.Patch(simulate, prefix: new HarmonyMethod(typeof(Tower), nameof(SimulatePrefix)));
             var endFrame = AccessTools.Method(typeof(PhysicsBubble), "FullPhysicsEndFrame");
-            if (endFrame != null && BubbleStates != null) harmony.Patch(endFrame, postfix: new HarmonyMethod(typeof(Tower), nameof(EndFramePostfix)));
+            if (endFrame != null && BubbleStates != null) harmony.Patch(endFrame, prefix: new HarmonyMethod(typeof(Tower), nameof(EndFramePrefix)), postfix: new HarmonyMethod(typeof(Tower), nameof(EndFramePostfix)));
             else Log.Warn("tower: PhysicsBubble.FullPhysicsEndFrame not found - a pad clear of the ground may count as flying");
             var split = AccessTools.GetDeclaredMethods(typeof(Vehicle)).Find(q => q.Name == "Split" && q.GetParameters().Length > 0 && q.GetParameters()[0].ParameterType == typeof(Part.Connection));
             if (split != null) harmony.Patch(split, prefix: new HarmonyMethod(typeof(Tower), nameof(SplitPrefix)), postfix: new HarmonyMethod(typeof(Tower), nameof(SplitPostfix)));
@@ -199,6 +214,8 @@ internal static class Tower
             {
                 harmony.Patch(single, prefix: new HarmonyMethod(typeof(Tower), nameof(SinglePrefix)), finalizer: new HarmonyMethod(typeof(Tower), nameof(SingleFinalizer)));
                 harmony.Patch(control, postfix: new HarmonyMethod(typeof(Tower), nameof(ParkedControlPostfix)));
+                if (AccessTools.Method(typeof(KeyframeAnimationModule), nameof(KeyframeAnimationModule.AnyAnimating)) is { } any) harmony.Patch(any, prefix: new HarmonyMethod(typeof(Tower), nameof(AnimatingPrefix)));
+                else Log.Warn("tower: KeyframeAnimationModule.AnyAnimating not found - the arms work slowly under warp");
             }
             else Log.Warn("tower: flight computer hooks not found - time warp on the pad stays slow");
         }
@@ -215,6 +232,39 @@ internal static class Tower
         return false;
     }
 
+    /// <summary>The arms stood 1.128 deg out of plumb in every stack (set down so when the first was put together; tower and mount are exact): their carriage ran down a slanted line, 0.4 m
+    /// beside what hung in them at 25 m, 1.1 m at a stand, one rail inside the hull and the other away from it (user 12-27: "sigue sin coger bien la ship"). Put upright where they are,
+    /// also in the saved games; everything about the arms is read from this part.</summary>
+    private static void Plumb(Vehicle v, Part arms, Part foot)
+    {
+        try
+        {
+            if (!arms.Template.Id.StartsWith("KJGSE_ARMS", StringComparison.Ordinal)) return;
+            double3 up = new double3(1, 0, 0).Transform(foot.Asmb2VehicleAsmb).Normalized();
+            if (!Upright(new double3(0, 0, 1).Transform(arms.Asmb2VehicleAsmb), up, out doubleQuat turn, out double lean)) return;
+            arms.Asmb2ParentAsmb = arms.Asmb2ParentAsmb.Concatenate(turn).Normalized();
+            void Fresh(Part p) { p.ResetCachedPosMatrixValues(); DirtyClips(p); foreach (Part q in p.SubParts) Fresh(q); }
+            Fresh(arms);
+            arms.UpdateBounds();
+            ForceColliderRefresh(v);
+            Log.Info(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"tower '{v.Id}': its arms stood {lean:0.000} deg out of plumb, put upright"));
+        }
+        catch (Exception ex) { Log.Debug($"tower: arms not put upright: {ex.Message}"); }
+    }
+
+    /// <summary>The turn that brings an axis onto `up`. False: it is there already (0.02 deg), or so far off that it was meant (3 deg).</summary>
+    internal static bool Upright(double3 axis, double3 up, out doubleQuat turn, out double lean)
+    {
+        turn = doubleQuat.Identity;
+        axis = axis.Normalized();
+        double3 k = double3.Cross(axis, up);
+        double s = k.Length(), a = System.Math.Atan2(s, double3.Dot(axis, up));
+        lean = a * 180 / System.Math.PI;
+        if (!(lean > 0.02 && lean < 3)) return false;
+        turn = doubleQuat.CreateFromAxisAngle(k * (1 / s), a);
+        return true;
+    }
+
     private static void ScanParts(Vehicle v, State st, int count, double now)
     {
         st.PartCount = count;
@@ -228,6 +278,7 @@ internal static class Tower
             if (_catch != null && _catch.ContainsKey(id)) st.Mechazilla = p;
             if (id.StartsWith("KJGSE_PAD", StringComparison.Ordinal)) st.Mount = p;
         }
+        if (st.Mechazilla is { } arms && st.Mount is { } foot) Plumb(v, arms, foot);
         if (st.Ground && st.Self == null)
         {
             st.Self = new WeakReference<Vehicle>(v);
@@ -288,6 +339,8 @@ internal static class Tower
         catch
         {
         }
+        // (before the anchor too: a save made with a tower 330 m from its pit loads it there, near no pad)
+        if (st.Seq == null) KeepHome(v, st);
         // anchor once it stands on the ground (not while being carried / falling)
         if (!st.Anchored)
         {
@@ -315,6 +368,8 @@ internal static class Tower
             }
         }
         st.AnchorPhysics = st.Anchored;
+        if (st.Anchored && st.Seq == null) KeepUpright(v, st, now);
+        KeepStill(v, st);
         // Time warp on the pad (user 10-14: "tiene que poder usarse bastante warp", days): with full physics the whole
         // stack ran at the warp's pace (x100 14 fps, x1000 5). KSA never parks it by itself: the trench is below sea
         // level, KSA sees it in the ocean and its "floating still" test never passes. Parked here while warping with
@@ -323,7 +378,7 @@ internal static class Tower
         // under it KSA cannot put it to sleep either: the whole game ran at x16 under any warp, 12-17)
         // a caught vehicle secured and still in the arms is parked with its tower (12-17: left there, the two held every warp at x11)
         Vehicle? rider = st.Seq != null && Rests(st.Seq) ? st.Seq.Held : null;
-        bool park = st.Anchored && Universe.GetSimulationSpeed() > 1.5 && (st.Seq == null || rider != null) && !(KsaBridge.EngineThrusting(v) && KsaBridge.EngineStatus(v).Item1 > 0);
+        bool park = st.Anchored && Universe.GetSimulationSpeed() > 1.5 && (st.Seq == null || rider != null) && !GroundCrew.GroundOps.ArmsTake(v) && !Burning(v);
         Vehicle? was = st.Rider;
         if (was != null && (!park || !ReferenceEquals(was, rider)))
         {
@@ -349,8 +404,15 @@ internal static class Tower
             if (!st.ParkLogged || !park) Log.Info($"tower '{v.Id}': {(park ? "parked on the ground for time warp" : "back to physics")}");
             st.ParkLogged = true;
         }
-        PresetCatchHeight(v, st, now);
+        // every parked pad of Starbase, not only one whose arms work: KSA puts a vehicle on rails from the contact solver's step, and with nothing touching anything there is none. A stack just made
+        // on the pad, its flight computer busy, never got there, and one off its rails holds the whole bubble in full physics (S66, 12-27: "short physics", x1100 whatever was asked)
+        // held from its very first step: a stack just joined fell free for the 0.39 s of that one (0.75 m), and in the long step after it both towers of Starbase stayed behind by
+        // what the Earth turns, some 330 m, and were anchored there (S67, 12-27: "y ahora esto xd")
+        if (st.Park && st.Level == null) KeepStill(v, st);
+        st.Crane = st.Park && st.Level != null;
+        if (!GroundCrew.GroundOps.ArmsBusy(v)) PresetCatchHeight(v, st, now);
         if (st.Seq != null && st.Mechazilla != null) StepSequence(v, st, st.Mechazilla, st.Seq);
+        if (st.Mechazilla is { } pushing) try { Pushers(v, st, pushing); } catch (Exception ex) { Log.Debug($"tower pushers: {ex.Message}"); }
         RefreshCollidersWhileMoving(v, st);
     }
 
@@ -375,6 +437,7 @@ internal static class Tower
             }
             var mz = st.Mechazilla;
             if (HasClip(mz, "Rails")) Drive(mz, "Rails", 1);
+            if (double.IsNaN(st.Push)) Drive(mz, "Pushers", 0);
             double closed = ArmsForGap(mz, 9.0);
             if (!CatchPoint(v, mz, closed, out Vec3 arms)) return;
             Vec3 up = arms.Normalized();
@@ -498,11 +561,35 @@ internal static class Tower
             Log.Info($"tower '{tower.Id}': caught '{caught.Id}' - free on the rails (physics), rails coming down");
             return;
         }
-        Held.AddOrUpdate(caught, new StrongBox<double>(0));
+        CatchSeat? seat = null;
+        try { seat = SeatFor(tower, mz, caught); } catch (Exception ex) { Log.Warn($"tower '{tower.Id}': no seat for '{caught.Id}', held as it is: {ex.Message}"); }
         HeldPins.Remove(caught);
+        if (seat != null) HeldPins.Add(caught, new HeldPin { Seat = seat });
+        Held.AddOrUpdate(caught, new StrongBox<double>(0));
         st.Seq.HoldAt = KsaBridge.Now;
         Log.Info($"tower '{tower.Id}': caught '{caught.Id}' - holding, then onto the launch mount");
     }
+
+    /// <summary>Where a caught ship is to hang: its pins on the raised landing rails, midway between the arms, upright. Null: not a ship whose pins are known.</summary>
+    private static CatchSeat? SeatFor(Vehicle tower, Part mz, Vehicle ship)
+    {
+        if (!Config.Current.Starship.ShipSettlesInArms || !HasClip(mz, "Rails") || GroundCrew.Body.Of(ship) is not { Booster: false } b) return null;
+        if (!CatchPoint(tower, mz, ArmsForGap(mz, GroundCrew.ArmsLogic.ShutGap), out Vec3 at)) return null;
+        Vec3 up = at.Normalized(), across = Vec3.Cross(up, TowardsTower(tower, mz, at));
+        if (across.LengthSquared < 0.5) return null;
+        across = across.Normalized();
+        double3 nose = new double3(1, 0, 0).Transform(b.Ref.Asmb2VehicleAsmb), pins = b.Ref.PositionVehicleAsmb + nose * b.Pin - ship.CenterOfMassAsmb;
+        doubleQuat q = ship.GetBody2Cci();
+        Vec3 p = KsaBridge.V(ship.Orbit.StateVectors.PositionCci) + KsaBridge.V(pins.Transform(q));
+        double seat = at.Length + GroundCrew.ArmsLogic.Bearing(false).top, off = Vec3.Dot(p - at, across);
+        Log.Info(System.FormattableString.Invariant($"tower '{tower.Id}': '{ship.Id}' to its seat: pins {p.Length - seat:+0.00;-0.00} m over the rails, {off:+0.00;-0.00} m off the middle, leaning {Vec3.Angle(KsaBridge.V(nose.Transform(q)), up) * 180 / Math.PI:0.0} deg"));
+        return new CatchSeat { Pins = pins, Nose = nose, Across = KsaBridge.D(across).Transform(q.Inverse()), Off = off, SeatRadius = seat };
+    }
+
+    /// <summary>A ship the arms caught: it comes to its seat by itself, nothing pushes it.</summary>
+    internal static bool Seated(Vehicle v) => Held.TryGetValue(v, out _) && HeldPins.TryGetValue(v, out var pin) && pin.Seat != null;
+    /// <summary>...and is still on its way there.</summary>
+    internal static bool Seating(Vehicle v) => Held.TryGetValue(v, out _) && HeldPins.TryGetValue(v, out var pin) && pin.Seat is { Done: false };
 
     private static IEnumerable<string> ClipNames(Part p)
     {
@@ -610,7 +697,7 @@ internal static class Tower
     {
         var cfg = Config.Current.Starship;
         if (!cfg.HeldOnlyByArms || q.Stage is not (1 or 5) || double.IsNaN(q.HoldAt) || !Held.TryGetValue(q.Held, out var speed)) return false;
-        const double ArmsSettled = 3; double rideAfter = cfg.CaughtRcsSeconds + 4;      // s: LAND still shuts the arms on it, then sets the held speed itself
+        const double ArmsSettled = 6; double rideAfter = cfg.CaughtRcsSeconds + 4;      // s: LAND still shuts the arms on it, then sets the held speed itself
         double since = now - q.HoldAt;
         if (since < ArmsSettled) return false;
         double l = Current(mz, "ArmLeft"), r = Current(mz, "ArmRight");
@@ -882,6 +969,7 @@ internal static class Tower
         public double3 Pos;
         public double Height;      // distance to the planet's centre (read by the game thread; Pos is the physics thread's)
         public System.Numerics.Quaternion Rot;
+        public CatchSeat? Seat;
     }
     private static readonly ConditionalWeakTable<Vehicle, HeldPin> HeldPins = new();
 
@@ -930,9 +1018,132 @@ internal static class Tower
     private static bool Rests(Sequence q)
     {
         if (q.Held == null || q.Held.IsDisposed || !(q.Stage == 5 ? q.Status == "secured on the chopsticks" : double.IsPositiveInfinity(q.T0))) return false;
-        if (!Held.TryGetValue(q.Held, out var speed) || speed.Value != 0) return false;
+        if (!Held.TryGetValue(q.Held, out var speed) || speed.Value != 0 || Seating(q.Held)) return false;
         if (Modules.Autopilots.TryGet(q.Held, out var ap) && ap != null && ap.DriverKind != Modules.DriverKind.None) return false;
         return !(KsaBridge.EngineThrusting(q.Held) && KsaBridge.EngineStatus(q.Held).Item1 > 0);
+    }
+
+    /// <summary>KSA wakes a vehicle while a clip of it runs and moves it a little in every step; put back in the next one, its concrete dipped under the site's and out again: parts of the ground
+    /// flickered while the arms worked (user 12-27). Here is only said where it stands; EndFramePrefix imposes it. Not with something caught or coming, nor with an engine lit.</summary>
+    private static void KeepStill(Vehicle v, State st)
+    {
+        try
+        {
+            if (st.Anchored && st.Seq == null && st.Mount is { } m && (st.Park || GroundCrew.GroundOps.ArmsBusy(v)) && double.IsFinite(st.GroundR) && !Burning(v) && GroundCrew.GroundSite.Ready(out _) && StarbasePad.FreeStanding(v))
+            {
+                if (st.LevelAt == null || !ReferenceEquals(st.LevelAt.Mount, m))
+                    st.LevelAt = new Still(m, GroundCrew.GroundSite.Of(v, m) with { Z = st.GroundR - GroundCrew.GroundSite.Radius - StarbasePad.GroundX });
+                st.Level = st.LevelAt;
+                return;
+            }
+        }
+        catch (Exception ex) { Log.Debug($"tower still: {ex.Message}"); }
+        if (st.Level == null) return;
+        st.Level = null; st.LevelAt = null; st.HasPin = false; st.PinRadius = double.NaN;
+        if (st.Steps > 0) Log.Info(System.FormattableString.Invariant($"tower '{v.Id}': kept still for {st.Steps} steps, one had moved it {st.Shook * 1000:0.0} mm at the most"));
+        st.Steps = 0; st.Shook = 0;
+    }
+
+    private static readonly Action<VehicleUpdateState, bool>? Analytic = AccessTools.Method(typeof(PhysicsBubble), "PopulateAnalyticStatesFromKinematicStates") is { } pa ? AccessTools.MethodDelegate<Action<VehicleUpdateState, bool>>(pa) : null;
+
+    /// <summary>Before KSA closes the frame of a bubble: the towers whose arms work, exactly where they stand.</summary>
+    private static void EndFramePrefix(PhysicsBubble __instance)
+    {
+        try
+        {
+            foreach (VehicleUpdateState s in BubbleStates!(__instance))
+            {
+                if (s.ReadOnlyVehicle is not Vehicle v || !States.TryGetValue(v, out var st) || st.Level is not { } l || v.Parent is not Celestial c) continue;
+                PhysicsStates ns = s.GetNewStates();
+                GroundCrew.GroundSite.StateFor(l.Mount, l.At, double3.Unpack(ns.Props.CenterOfMassAsmb), out double3 pos, out doubleQuat q);
+                double3 was = ns.Kinematic.PositionPhys;
+                ns.UpdateFromSurface(__instance.SimStep.NextTime, c, pos, q, ns.Props.Situation);
+                double d = (ns.Kinematic.PositionPhys - was).Length();
+                if (double.IsFinite(d)) { st.Shook = Math.Max(st.Shook, d); st.Steps++; }
+                Analytic?.Invoke(s, false);
+            }
+        }
+        catch
+        {
+            // never break KSA's physics
+        }
+    }
+
+    /// <summary>A tower of Starbase out of its pit goes back into it: whatever moved it (a step of the game counted twice or not at all, an old save), it has one place in the world. Never while
+    /// something is caught, nor with an engine lit.</summary>
+    private static void KeepHome(Vehicle v, State st)
+    {
+        try
+        {
+            if (st.Mount is not { } mount || Burning(v) || v.Parent is not Celestial c || !GroundCrew.GroundSite.Ready(out Celestial site) || !ReferenceEquals(site, c)) return;
+            GroundCrew.GPose here = GroundCrew.GroundSite.Of(v, mount);
+            int pad = StarbasePad.Astray(here, StarbasePad.Home(0), StarbasePad.Home(1));
+            if (pad < 0) return;
+            double ground = StarbasePad.GroundRadius(c, pad);
+            if (!double.IsFinite(ground)) return;
+            GroundCrew.GPose home = StarbasePad.Home(pad) with { Z = ground - GroundCrew.GroundSite.Radius - StarbasePad.GroundX };
+            PhysicsStates ps = v.GetPhysicsStatesMutable();
+            GroundCrew.GroundSite.StateFor(v, mount, home, out double3 pos, out doubleQuat q);
+            ps.UpdateFromSurface(ps.Origin.Time, c, pos, q, ps.Props.Situation);
+            st.HasPin = false; st.PinRadius = double.NaN; st.LevelAt = null; st.Level = null; st.GroundR = ground; st.GroundRAt = KsaBridge.Now;
+            if (KsaBridge.Now - st.HomeLogged is >= 0 and < 5) return;
+            st.HomeLogged = KsaBridge.Now;
+            Log.Warn(System.FormattableString.Invariant($"tower '{v.Id}': stood at E {here.E:0.00} N {here.N:0.00} heading {here.H * 180 / Math.PI:0.00}, out of its pit: back to {(pad == 0 ? "Pad 2" : "Pad 1")}, E {home.E:0.00} N {home.N:0.00} (warp x{Universe.GetSimulationSpeed():0}, step {Universe.GetNextSimStep().DeltaTime:0.000} s, {ps.Origin.BubFrame}, state {(Universe.GetElapsedTime() - ps.Origin.Time).Seconds():0.000} s old)"));
+        }
+        catch (Exception ex) { Log.Debug($"tower home: {ex.Message}"); }
+    }
+
+    /// <summary>A pad of Starbase stands straight, its ground at the ground's height, whatever KSA did to it: asleep on its rails (no physics step, so no pin) it leaned with the Earth's
+    /// turn and rose as it was emptied (12-26: 0.35 deg in 92 s, 0.77 m). Never while something is caught, nor with an engine lit.</summary>
+    private static void KeepUpright(Vehicle v, State st, double now)
+    {
+        try
+        {
+            if (st.Mount is not { } mount || !StarbasePad.FreeStanding(v) || Burning(v)) return;
+            if (!(Math.Abs(now - st.GroundRAt) < 5) || double.IsNaN(st.GroundR)) { st.GroundR = StarbasePad.GroundRadius(v); st.GroundRAt = now; }
+            if (!double.IsFinite(st.GroundR)) return;
+            PhysicsStates ps = v.GetPhysicsStatesMutable();
+            double3 bub = v.BubbleOrigin.PositionBub, pos = bub + ps.Kinematic.PositionPhys, com = v.CenterOfMassAsmb;
+            doubleQuat q = ps.Kinematic.Body2Phys;
+            double3 foot = mount.PositionVehicleAsmb + new double3(StarbasePad.GroundX, 0, 0).Transform(mount.Asmb2VehicleAsmb) - com;
+            double lean = Straighten(ref pos, ref q, foot, new double3(1, 0, 0).Transform(mount.Asmb2VehicleAsmb), MostLean);
+            double3 at = pos + foot.Transform(q);
+            double off = st.GroundR - at.Length();
+            if (lean < 0 || Math.Abs(off) > 3 || lean < 0.01 * Math.PI / 180 && Math.Abs(off) < 0.01) return;
+            pos += at.Normalized() * off;
+            ps.Kinematic.PositionPhys = pos - bub;
+            ps.Kinematic.Body2Phys = q;
+            st.HasPin = false; st.PinRadius = double.NaN;
+            st.Uprights++;
+            if (now - st.UprightLog < 60 && now >= st.UprightLog) return;
+            st.UprightLog = now;
+            double3 w = ps.Kinematic.AngularVelocityPhys;
+            Log.Info(System.FormattableString.Invariant($"tower '{v.Id}': set upright ({lean * 180 / Math.PI:0.000} deg) and at its height ({off:+0.000;-0.000} m), {st.Uprights} times so far, mount at E {GroundCrew.GroundSite.Of(v, mount).E:0.00} N {GroundCrew.GroundSite.Of(v, mount).N:0.00}; {v.Situation}, {v.BubbleOrigin.BubFrame}, turning {w.Length() * 1e5:0.00}e-5 rad/s"));
+        }
+        catch (Exception ex) { Log.Debug($"tower upright: {ex.Message}"); }
+    }
+
+    /// <summary>What a pad may lean and still be put straight (deg): it can only have crept there. Was 1.5, and S61_1 had crept to 1.545 by the time it was looked at: left so for good.</summary>
+    internal const double MostLean = 8;
+
+    /// <summary>An engine of its own is lit. Not the engine switch alone: the pad keeps the switch and the throttle of the rocket that left it, for good, and with that it was never kept
+    /// straight nor still (S61_1, user 12-27: "el pad se mueve un poco, si pongo warp se nota aun mas").</summary>
+    internal static bool Burning(Vehicle v) => KsaBridge.EngineThrusting(v) && KsaBridge.EngineStatus(v).active > 0;
+
+    private static doubleQuat FromBepu(System.Numerics.Quaternion q) => new(q.X, q.Y, q.Z, q.W);
+
+    /// <summary>Turned about its foot until its axis points up from the planet's middle. pos: the centre of mass, from that middle; foot: from the centre of mass, and axis (assembly).
+    /// Gives how far it leaned (rad); negative: more than `most` degrees, left as it is.</summary>
+    internal static double Straighten(ref double3 pos, ref doubleQuat rot, double3 foot, double3 axis, double most)
+    {
+        double3 at = pos + foot.Transform(rot), up = at.Normalized(), now = axis.Transform(rot).Normalized(), turn = double3.Cross(now, up);
+        double s = turn.Length(), lean = Math.Atan2(s, double3.Dot(now, up));
+        if (lean < 1e-7) return 0;
+        if (lean > most * Math.PI / 180) return -lean;
+        turn = turn * (Math.Sin(lean / 2) / s);
+        rot = rot.Concatenate(new doubleQuat(turn.X, turn.Y, turn.Z, Math.Cos(lean / 2))).Normalized();
+        pos = at - foot.Transform(rot);
+        return lean;
     }
 
     /// <summary>Held fixed to the ground by us.</summary>
@@ -971,6 +1182,7 @@ internal static class Tower
         try
         {
             double now = KsaBridge.Now;
+            PadFueling.Left(__instance);
             foreach (Vehicle v in new[] { __instance, __result })
             {
                 var st = States.GetOrCreateValue(v);
@@ -985,6 +1197,70 @@ internal static class Tower
 
     /// <summary>Test only (LegTest letgo=1): stop holding a caught vehicle, to measure how far it drops onto the arms.</summary>
     public static void LetGo(Vehicle v) { Held.Remove(v); HeldPins.Remove(v); }
+
+    // ---- saved with the game (OrderMemo): what the arms are doing and what hangs in them
+    internal static Sequence? SequenceOf(Vehicle tower) => States.TryGetValue(tower, out var st) ? st.Seq : null;
+    internal static bool HeldBySequence(Vehicle v, out double speed, out CatchSeat? seat)
+    {
+        speed = 0; seat = null;
+        if (!Held.TryGetValue(v, out var s) || !Known().Exists(t => ReferenceEquals(SequenceOf(t)?.Held, v))) return false;
+        speed = s.Value;
+        if (HeldPins.TryGetValue(v, out var pin)) seat = pin.Seat;
+        return true;
+    }
+    private static List<Vehicle> Known()
+    {
+        var l = new List<Vehicle>();
+        lock (Towers) foreach (var w in Towers) if (w.TryGetTarget(out Vehicle? t) && !t.IsDisposed) l.Add(t);
+        return l;
+    }
+    internal static void Resume(Vehicle tower, System.Text.Json.JsonElement memo)
+    {
+        var q = (Sequence)Activator.CreateInstance(typeof(Sequence), true)!;
+        DeepMemo.Give(q, memo);
+        if (q.Held == null) return;
+        States.GetOrCreateValue(tower).Seq = q;
+        Log.Info($"tower '{tower.Id}': goes on with '{q.Held.Id}': {q.Status}");
+    }
+    internal static void HoldAgain(Vehicle v, double speed, System.Text.Json.JsonElement? seat)
+    {
+        Held.AddOrUpdate(v, new StrongBox<double>(speed));
+        HeldPins.Remove(v);
+        if (seat is not { } e) return;
+        var s = new CatchSeat();
+        DeepMemo.Give(s, e);
+        s.Again();
+        HeldPins.Add(v, new HeldPin { Seat = s });
+    }
+
+    /// <summary>Held by the ground crew (Ground/GroundHold): pinned in this frame's steps where it was just put.</summary>
+    internal static void HoldFresh(Vehicle v)
+    {
+        if (!Held.TryGetValue(v, out var speed)) Held.AddOrUpdate(v, new StrongBox<double>(0)); else speed.Value = 0;
+        if (HeldPins.TryGetValue(v, out var pin)) pin.Has = false;
+    }
+
+    /// <summary>The ground crew takes what the arms caught: the sequence after the catch ends here, the arms stay shut on it. False: not at rest yet.</summary>
+    internal static bool TakeOver(Vehicle tower)
+    {
+        if (!States.TryGetValue(tower, out var st)) return false;
+        if (st.Seq == null) return true;
+        if (!Rests(st.Seq)) return false;
+        if (st.Rider != null) { RiderParked.Remove(st.Rider); st.Rider = null; }
+        Log.Info($"tower '{tower.Id}': '{st.Seq.Held.Id}' handed to the ground crew");
+        try { if (Modules.Autopilots.TryGet(st.Seq.Held, out var ap)) ap?.Disengage("handed to the ground crew"); } catch { }       // it no longer moves the arms
+        st.Seq = null;
+        return true;
+    }
+
+    /// <summary>What rests in this tower's arms after a catch.</summary>
+    internal static Vehicle? Caught(Vehicle tower) => States.TryGetValue(tower, out var st) && st.Seq is { } q && Rests(q) ? q.Held : null;
+
+    /// <summary>The clips of this part posed again on KSA's next step.</summary>
+    internal static void DirtyClips(Part p)
+    {
+        if (TransformsDirty != null) foreach (KeyframeAnimationModule a in p.Modules.Get<KeyframeAnimationModule>()) TransformsDirty(a) = true;
+    }
 
     /// <summary>Vertical speed (m/s, up +) the held vehicle is moved at while held (0 = held still).</summary>
     public static void SetHeldSpeed(Vehicle v, double up)
@@ -1023,16 +1299,34 @@ internal static class Tower
     // cannot reach), so the warp cost grew with the warp (x1000 7 fps, x100000 0.7). While a tower is parked nothing may
     // move: the computer's commands are dropped and it does not ask to be woken.
     [ThreadStatic] private static bool _parkedNow;
+    internal static bool ParkedNow { get => _parkedNow; set => _parkedNow = value; }
+
+    // The clips advance in KSA's cheap step as in the full one (VehicleUpdateState.UpdateModules); it only leaves it because one runs, and then the whole game went at x18 whatever was asked
+    // (user 12-27: "por mucho que ponia warp tardaba lo mismo"). Not for a tower whose arms work as a crane, nor for what the ground crew holds: they are put in their place before every step
+    [ThreadStatic] private static bool _craneNow;
+    private static bool AnimatingPrefix(ref bool __result) { if (!_craneNow) return true; __result = false; return false; }
+
+    /// <summary>Before KSA copies the vehicle for its next step: a tower that works on rails, where it stands.</summary>
+    internal static void BeforeStep(Vehicle v)
+    {
+        if (!States.TryGetValue(v, out var st) || !st.Crane || st.Level is not { } l || v.Parent is not Celestial c) return;
+        PhysicsStates ps = v.GetPhysicsStatesMutable();
+        ps.Props.Situation = Situation.Landed;
+        GroundCrew.GroundSite.StateFor(v, l.Mount, l.At, out double3 pos, out doubleQuat q);
+        ps.UpdateFromSurface(Universe.GetElapsedTime(), c, pos, q, Situation.Landed);
+    }
 
     private static void SinglePrefix(VehicleUpdateState vehicleState)
     {
+        try { _craneNow = vehicleState.ReadOnlyVehicle is Vehicle w && (States.TryGetValue(w, out var cs) && cs.Crane || GroundCrew.GroundHold.Is(w)); }
+        catch { _craneNow = false; }
         try { _parkedNow = vehicleState.ReadOnlyVehicle is Vehicle v && (States.TryGetValue(v, out var st) && st.Park || RiderParked.TryGetValue(v, out _) || HlsPark.IsParked(v)); }
         catch { _parkedNow = false; }
     }
 
     private static Exception? SingleFinalizer(Exception? __exception)
     {
-        _parkedNow = false;
+        _parkedNow = _craneNow = false;
         return __exception;
     }
 
@@ -1197,12 +1491,15 @@ internal static class Tower
                         if (hb.Awake) hb.Awake = false;
                         continue;
                     }
+                    double3 seatV = double3.Zero, seatW = double3.Zero;
                     double3 hcur = ho.PositionBub + new double3(hb.Pose.Position.X, hb.Pose.Position.Y, hb.Pose.Position.Z);
                     if (!pin.Has)
                     {
                         pin.Pos = hcur;
                         pin.Rot = hb.Pose.Orientation;
                         pin.Has = true;
+                        if (pin.Seat is { Begun: true }) pin.Seat.Leave();
+                        else pin.Seat?.Begin(hcur, FromBepu(pin.Rot), new double3(hb.Velocity.Linear.X, hb.Velocity.Linear.Y, hb.Velocity.Linear.Z) + ho.VelocityBub - double3.Cross(hom, hcur), new double3(hb.Velocity.Angular.X, hb.Velocity.Angular.Y, hb.Velocity.Angular.Z) - hom);
                     }
                     else
                     {
@@ -1224,16 +1521,23 @@ internal static class Tower
                         }
                         double plen = System.Math.Max(System.Math.Sqrt(pin.Pos.X * pin.Pos.X + pin.Pos.Y * pin.Pos.Y + pin.Pos.Z * pin.Pos.Z), 1);
                         if (hdt > 0) pin.Pos += pin.Pos * (hv.Value * hdt / plen);       // lowering (up +)
+                        if (pin.Seat is { Done: false } seat)
+                        {
+                            doubleQuat at = FromBepu(pin.Rot);
+                            seat.Step(hdt, ref pin.Pos, ref at, out seatV, out seatW);
+                            pin.Rot = new System.Numerics.Quaternion((float)at.X, (float)at.Y, (float)at.Z, (float)at.W);
+                        }
                         double3 hlocal = pin.Pos - ho.PositionBub;
                         hb.Pose.Position = new Vector3((float)hlocal.X, (float)hlocal.Y, (float)hlocal.Z);
                         hb.Pose.Orientation = pin.Rot;
                     }
                     pin.Height = System.Math.Sqrt(pin.Pos.X * pin.Pos.X + pin.Pos.Y * pin.Pos.Y + pin.Pos.Z * pin.Pos.Z);
                     double3 upv = pin.Pos * (1.0 / System.Math.Max(pin.Height, 1));
-                    double3 hvel = double3.Cross(hom, pin.Pos) + upv * hv.Value;
+                    double3 hvel = double3.Cross(hom, pin.Pos) + upv * hv.Value + seatV;
+                    if (pin.Seat != null) hvel -= ho.VelocityBub;
                     hb.Awake = true;
                     hb.Velocity.Linear = new Vector3((float)hvel.X, (float)hvel.Y, (float)hvel.Z);
-                    hb.Velocity.Angular = new Vector3((float)hom.X, (float)hom.Y, (float)hom.Z);
+                    hb.Velocity.Angular = new Vector3((float)(hom.X + seatW.X), (float)(hom.Y + seatW.Y), (float)(hom.Z + seatW.Z));
                     continue;
                 }
                 if (!States.TryGetValue(v, out var st) || !st.AnchorPhysics)
@@ -1284,7 +1588,16 @@ internal static class Tower
                     st.PinPos = double.IsFinite(st.PinRadius) ? cur * (st.PinRadius / cur.Length()) : cur;
                     st.PinRadius = double.NaN;
                     st.PinRot = body.Pose.Orientation;
+                    st.PinCom = double3.Unpack(kv.Value.GetNewProps().CenterOfMassAsmb);
                     st.HasPin = true;
+                    // a launch pad of Starbase stands straight up, on its foot as it is
+                    if (st.Mount is { } foot && StarbasePad.FreeStanding(v))
+                    {
+                        doubleQuat straight = FromBepu(st.PinRot);
+                        double lean = Straighten(ref st.PinPos, ref straight, foot.PositionVehicleAsmb - st.PinCom, new double3(1, 0, 0).Transform(foot.Asmb2VehicleAsmb), st.Seq == null ? MostLean : 1.5);
+                        if (lean > 0) st.PinRot = body.Pose.Orientation = new System.Numerics.Quaternion((float)straight.X, (float)straight.Y, (float)straight.Z, (float)straight.W);
+                        if (Math.Abs(lean) > 0.02 * Math.PI / 180) Log.Info(System.FormattableString.Invariant($"tower '{v.Id}': leaned {Math.Abs(lean) * 180 / Math.PI:0.000} deg as it was anchored{(lean > 0 ? ", set upright" : " - left so")}"));
+                    }
                     double3 first = st.PinPos - origin.PositionBub;
                     body.Pose.Position = new Vector3((float)first.X, (float)first.Y, (float)first.Z);
                 }
@@ -1307,6 +1620,9 @@ internal static class Tower
                                                 p0.Z * c + kx.Z * sn + k.Z * kd * (1 - c));
                         st.PinRot = System.Numerics.Quaternion.Normalize(dq * st.PinRot);
                     }
+                    // the pin holds the centre of mass: filled or emptied that one moves, and the whole pad went with it (12-26: 0.77 m up as the stack was emptied)
+                    double3 com = double3.Unpack(kv.Value.GetNewProps().CenterOfMassAsmb);
+                    if (com != st.PinCom) { st.PinPos += (com - st.PinCom).Transform(FromBepu(st.PinRot)); st.PinCom = com; }
                     double3 local = st.PinPos - origin.PositionBub;
                     body.Pose.Position = new Vector3((float)local.X, (float)local.Y, (float)local.Z);
                     body.Pose.Orientation = st.PinRot;
@@ -1456,6 +1772,73 @@ internal static class Tower
         return a.TimeGoal / System.Math.Max(a.Shared.Duration, 1e-6f);
     }
 
+    /// <summary>The landing rails of the left (A14) and the right (A0) arm, each to its own height.</summary>
+    public static void DriveRails(Part mz, double left, double right)
+    {
+        DrivePair(mz, "Rails", left, right);
+    }
+
+    /// <summary>The pushers of the left and the right arm, each to its own place.</summary>
+    public static void DrivePushers(Part mz, double left, double right) => DrivePair(mz, "Pushers", left, right);
+
+    /// <summary>Where the left arm's pusher is, 0..1; NaN: it has none.</summary>
+    public static double PusherAt(Part mz)
+    {
+        foreach (var a in ClipModules(mz, "Pushers"))
+            if (a.TemplateId.Contains("_A14_")) return CurrentFraction(mz, a);
+        return double.NaN;
+    }
+
+    /// <summary>What the catch left in the arms has the pushers at it, and they go back when it is gone. Only looks (ArmsLogic.PushTo).</summary>
+    private static void Pushers(Vehicle tower, State st, Part mz)
+    {
+        double now = KsaBridge.Now, dt = double.IsNaN(st.PushSeen) ? 0 : System.Math.Clamp(now - st.PushSeen, 0, 30);
+        st.PushSeen = now;
+        if (GroundCrew.GroundOps.ArmsBusy(tower)) { st.Push = PusherAt(mz); return; }          // the ground crew's job moves them; called off half way, they go back from where they are
+        Vehicle? held = st.Seq is { Stage: not (3 or 4) } q && !q.Held.IsDisposed ? q.Held : null;
+        if (held == null && double.IsNaN(st.Push)) return;
+        bool booster = st.PushBooster;
+        double to = 0;
+        if (held != null && GroundCrew.Body.Of(held) is { } b)
+        {
+            booster = st.PushBooster = b.Booster;
+            Vec3 up = KsaBridge.V(tower.Orbit.StateVectors.PositionCci).Normalized();
+            to = GroundCrew.ArmsLogic.PushTo((PosCci(held, b.Ref.PositionVehicleAsmb) - PosCci(tower, mz.PositionVehicleAsmb)).RejectFrom(up).Length, booster);
+        }
+        if (double.IsNaN(st.Push)) { st.Push = PusherAt(mz); if (double.IsNaN(st.Push)) return; }
+        if (System.Math.Abs(to - st.Push) > 0.001) st.Push = GroundCrew.ArmsLogic.PushStep(st.Push, to, dt);          // 1 cm: what hangs still leaves them still, and the tower may park
+        DrivePushers(mz, st.Push, GroundCrew.ArmsLogic.PushRight(st.Push, booster));
+        if (held == null && st.Push <= 0.001) { DrivePushers(mz, 0, 0); st.Push = double.NaN; }
+    }
+
+    private static void DrivePair(Part mz, string clip, double left, double right)
+    {
+        foreach (var a in ClipModules(mz, clip))
+        {
+            float goal = (float)(System.Math.Clamp(a.TemplateId.Contains("_A14_") ? left : right, 0, 1) * a.Shared.Duration);
+            if (System.Math.Abs(a.TimeGoal - goal) > 1e-4f) a.TimeGoal = goal;
+            LastGoal.GetValue(a, x => new StrongBox<float>(x.TimeGoal)).Value = a.TimeGoal;
+        }
+    }
+
+    /// <summary>Seconds a clip takes from end to end.</summary>
+    public static double Length(Part mz, string clip)
+    {
+        foreach (var a in ClipModules(mz, clip)) return System.Math.Max(a.Shared.Duration, 1e-6f);
+        return 1;
+    }
+
+    /// <summary>Where a clip will be (0..1) after a step of dt seconds.</summary>
+    public static double Soon(Part mz, string clip, double dt)
+    {
+        foreach (var a in ClipModules(mz, clip))
+        {
+            double d = System.Math.Max(a.Shared.Duration, 1e-6f), cur = CurrentFraction(mz, a), r = dt / d;
+            return cur + System.Math.Clamp(a.TimeGoal / d - cur, -r, r);
+        }
+        return double.NaN;
+    }
+
     /// <summary>Commanded position (0..1) of a clip.</summary>
     public static double Goal(Part part, string clip)
     {
@@ -1539,6 +1922,16 @@ internal static class Tower
             return double.IsFinite(hit) ? 6 - hit : double.NaN;
         }
         catch { return double.NaN; }
+    }
+
+    /// <summary>The catch point with the trolley at the top (vehicle assembly frame), the arms at this fraction.</summary>
+    public static double3 CatchAsmb(Part mz, double armFrac)
+    {
+        Load();
+        if (_catch == null || !_catch.TryGetValue(mz.Template.Id, out var ci) || ci.ArmFrac.Length == 0) return mz.PositionVehicleAsmb;
+        int k = 0;
+        for (int i = 0; i < ci.ArmFrac.Length; i++) if (System.Math.Abs(ci.ArmFrac[i] - armFrac) < System.Math.Abs(ci.ArmFrac[k] - armFrac)) k = i;
+        return mz.PositionVehicleAsmb + ci.Center[k].Transform(mz.Asmb2VehicleAsmb);
     }
 
     /// <summary>How far the tower reaches out toward a ship in the arms: rays cast horizontally from 40 m out, back along
@@ -1759,6 +2152,34 @@ internal static class Tower
             if (st.Mechazilla != null) list.Add((v, st.Mechazilla));
         }
         return list;
+    }
+
+    /// <summary>This Mechazilla still stands in this vehicle.</summary>
+    public static bool Has(Vehicle tower, Part mz)
+    {
+        try { return !tower.IsDisposed && States.TryGetValue(tower, out var st) && st.PartCount == tower.Parts.Count && ReferenceEquals(st.Mechazilla, mz); }
+        catch { return false; }
+    }
+
+    /// <summary>The vehicle this very Mechazilla is in now, or null.</summary>
+    public static (Vehicle tower, Part mz)? Holding(IParentBody body, Part mz)
+    {
+        foreach (var t in CatchTowers(body)) if (ReferenceEquals(t.mz, mz)) return t;
+        return null;
+    }
+
+    /// <summary>The vehicle a Mechazilla is in now; made anew with its stack: the one that stands at the same place (the two towers are 378 m apart).</summary>
+    public static (Vehicle tower, Part mz)? Follow(IParentBody body, Part mz, Vec3 siteCci)
+    {
+        (Vehicle, Part)? near = null;
+        double best = 150;
+        foreach (var t in CatchTowers(body))
+        {
+            if (ReferenceEquals(t.mz, mz)) return t;
+            double d = (KsaBridge.V(t.tower.Orbit.StateVectors.PositionCci) - siteCci).RejectFrom(siteCci.Normalized()).Length;          // sideways: a tower's own centre is under the ground
+            if (d < best) { best = d; near = t; }
+        }
+        return near;
     }
 
     /// <summary>The catch tower with this vehicle id on this body (the pilot's choice), or null.</summary>

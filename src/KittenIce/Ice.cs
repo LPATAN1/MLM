@@ -107,6 +107,11 @@ internal sealed class IcePart
     private readonly Queue<(double clock, double top)>[] _coldHistory = { new(), new() };
     private double _residueArea;
 
+    /// <summary>When it appeared (ms, real time) and what its tanks held then; settled: long enough ago to believe them.</summary>
+    private long _bornWall;
+    private bool _settled;
+    private readonly double[] _bornFill = new double[2];
+
     public string Status = "";
     public readonly IceEmitters Emitters = new();
 
@@ -202,8 +207,24 @@ internal sealed class IcePart
         if (s.ForceFill >= 0) for (int i = 0; i < Fill.Length; i++) Fill[i] = Math.Clamp(s.ForceFill - s.TestDrain * _age, 0, 1);
         for (int i = 0; i < Tanks.Length; i++) Level[i] = Tanks[i].Level(Fill[i]);
         bool air = env.Pressure > 20000;
+        if (!Initialised) _bornWall = Environment.TickCount64;
+        else if (Initialised && !_settled)
+        {
+            // KSA makes a vehicle with full tanks; one that comes out of the factory dry is emptied in the next frames, which are many seconds under warp
+            // (user 12-27: "cuando se construyen sale el frost"). What it held before nobody has seen: no frost of it, no patches, nothing that falls off.
+            _settled = Environment.TickCount64 - _bornWall > 6000;
+            bool less = false;
+            for (int i = 0; i < Fill.Length; i++) less |= Fill[i] < _bornFill[i] - 0.05;
+            if (less && (env.Contact || env.Airspeed < 5))
+            {
+                Initialised = false;
+                for (int i = 0; i < Tanks.Length; i++) { _history[i].Clear(); _coldHistory[i].Clear(); ResidueLeft[i] = 1; }
+                _residueArea = 0;
+            }
+        }
         if (!Initialised)
         {
+            for (int i = 0; i < Fill.Length; i++) _bornFill[i] = Fill[i];
             // a vehicle that appears on the ground in air has stood there long enough to frost over
             for (int i = 0; i < Tanks.Length; i++) { ShownTop[i] = TargetTop(i); ResidueTop[i] = ShownTop[i]; }
             // in orbit: a tank with cryogenic liquid behind its wall keeps its frost layer (down to ColdFloor, see below)

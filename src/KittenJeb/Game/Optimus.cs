@@ -1591,6 +1591,9 @@ internal static partial class Optimus
     /// <summary>An Optimus does not board seats as a kitten does.</summary>
     private static bool BoardPrefix(KittenEva __instance) => Of(__instance) == null;
 
+    /// <summary>This kitten is one of our robots: drawn by us, not by KSA.</summary>
+    public static bool Draws(KittenRenderable r) => ByRenderable.ContainsKey(r);
+
     // ------------------------------------------------------------------ drawing
     private static bool KittenDrawPrefix(KittenRenderable __instance, IViewport viewport, int inFrameIndex, float4x4 transform)
     {

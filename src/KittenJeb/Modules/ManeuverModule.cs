@@ -45,6 +45,16 @@ internal sealed class ManeuverModule : AutopilotModule
         return true;
     }
 
+    private double _resumedAt = double.NegativeInfinity;
+
+    public override bool Resumed()
+    {
+        Logic.Settings = Config.Current.Maneuver;
+        _current = Vehicle.FlightComputer.Burn;
+        _resumedAt = KsaBridge.Now;
+        return _current != null;
+    }
+
     public override void OnDisengage()
     {
         Owner.Staging.Armed = false;
@@ -61,8 +71,11 @@ internal sealed class ManeuverModule : AutopilotModule
         }
         if (burn != _current)
         {
+            // the first moments after a load KSA may hand out the same node anew: the burn goes on
+            bool same = s.Time - _resumedAt < 5 && _current != null && System.Math.Abs((burn.ImpulsiveInstant - _current.ImpulsiveInstant).Seconds()) < 1
+                        && (KsaBridge.V(burn.DeltaVTargetCci) - KsaBridge.V(_current.DeltaVTargetCci)).Length < 1;
             _current = burn;
-            Logic.Reset();
+            if (!same) Logic.Reset();
         }
 
         Vec3 toGo = KsaBridge.V(burn.DeltaVToGoCci);
@@ -112,6 +125,7 @@ internal sealed class ManeuverModule : AutopilotModule
         {
             Burn? first = Vehicle.FlightComputer.BurnPlan.FindFirstExecutableBurn();
             if (first != null) Vehicle.FlightComputer.RemoveBurn(first);
+            else Vehicle.FlightComputer.Burn = null;          // one put back after a load is in no plan of KSA's
         }
         catch (Exception ex)
         {

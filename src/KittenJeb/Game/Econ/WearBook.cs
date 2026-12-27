@@ -19,7 +19,7 @@ internal static class WearBook
     private static volatile Dictionary<Part, int> _codes = new();
     private static double _next, _last = double.NaN;
     private static int _tries;
-    private static bool _linked;
+    private static bool _linked, _marks;
     private static readonly List<Part> Hulls = new();
 
     public static void Forget() { _last = double.NaN; _codes = new(); }
@@ -28,7 +28,7 @@ internal static class WearBook
     {
         if (wall < _next && _next - wall < 1) return;
         _next = wall + 0.2;
-        if (!_linked && _tries < 50) { _tries++; Link(); }
+        if (_tries < 50 && (!_linked || !_marks)) { _tries++; if (!_linked) Link(); if (!_marks) LinkMarks(); }
         double now = Universe.GetElapsedSeconds();
         double dt = now - _last;
         _last = now;
@@ -72,6 +72,36 @@ internal static class WearBook
     }
 
     private static int Code(Part hull) => _codes.TryGetValue(hull, out int c) ? c : -1;
+
+    // ------------------------------------------------------------------ the hot stagings' marks on a booster's dome, drawn by KittenPlasma
+    private static Craft? BoosterOf(Vehicle v) => Fleet.In(v.Id).FirstOrDefault(c => c.Booster);
+    internal static string? MarksOf(Vehicle v) => BoosterOf(v) is { Marks.Length: > 0 } c ? c.Marks : null;
+    internal static bool KeepMarks(Vehicle v, string marks)
+    {
+        if (BoosterOf(v) is not { } c) return false;
+        c.Marks = marks;
+        Log.Info($"wear: {c.Name} keeps the marks of its hot stagings");
+        return true;
+    }
+
+    private static void LinkMarks()
+    {
+        try
+        {
+            foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                if (asm.GetName().Name != "KittenPlasma") continue;
+                _marks = true;
+                Type? t = asm.GetType("KittenPlasma.HotStageScorch");
+                System.Reflection.FieldInfo? kept = t?.GetField("Kept"), keep = t?.GetField("Keep");
+                kept?.SetValue(null, (Func<Vehicle, string?>)MarksOf);
+                keep?.SetValue(null, (Func<Vehicle, string, bool>)KeepMarks);
+                Log.Info(kept != null && keep != null ? "wear: the boosters' marks kept for KittenPlasma" : "wear: this KittenPlasma does not give its marks to keep");
+                return;
+            }
+        }
+        catch (Exception ex) { _marks = true; Log.Warn($"wear: KittenPlasma not usable: {ex.Message}"); }
+    }
 
     private static void Link()
     {

@@ -42,6 +42,38 @@ internal static class HlsHelmet
         Log.Info($"HLS helmet: '{k.Id}' {(HasHelmet(k) ? "puts its helmet on" : "takes its helmet off")}");
     }
 
+    /// <summary>The suit this kitten has on: its own until the player changes it; the helmet goes on and off apart (user 12-26: "si tengo un traje me quito el
+    /// casco de ese traje"). First seen: outside with a helmet = the lunar one, anywhere else the cabin one.</summary>
+    public static bool InCabinSuit(string name, bool firstSeenOutside)
+    {
+        if (Config.Current.KittenSuitOf.TryGetValue(name, out string? s)) return s != "lunar";
+        Config.Current.KittenSuitOf[name] = firstSeenOutside ? "lunar" : "cabin";
+        Config.Save();
+        Log.Info($"suits: '{name}' first seen: {Config.Current.KittenSuitOf[name]} suit");
+        return !firstSeenOutside;
+    }
+
+    public static bool InCabinSuit(KittenEva k) => InCabinSuit(k.Id, HasHelmet(k));
+
+    public static void WearCabinSuit(KittenEva k, bool cabin)
+    {
+        if (InCabinSuit(k) == cabin) return;
+        Config.Current.KittenSuitOf[k.Id] = cabin ? "cabin" : "lunar";
+        Config.Save();
+        Log.Info($"suits: '{k.Id}' changes into the {(cabin ? "cabin" : "lunar")} suit");
+    }
+
+    /// <summary>The two suit stations of an airlock: the first is the lunar suit's, the second the cabin suit's. At its own suit's the kitten's helmet goes on or
+    /// off; at the other one it changes suit, helmet as it was.</summary>
+    public static void Station(KittenEva k, int station)
+    {
+        bool cabin = station == 1;
+        if (InCabinSuit(k) == cabin) Toggle(k); else WearCabinSuit(k, cabin);
+    }
+
+    public static string StationLabel(KittenEva k, int station) =>
+        InCabinSuit(k) != (station == 1) ? (station == 1 ? "Change into the cabin suit" : "Change into the lunar suit") : HasHelmet(k) ? "Take the helmet off" : "Put the helmet on";
+
     /// <summary>Once a frame: the kittens without a helmet drawn without one. The ones put back on are set once.</summary>
     public static void Update()
     {

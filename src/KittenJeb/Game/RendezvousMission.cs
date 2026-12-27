@@ -27,6 +27,7 @@ internal static class RendezvousMission
     public sealed class Mission
     {
         public Vehicle Chaser = null!, Target = null!;
+        public Part? Port;                      // the target is where this is: it may come apart from another ship meanwhile
         public Phase Ph;
         public double T1 = double.NaN, LastLog, LastPlan, PlanAt = double.NegativeInfinity, BurnStart = double.NaN;
         public DockJets Jets = null!;
@@ -81,12 +82,26 @@ internal static class RendezvousMission
 
     public static Mission? Get(Vehicle v) => MissionList.Find(m => m.Chaser == v && m.Ph != Phase.Done && m.Ph != Phase.Failed);
 
+    /// <summary>A loaded game's missions (OrderMemo).</summary>
+    internal static void Resumed(List<string> on)
+    {
+        foreach (var gone in MissionList.FindAll(m => m.Chaser == null || m.Target == null)) { MissionList.Remove(gone); Log.Warn("RDV: a rendezvous of the saved game without its ships: dropped"); }
+        foreach (var m in MissionList)
+        {
+            m.Jets ??= new DockJets(m.Chaser);
+            if (m.Ph is Phase.Done or Phase.Failed) continue;
+            on.RemoveAll(x => x.StartsWith(m.Chaser.Id + " ", StringComparison.Ordinal));
+            on.Add($"{m.Chaser.Id} goes on with its rendezvous");
+            Log.Info($"RDV '{m.Chaser.Id}' -> '{m.Target.Id}': goes on after the load: {m.Ph}: {m.Status}");
+        }
+    }
+
     public static string Start(Vehicle chaser, Vehicle target)
     {
         if (chaser.Orbit.Parent != target.Orbit.Parent) return "the target orbits another body";
         MissionList.RemoveAll(m => m.Chaser == chaser);
         WarpPilot.Reset();
-        var m = new Mission { Chaser = chaser, Target = target, Jets = new DockJets(chaser) };
+        var m = new Mission { Chaser = chaser, Target = target, Port = Followed.Port(target), Jets = new DockJets(chaser) };
         m.RelInclDeg = RelInclDeg(chaser, target);
         double startDist = (chaser.GetPositionCci() - target.GetPositionCci()).Length();
         m.Ph = m.RelInclDeg > PlaneTolDeg && startDist > 20_000 ? Phase.Plane : Phase.Mj;
@@ -186,6 +201,14 @@ internal static class RendezvousMission
                 if (m.Ph == Phase.Docking && m.Chaser.IsDisposed) { m.Ph = Phase.Done; m.Status = "docked"; Log.Info("RDV: docked (the chaser merged into the target)"); }
                 else Finish(m, Phase.Failed, "a vehicle is gone");
                 continue;
+            }
+            if (Followed.Now(m.Target, m.Port, m.Chaser) is var piece && !ReferenceEquals(piece, m.Target))
+            {
+                Log.Info($"RDV '{m.Chaser.Id}': the target came apart: its port is in '{piece.Id}' now (was '{m.Target.Id}')");
+                try { m.JetsB?.Release(); } catch { }
+                m.JetsB = null; m.PassiveDone = false; m.PassiveSince = double.NaN;
+                m.Target = piece;
+                InputEvents.ChangeTargetBuffer.Add(new InputEvents.ChangeTargetData { Vehicle = m.Chaser, Target = piece, TargetPart = null });
             }
             try { Step(m); }
             catch (Exception ex) { Log.Error($"RDV '{m.Chaser.Id}'", ex); Finish(m, Phase.Failed, "stopped after an error"); }

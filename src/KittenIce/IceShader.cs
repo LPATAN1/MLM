@@ -236,6 +236,7 @@ internal static class IceShader
     // (the full-screen quad's own depth is not the surface's: the cloud shadow's upscaling needs that one, as in KSA's shadow pre-pass)
     private const string DeferredFrag = @"
 vec4 kiFrag = vec4(0.0);
+#define KI_LAMP_METAL 0.65
 #define KI_FRAGCOORD kiFrag
 
 // ---- KittenIce: polished steel (12-23, user: 'casi espejo, casi cromado'). KSA films the surroundings of the followed vessel into a cube (ground,
@@ -267,6 +268,13 @@ vec3 kiProbe(vec3 R, float roughness)
     private const string DeferredCall = @"    kiFrag = vec4(gl_FragCoord.xy, depth, gl_FragCoord.w);
     rough = kiRough;
     KI_DBG(kiDbg[0].x = kiBad(lightColor);)
+    // the lamps on bare metal: KSA gives it only each lamp's own pinpoint, so by night steel stood black beside lit concrete (user 12-27). It shows what the lamps
+    // light around it, as a wide lobe; what is very bright (engines) is held back
+    if (planetShine && metallic > 0.0 && global.lighting.hasLightPrePass != 0)
+    {
+        vec3 kiLamps = texelFetch(lightPrePassDiffuse, ivec2(gl_FragCoord.xy), 0).rgb;
+        lightColor += metallic * sampledColor * (KI_LAMP_METAL / PI) * kiLamps / (1.0 + max(kiLamps.r, max(kiLamps.g, kiLamps.b)) * (1.0 / 12.0));
+    }
     if (kiMirror > 0.0)
     {
         float kiR = rough * KI_MIRROR_ROUGH;

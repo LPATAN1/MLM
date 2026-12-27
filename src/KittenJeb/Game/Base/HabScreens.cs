@@ -773,7 +773,7 @@ internal static partial class HabScreens
     private static KittenEva? _seatKitten;
     private static CameraMode _prevMode = CameraMode.Orbit;
 
-    private static readonly double[] SuitX = { -1.0, -1.75 };
+    private static readonly double[] SuitX = BaseCatalog.SuitX;
 
     private static readonly ImColor8 RingC = new(140, 220, 255, 200), RingLit = new(255, 230, 120, 255), RingBack = new(10, 14, 20, 190);
 
@@ -790,10 +790,12 @@ internal static partial class HabScreens
             if (Zone(kl) < 1) continue;
             (double3 at, float2 sp)? hot = null;
             float best = 26 * 26;
-            foreach (double sx in SuitX)
+            int station = 0;
+            for (int i = 0; i < SuitX.Length; i++)
             {
-                double3 at = new(sx, BaseCatalog.HalfLen - 0.25, 0.85);
-                if ((new double3(kl.X, kl.Y, 0.85) - at).Length() > 1.6) continue;
+                double sx = SuitX[i];
+                double3 at = new(sx, BaseCatalog.HalfLen - 0.60, 0.85);        // on the hanging suit's chest
+                if ((new double3(kl.X, kl.Y, 0.85) - at).Length() > 1.5) continue;
                 double3 ego = double3.Transform(at, w);
                 if (!cam.IsPointWithinFov(ego)) continue;
                 float2 sp = origin + cam.EgoToScreen(ego);
@@ -801,20 +803,20 @@ internal static partial class HabScreens
                 _dl.AddCircle(sp, 9, RingC, 20, 2);
                 float2 dm = sp - mouse;
                 float d2 = dm.X * dm.X + dm.Y * dm.Y;
-                if (d2 < best) { best = d2; hot = (at, sp); }
+                if (d2 < best) { best = d2; hot = (at, sp); station = i; }
             }
             if (hot is not var (_, hs)) continue;
             bool helm = HlsHelmet.HasHelmet(k);
             bool canOff = Zone(kl) == 2 && s.Hab.Kpa >= 50;
             _dl.AddCircle(hs, 13, RingLit, 24, 3);
-            string label = (helm ? (canOff ? "Suit: take the helmet off" : "Suit: helmet on (cabin without pressure)") : "Suit: put the helmet on") + "  [click]";
+            string label = (helm && !canOff ? "Helmet on (cabin without pressure)" : HlsHelmet.StationLabel(k, station)) + "  [click]";
             float2 lt = hs + new float2(18, -9);
             _dl.AddRectFilled(lt - new float2(5, 3), lt + new float2(7.2f * label.Length + 5, 19), RingBack);
             _dl.AddText(lt, RingLit, label);
             if (click && (!helm || canOff))
             {
-                HlsHelmet.Toggle(k);
-                Log.Info($"Base: {k.Id} {(helm ? "took off" : "put on")} the helmet at the suit station of {s.Name}");
+                HlsHelmet.Station(k, station);
+                Log.Info($"Base: {k.Id} at suit station {station} of {s.Name}: helmet {HlsHelmet.HasHelmet(k)}, cabin suit {HlsHelmet.InCabinSuit(k)}");
             }
             return;
         }

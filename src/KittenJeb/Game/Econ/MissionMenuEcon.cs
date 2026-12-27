@@ -19,8 +19,8 @@ namespace KittenJeb.Game;
 internal static partial class MissionMenu
 {
     private static int _tab;
-    private static readonly string[] TabNames = { "Launch", "Cargo", "Contracts", "Company", "Fleet" };
-    private static readonly int[] TabOrder = { 0, 4, 1, 2, 3 };
+    private static readonly string[] TabNames = { "Launch", "Cargo", "Contracts", "Company", "Fleet", "Ground" };
+    private static readonly int[] TabOrder = { 0, 5, 4, 1, 2, 3 };
 
     public static void OpenAt(int tab) { _tab = tab; Open(); }
 
@@ -364,7 +364,7 @@ internal static partial class MissionMenu
 
     private static void FleetPage(ImDrawListPtr dl, float2 a, float2 b)
     {
-        int Rank(Craft c) => c.State switch { "arms" => 0, "flight" => 1, "pad" => 2, "hangar" => 3, _ => 4 };
+        int Rank(Craft c) => c.State switch { "arms" => 0, "flight" => 1, "pad" => 2, "ground" => 3, "hangar" => 4, _ => 5 };
         var all = Fleet.Crafts.OrderBy(Rank).ThenBy(c => c.Booster).ThenBy(c => c.Name.Length).ThenBy(c => c.Name, StringComparer.Ordinal).ToList();
         if (all.Count == 0) { Txt(dl, V(a.X, a.Y + 24), Grey, "No boosters and no ships yet: the first launch builds them.", 14); return; }
         const float rh = 44;
@@ -413,7 +413,8 @@ internal static partial class MissionMenu
         if (v != null)
         {
             BigButton(dl, V(tx, by), V(tx + 92, by + 32), "Fly it", Program.ControlledVehicle != v, false, () => GoTo(v));
-            if (sel.State == "arms" || KsaBridge.OnGround(v) && sel.State == "flight" && v.Orbit?.Parent is Celestial { Id: "Earth" })
+            if (sel.State == "ground" && GroundCrew.GroundOps.PadOf(v) < 0) BigButton(dl, V(tx + 102, by), V(tx + 210, by + 32), "Recover", !Busy, false, () => Recover(v));
+            else if (sel.State == "arms" || KsaBridge.OnGround(v) && sel.State == "flight" && v.Orbit?.Parent is Celestial { Id: "Earth" })
                 BigButton(dl, V(tx + 102, by), V(tx + 210, by + 32), "Recover", WhyNotIn(v).Length == 0, true, () => Recover(v));
         }
         y += 290;

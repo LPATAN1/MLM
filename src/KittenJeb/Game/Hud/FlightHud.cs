@@ -29,7 +29,7 @@ internal static class FlightHud
     public static bool On => Config.Current.OwnHud;
 
     /// <summary>The flight cards: not on foot, not inside a cabin, not over the base (it has its own panels under the bar).</summary>
-    private static bool Cards => On && !StarAntRts.On && Program.ControlledVehicle is { IsDisposed: false } and not KittenEva && Program.GetCameraMode() != CameraMode.IVA;
+    private static bool Cards => On && !StarAntRts.On && !GroundCrew.GroundCam.On && Program.ControlledVehicle is { IsDisposed: false } and not KittenEva && Program.GetCameraMode() != CameraMode.IVA;
 
     /// <summary>KSA's own gauges stay away while ours are up. Read from the drawing too: only plain reads here.</summary>
     internal static bool HidesGauges { get; private set; }
@@ -42,6 +42,7 @@ internal static class FlightHud
         public double Speed, Alt, Vertical, Ap, Pe, Incl, ToAp;
         public bool Orbital, Bound, Ground, CanLaunch, Counting, CanRecover, EnginesOn;
         public int Lit, Engines;
+        public readonly List<EngineModes.Dot> Dots = new();                 // a cluster's engines, seen from below, while it flies
         public float Throttle;
         public double Booster = double.NaN, Ship = double.NaN;      // propellant left, 0..1
         public double PropT;
@@ -83,6 +84,11 @@ internal static class FlightHud
         i.EnginesOn = KsaBridge.EngineThrusting(v);
         if (!i.EnginesOn) i.Lit = 0;
         i.Engines = v.Parts.Modules.Get<EngineController>().Length;
+        if (!i.Ground)
+        {
+            EngineModes.Dots(v, i.EnginesOn, i.Dots);
+            if (i.Dots.Count > 0) { i.Engines = i.Dots.Count; i.Lit = i.Dots.Count(d => d.State == 2); }
+        }
         i.Throttle = v.GetManualThrottle();
         Propellant(v, i);
         var crafts = Fleet.In(v.Id);
@@ -138,7 +144,7 @@ internal static class FlightHud
     /// <summary>Called by MissionMenu.Draw (F2 already looked at). Gives the height the contract's card starts at, from the top of the view; NaN: where it always was.</summary>
     public static float Draw(IGameViewport vp)
     {
-        HidesGauges = (Cards || On && StarAntRts.On) && !GaugeEditorOpen();
+        HidesGauges = (Cards || On && (StarAntRts.On || GroundCrew.GroundCam.On)) && !GaugeEditorOpen();
         double wall = Environment.TickCount64 / 1000.0;
         float top = MathF.Max(0, ImGui.GetMainViewport().WorkPos.Y - vp.Position.Y);
         float2 a = vp.Position + V(0, top);
@@ -274,8 +280,32 @@ internal static class FlightHud
 
     // ------------------------------------------------------------------ the vehicle flown
     private static List<string> StatusLines(Info i) { var l = i.Status.Length > 0 ? GameHud.Wrap(i.Status, CardW - 28) : new List<string>(); return l.Count > 3 ? l.Take(3).ToList() : l; }
+    private const float DotsH = 92;
+    /// <summary>The engines from below, those that burn lit, those that are out crossed.</summary>
+    private static void Cluster(ImDrawListPtr dl, float2 a, float w, Info i)
+    {
+        float y0 = i.Dots.Average(d => d.Y), z0 = i.Dots.Average(d => d.Z), far = 0.1f;
+        foreach (var d in i.Dots) far = Math.Max(far, MathF.Sqrt((d.Y - y0) * (d.Y - y0) + (d.Z - z0) * (d.Z - z0)));
+        float2 c = a + V(w - 42, 42);
+        bool ship = i.Dots.Exists(d => d.Ring >= 3);
+        float k = (ship ? 27 : 33) / far, r = i.Dots.Count > 12 ? 3.6f : 7;
+        dl.AddCircle(c, 40, LineHi, 48, 1.5f);
+        foreach (var d in i.Dots)
+        {
+            float2 p = c + V((d.Z - z0) * k, (d.Y - y0) * k);
+            if (ship) r = d.Ring == 4 ? 10.5f : 6;          // the vacuum ones have the big bells
+            if (d.State == 2) { dl.AddCircleFilled(p, r + 1.6f, new Col(255, 255, 255, 60), 14); dl.AddCircleFilled(p, r, White, 14); }
+            else if (d.State == 1) dl.AddCircleFilled(p, r, new Col(255, 255, 255, 46), 14);
+            else { dl.AddLine(p - V(r, r), p + V(r, r), Warn, 1.6f); dl.AddLine(p + V(-r, r), p + V(r, -r), Warn, 1.6f); }
+        }
+        int dead = i.Dots.Count(d => d.State == 0);
+        Txt(dl, a + V(0, 14), Dim, "BURNING", 12);
+        Txt(dl, a + V(0, 28), i.Lit > 0 ? White : Grey, i.Lit > 0 ? $"{i.Lit} of {i.Dots.Count}" : "none", 20);
+        if (dead > 0) Txt(dl, a + V(0, 56), Warn, $"{dead} out", 13);
+    }
+
     private static int Bars(Info i) => (double.IsNaN(i.Booster) ? 0 : 1) + (double.IsNaN(i.Ship) ? 0 : 1);
-    internal static float CardHeight(Info i) => 66 + 4 * 40 + 6 + Bars(i) * 28 + (StatusLines(i).Count is > 0 and var n ? n * 18 + 12 : 0) + (i.CanLaunch || i.Counting || i.CanRecover ? 44 : 0) + 6;
+    internal static float CardHeight(Info i) => 66 + 4 * 40 + 6 + Bars(i) * 28 + (i.Dots.Count > 0 ? DotsH : 0) + (StatusLines(i).Count is > 0 and var n ? n * 18 + 12 : 0) + (i.CanLaunch || i.Counting || i.CanRecover ? 44 : 0) + 6;
 
     internal static void VehicleCard(ImDrawListPtr dl, float2 a, float h, Info i)
     {
@@ -315,6 +345,7 @@ internal static class FlightHud
         }
         Fuel("BOOSTER", i.Booster);
         Fuel(double.IsNaN(i.Booster) ? "TANKS" : "SHIP", i.Ship);
+        if (i.Dots.Count > 0) { Cluster(dl, V(l, y), r - l, i); y += DotsH; }
         var st = StatusLines(i);
         if (st.Count > 0)
         {

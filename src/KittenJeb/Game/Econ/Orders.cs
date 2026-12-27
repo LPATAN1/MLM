@@ -14,7 +14,7 @@ internal static class Orders
         {
             case "deliver:reactor": return Money.S.Modules > 0 ? 0 : Cargo.Ordered(Cargo.Module);
             case "deliver:kit": var (_, kg, usd) = Cargo.Sum(Cargo.FirstBase()); return usd + kg * Cargo.FreightPerKg;
-            case "ship:hls": return Fleet.Hls + Fleet.Fill * (1 + Fleet.Tankers);
+            case "ship:hls": return Fleet.Hls + Fleet.Propellant + Fleet.Fill * (Fleet.Tankers);
             default: return 0;
         }
     }

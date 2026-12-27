@@ -40,6 +40,9 @@ internal abstract class AutopilotModule
 
     public virtual void OnDisengage() { }
 
+    /// <summary>Put back as it was when the game was saved, flying (OrderMemo); what a saved game cannot carry is looked up here. False: it cannot go on like that, it begins anew.</summary>
+    public virtual bool Resumed() => true;
+
     /// <summary>One physics tick while driving. Return false to hand the vehicle back.</summary>
     public abstract bool Tick(in VehicleState s, double dt);
 
@@ -121,6 +124,23 @@ internal sealed class VehicleAutopilot
         _failures = 0;
         Autopilots.MarkActive(this);
         Log.Info($"'{Vehicle.Id}': {kind} engaged");
+        return true;
+    }
+
+    /// <summary>The module that flew this vehicle when the game was saved flies on, with all it had in its head.</summary>
+    public bool Resume(DriverKind kind, System.Text.Json.JsonElement memo)
+    {
+        if (!VehicleControl.EngineControlAvailable) return false;
+        var module = ModuleFor(kind);
+        LastState = KsaBridge.Capture(Vehicle);
+        HasState = true;
+        int n = DeepMemo.Give(module, memo);
+        if (!module.Resumed()) { Log.Info($"'{Vehicle.Id}': {kind} begins anew after the load"); return Engage(kind); }
+        Driver = module;
+        _failures = 0;
+        _lastTick = LastState.Time;
+        Autopilots.MarkActive(this);
+        Log.Info($"'{Vehicle.Id}': {kind} goes on where it was ({n} things kept){(module.Status.Length > 0 ? ": " + module.Status : "")}");
         return true;
     }
 

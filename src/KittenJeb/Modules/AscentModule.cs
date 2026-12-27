@@ -78,6 +78,13 @@ internal sealed class AscentModule : AutopilotModule
         return true;
     }
 
+    public override bool Resumed()
+    {
+        Guidance.Settings = Config.Current.Ascent;
+        _telemetry = new Telemetry($"ascent_{Vehicle.Id}", "t,phase,alt,speed,ap,pe,pitch,aoa,q,throttle,mass,status");
+        return true;
+    }
+
     public override void OnDisengage()
     {
         if (Guidance.IsActive) Guidance.Abort(KsaBridge.Now);
@@ -121,8 +128,11 @@ internal sealed class AscentModule : AutopilotModule
         }
     }
 
+    private readonly EngineRisk.Ascent _risk = new();
+
     public override bool Tick(in VehicleState s, double dt)
     {
+        _risk.Tick(Vehicle, s.Contact, s.Time);
         var planet = KsaBridge.Planet(Vehicle.Orbit.Parent);
         var cmd = Guidance.Step(s, planet);
         StartupSequence(s);

@@ -65,6 +65,9 @@ internal static class PadFueling
         Log.Info($"fueling '{v.Id}': {(on ? "started" : "stopped")}");
     }
 
+    /// <summary>It came apart from its tower: the lines are off, it does not fill in flight.</summary>
+    internal static void Left(Vehicle v) { if (Jobs.TryGetValue(v, out var j) && j.On) Set(v, false); }
+
     private static void Postfix(in ModuleUpdateContext context)
     {
         var active = _active;
