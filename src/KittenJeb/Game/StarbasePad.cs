@@ -216,7 +216,15 @@ internal static class StarbasePad
             if (stock != null && StaticObject.Find("KJGO_ROAD") != null)
             {
                 AddFlat(terrain, stock, "KJ_ROAD_Flat", -1700, -450, 1200);
-                AddFlat(terrain, stock, "KJ_FACTORY_Flat", -2900, -1200, 1300);
+                // with Massey's: one wide disc for the factory, the road to the test site and the site itself
+                if (Masseys) AddFlat(terrain, stock, "KJ_MASSEYS_Flat", MasseysFlat.E, MasseysFlat.N, MasseysFlat.R, SiteLevel, MasseysFlat.Smooth);
+                else AddFlat(terrain, stock, "KJ_FACTORY_Flat", -2900, -1200, 1300);
+                terrain.ProcessModifiers();
+            }
+            // the Gulf: Earth's own height map has the sea from 2.5 km east of the towers, but KSA's hills for grass lie on it out to 5.5 km (bench COAST). There it is water again.
+            if (stock != null && Config.Current.Starship.StarbaseSea)
+            {
+                for (int i = 0; i < Sea.Length; i++) AddFlat(terrain, stock, $"KJ_SEA_{i + 1}", Sea[i].E, Sea[i].N, Sea[i].R, SeaBed, SeaShore);
                 terrain.ProcessModifiers();
             }
             string dir = TerrainDir;
@@ -225,6 +233,13 @@ internal static class StarbasePad
                 AddTrench(terrain, Path.Combine(dir, "PadTrenchReal1.png"), "KJ_PAD_Trench", "KJ_PadTrenchHeight", SiteLat, SiteLon);
                 if (StaticObject.Find(SiteObject) != null)
                     AddTrench(terrain, Path.Combine(dir, "PadTrenchReal2.png"), "KJ_PAD_Trench2", "KJ_PadTrenchHeight2", rp[3], rp[4]);
+                // Massey's: its trench, ponds and the river's arm round it, one height map (tools/masseys/ground.py)
+                string mt = Path.Combine(dir, "Masseys.txt");
+                if (Masseys && File.Exists(mt))
+                {
+                    double[] v = Array.ConvertAll(File.ReadAllText(mt).Split(' ', StringSplitOptions.RemoveEmptyEntries), t => double.Parse(t, System.Globalization.CultureInfo.InvariantCulture));
+                    AddTrench(terrain, Path.Combine(dir, "MasseysHeight.png"), "KJ_MASSEYS_Ground", "KJ_MasseysHeight", v[0], v[1], v[2], v[3]);
+                }
                 return;
             }
             AddTrench(terrain, Path.Combine(dir, "PadTrenchHeight.png"), "KJ_PAD_Trench", "KJ_PadTrenchHeight", SiteLat, SiteLon);
@@ -243,8 +258,17 @@ internal static class StarbasePad
         }
     }
 
+    /// <summary>The sea bed's discs (m from Pad 2), how high it lies (m), and which part of each radius the shore takes.</summary>
+    internal static readonly (double E, double N, double R)[] Sea = { (4500, 0, 2200), (4500, 2100, 2200), (4500, -1900, 2200) };
+    internal const double SeaBed = -8, SeaShore = 0.35;
+
+    /// <summary>The wide flat ground from the factory to Massey's, and the site's level (KSA's own disc has it as 65 "km").</summary>
+    internal static readonly (double E, double N, double R, double Smooth) MasseysFlat = (-6000, -2900, 6800, 0.35);
+    internal const double SiteLevel = 65;
+    internal static bool Masseys => StaticObject.Find("KJMA_SLAB") != null && StaticObject.Find("KJMA_ROAD2") != null;
+
     /// <summary>One more disc of flat ground at the site's level: KSA's own one again, elsewhere (east and north of Pad 2, m).</summary>
-    private static void AddFlat(TerrainReference terrain, DecalModifierReference like, string key, double east, double north, double radius)
+    private static void AddFlat(TerrainReference terrain, DecalModifierReference like, string key, double east, double north, double radius, double level = double.NaN, double smooth = double.NaN)
     {
         try
         {
@@ -259,15 +283,20 @@ internal static class StarbasePad
             d.Key = key;
             d.Radius = new DoubleReference(radius);
             d.BiomeMask = uint.MaxValue;
+            if (double.IsFinite(level)) d.AltitudeOffset = new DistanceReference(level, DistanceUnit.Kilometers);          // "km" as the stock 65: they are metres
+            if (double.IsFinite(smooth)) d.SmoothFactor = new DoubleReference(smooth);
+            // KSA has 16 texture slots for all of a planet's ground layers and Earth's stand full with ours (one too many: the game does not start, 12-27). A flat disc's amplitude is 0, its picture
+            // counts for nothing: it takes no slot and reads the next layer's (the pads' trenches come after it)
+            d.TextureReferences = new List<TextureReference>();
             AccessTools.Method(typeof(DecalModifierReference), "BuildFrame").Invoke(d, null);
             if (!d.IsValid()) { Log.Warn($"starbase pad: {key} is not valid - the ground stays as it is there"); return; }
             terrain.ProceduralModifiers.Modifiers.Add(d);
-            Log.Info(FormattableString.Invariant($"starbase pad: {key}, flat ground {radius:0} m round E {east:0} N {north:0}"));
+            Log.Info(FormattableString.Invariant($"starbase pad: {key}, flat ground {radius:0} m round E {east:0} N {north:0}{(level < 0 ? $", sea bed at {level:0} m" : "")}"));
         }
         catch (Exception ex) { Log.Error($"starbase pad: {key}", ex); }
     }
 
-    private static void AddTrench(TerrainReference terrain, string file, string key, string map, double lat, double lon)
+    private static void AddTrench(TerrainReference terrain, string file, string key, string map, double lat, double lon, double radius = DecalRadius, double amplitude = DecalAmplitude)
     {
         try
         {
@@ -289,7 +318,7 @@ internal static class StarbasePad
   <SmoothFactor Value=""0.12"" />
   <Additive Value=""true"" />
   <HeightMap Ref=""{5}"" />
-</Modifier>", DecalAmplitude, DecalRadius, lat, lon, key, map);
+</Modifier>", amplitude, radius, lat, lon, key, map);
             var ser = new XmlSerializer(typeof(DecalModifierReference), new XmlRootAttribute("Modifier"));
             DecalModifierReference decal;
             using (var reader = new StringReader(xml)) decal = (DecalModifierReference)ser.Deserialize(reader)!;

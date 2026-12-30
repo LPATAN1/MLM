@@ -45,7 +45,7 @@ internal static partial class MissionMenu
         else try { under = Hud.FlightHud.Draw(vp); } catch (Exception ex) { Util.Log.Debug($"hud: {ex.Message}"); }
         try { Econ.ContractView.Draw(vp, under); } catch (Exception ex) { Util.Log.Debug($"contract marks: {ex.Message}"); }
         _hoverPanel = false;
-        if (!Visible) { Launcher(vp); GroundBar(vp); return; }
+        if (!Visible) { Launcher(vp); TestBar(vp); GroundBar(vp); return; }
         double wall = Environment.TickCount64 / 1000.0;
         if (wall - _scanAt > 15) { _scanAt = wall; Scan(); }
         float ph = _mini ? TitleH : PH;
@@ -71,6 +71,7 @@ internal static partial class MissionMenu
         catch (Exception ex) { Util.Log.Debug($"mission menu draw: {ex.Message}"); }
         finally { ImGui.End(); }
         _hoverPanel = _hover;
+        if (_mini) TestBar(vp);
         GroundBar(vp);
     }
 

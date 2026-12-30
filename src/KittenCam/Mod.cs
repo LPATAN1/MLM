@@ -143,7 +143,7 @@ public sealed class Mod
         Log.Info($"PERF: {fps:0.0} fps; KittenCam {_ms / _frames:0.00} ms/frame; feeds open {Feeds.Open.Count}; "
                  + $"extra views drawn now: KittenCam {ours}, KSA's own {theirs} (max {_maxExtraViews} this minute); "
                  + $"main view {(MainView.Def != null ? "camera " + MainView.Def.Name : "normal")}");
-        Log.Info("PERF: " + Quality.TakeStats() + "; " + Plumes.TakeStats() + "; " + Scene.TakeStats());
+        Log.Info("PERF: " + Quality.TakeStats() + "; " + Plumes.TakeStats() + "; " + Scene.TakeStats() + History.TakeStats() + Quality.TakeStills());
         if (theirs > 0) Log.Warn($"KSA is drawing {theirs} of its own extra camera view(s) at full quality: close them (View menu > Add Camera windows)");
         _ms = 0; _frames = 0; _maxExtraViews = 0; _perfStart = now;
     }

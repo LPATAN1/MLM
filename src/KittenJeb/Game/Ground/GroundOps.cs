@@ -22,8 +22,17 @@ internal sealed class GroundSaved
     public List<StackOrder> Orders { get; set; } = new();
     /// <summary>Stacks whose tanks have not been filled yet.</summary>
     public List<string> Dry { get; set; } = new();
+    /// <summary>Vehicles that are being tested (TestOps).</summary>
+    public List<TestJob> Tests { get; set; } = new();
+    /// <summary>1: its static fires were real ones. Builds 368 to 375 passed them by the engines' switches, and with a ground camera open none had lit.</summary>
+    public int FireProof { get; set; }
     /// <summary>Where a stand goes once the arms are done with it: "yard", "factory" or "" (stays).</summary>
     public string Then { get; set; } = "yard";
+    /// <summary>Pads whose stand goes there once the cars of a crew are gone.</summary>
+    public List<int> Leave { get; set; } = new();
+    /// <summary>Crews on their way to the ship on each pad, and the towers' access arms (Crew.BoardOps).</summary>
+    public Crew.BoardJob?[] Board { get; set; } = new Crew.BoardJob?[2];
+    public Crew.AccessArm[] Access { get; set; } = { new(), new() };
 }
 
 /// <summary>A loaded stand on its way to a tower, to be stacked there.</summary>
@@ -73,6 +82,7 @@ internal static class GroundOps
         // a new game, or another save
         GroundHold.Clear();
         GroundArms.Forget();
+        MasseySite.Forget();
         _split.Clear(); _gone.Clear(); Array.Clear(_towers); _said.Clear();
         if (s.Yard != null) { s.Yard.Net = _net; if (!s.Yard.Mend()) s.Yard = null; }
         s.Yard ??= GroundYard.Fresh(_net);
@@ -82,8 +92,14 @@ internal static class GroundOps
         s.Yard.Enlist();
         s.Arms.RemoveAll(a => a.Pad is < 0 or > 1);
         s.Orders.RemoveAll(o => o.Pad is < 0 or > 1);
+        s.Tests ??= new();
+        s.Tests.RemoveAll(t => !TestLogic.Sound(t));
+        TestOps.Unproven(s);
+        TestOps.Forget();
         if (s.Lower is not { Length: 2 }) s.Lower = new[] { "", "" };
         if (s.Upper is not { Length: 2 }) s.Upper = new[] { "", "" };
+        s.Leave ??= new();
+        Crew.BoardOps.Mend(s);
         _bound = s;
         _last = double.NaN;
         Log.Info($"ground: {s.Yard.Rigs.Count} transporters, {s.Yard.Stands.Count} stands, {s.Arms.Count} tower(s) at work");
@@ -121,17 +137,19 @@ internal static class GroundOps
     public static bool Uses(int pad) => _bound is { } b && (b.Lower[pad].Length > 0 || b.Upper[pad].Length > 0 || JobAt(pad) != null || b.Orders.Exists(o => o.Pad == pad));
 
     /// <summary>The pad a held vehicle stands on, or hangs over; -1: on a stand.</summary>
-    public static int PadOf(Vehicle v)
+    public static int PadOf(Vehicle v) => PadOf(v.Id);
+    public static int PadOf(string v)
     {
         if (_bound is not { } b) return -1;
         for (int i = 0; i < 2; i++)
-            if (b.Lower[i] == v.Id || b.Upper[i] == v.Id || b.Arms.Exists(a => a.Pad == i && a.Vehicle == v.Id && a.Hangs)) return i;
+            if (v.Length > 0 && (b.Lower[i] == v || b.Upper[i] == v || b.Arms.Exists(a => a.Pad == i && a.Vehicle == v && a.Hangs))) return i;
         return -1;
     }
 
     private static bool Gate(string slot)
     {
         if (GroundYard.Dock(slot)) return Starfactory.PlantOps.Gate(slot);
+        if (slot == MasseyAt.Fire) return MasseySite.Closed;
         int pad = Array.IndexOf(Slot, slot);
         return pad < 0 || JobAt(pad) is not { } j || !j.Up && j.Stage <= ArmStage.Wait;
     }
@@ -180,9 +198,11 @@ internal static class GroundOps
         if (!On) return "no ground crew";
         if (TowerAt(pad) is not { } t) return "no tower stands there";
         if (JobAt(pad) != null) return "the arms are at work";
+        if (TestOps.OnPad(pad) != null) return "a static fire is under way";
         if (MissionMenu.Busy) return "a pad is being set up";
-        if (!double.IsNaN(PadLaunch.TMinus(t)) && PadLaunch.TMinus(t) > -30) return "a launch is under way";
+        if (!double.IsNaN(PadLaunch.TMinus(t)) && PadLaunch.TMinus(t) > -30 || Poll.LaunchPoll.Running(t)) return "a launch is under way";
         if (PadFueling.IsOn(t)) return "it is being filled";
+        if (Crew.BoardOps.HoldsArms(pad) is { Length: > 0 } crew) return crew;
         if (Tower.MechazillaOf(t) == null) return "the tower is not ready yet";
         if (!Tower.IsAnchored(t)) return "the tower is not ready yet";
         if (Universe.CurrentSystem != null)
@@ -220,14 +240,14 @@ internal static class GroundOps
         if (StandReady(pad, booster) == null)
         {
             Spot slot = _net!.Find(Slot[pad])!;
-            if (y.In(slot.Id) is { } there && y.Doing(there)?.Job?.Stage is null or JobStage.Hold && y.In(slot.Id) is { } wrong) { string no = Away(wrong); if (no.Length > 0) { Money.Say($"{PadName(pad)}: {wrong.Name} is in the way ({no}).", false); return; } }
+            if (y.In(slot.Id) is { } there && y.Doing(there)?.Job?.Stage is null or JobStage.Hold && y.In(slot.Id) is { } wrong) { string no = Crew.BoardOps.CarsAt(pad) ? "the crew's cars leave first" : Away(wrong); if (no.Length > 0) { Money.Say($"{PadName(pad)}: {wrong.Name} is in the way ({no}).", false); return; } }
             else if (y.Bound(slot.Id) is { Job.Stand: >= 0 } b && y.Get(b.Job!.Stand) is { } coming && (coming.ForShip == booster || coming.Load.Length > 0)) { Money.Say($"{PadName(pad)}: {coming.Name} is on its way there.", false); return; }
             if (y.Bound(slot.Id) == null) S.Orders.Add(new StackOrder { Stand = booster ? -2 : -1, Pad = pad });
         }
         if (TowerAt(pad) is { } t && p.Stack && !S.Dry.Contains(t.Id)) { Empty(t); Money.Gain(Fleet.Propellant, $"{NameOf(t.Id)}: propellant back in the farm", false); S.Dry.Add(t.Id); }
         double lift0 = Tower.MechazillaOf(p.Tower!) is { } mz ? Tower.Current(mz, "Lift") : 0, arms0 = Tower.MechazillaOf(p.Tower!) is { } m2 ? Tower.Current(m2, "ArmLeft") : -1;
         S.Arms.Add(new ArmJob { Pad = pad, Vehicle = id, Booster = booster, Caught = caught, OverBooster = !booster && p.Booster.Length > 0, Lift0 = double.IsNaN(lift0) || caught ? 0 : lift0, Arms0 = caught || double.IsNaN(arms0) ? -1 : arms0 });
-        Money.Say($"{PadName(pad)}: {(booster ? "booster" : "ship")} {OneName(id, booster)} comes down to a stand.");
+        Money.Note($"{PadName(pad)}: {(booster ? "booster" : "ship")} {OneName(id, booster)} comes down to a stand.");
     }
 
     /// <summary>Why what the arms caught cannot go straight to the mount, "" when it can.</summary>
@@ -247,7 +267,7 @@ internal static class GroundOps
         if (why.Length > 0) { Money.Say($"{PadName(pad)}: {why}.", false); return; }
         string id = Look(pad).Caught;
         S.Arms.Add(new ArmJob { Pad = pad, Vehicle = id, Booster = booster, Up = true, Caught = true, OverBooster = !booster, Arms0 = -1 });
-        Money.Say($"{PadName(pad)}: {OneName(id, booster)} goes {(booster ? "back on the mount" : "on the booster")}.");
+        Money.Note($"{PadName(pad)}: {OneName(id, booster)} goes {(booster ? "back on the mount" : "on the booster")}.");
     }
 
     public static string OneName(string vehicle, bool booster) => Fleet.In(vehicle).FirstOrDefault(c => c.Booster == booster)?.Name ?? vehicle;
@@ -257,6 +277,7 @@ internal static class GroundOps
     {
         if (!On) return "no ground crew";
         if (s.Load.Length == 0) return "the stand is empty";
+        if (s.ForTest) return "it stands on a test stand: back to the Gigabay first";
         Pad p = Look(pad);
         if (p.Tower == null) return "no tower stands there";
         if (S.Orders.Exists(o => o.Stand == s.Id)) return "it is on its way to a tower already";
@@ -273,6 +294,7 @@ internal static class GroundOps
     {
         Pad p = Look(pad);
         if (JobAt(pad) != null) return "the arms are at work";
+        if (Crew.BoardOps.CarsAt(pad)) return "the crew's cars leave first";
         if (p.Caught.Length > 0) return "the arms hold what they caught";
         if (p.Ship.Length > 0) return "a ship is on the mount";
         if (s.ForShip && p.Booster.Length == 0) return "the booster goes first";
@@ -284,7 +306,7 @@ internal static class GroundOps
         string why = WhyNotStack(s, pad);
         if (why.Length > 0) { Money.Say($"{NameOf(s.Load)}: {why}.", false); return; }
         S.Orders.Add(new StackOrder { Stand = s.Id, Pad = pad });
-        Money.Say($"{NameOf(s.Load)} goes to {PadName(pad)} to be stacked.");
+        Money.Note($"{NameOf(s.Load)} goes to {PadName(pad)} to be stacked.");
     }
 
     /// <summary>A loaded stand to a tower, the way round its load will hang.</summary>
@@ -313,6 +335,7 @@ internal static class GroundOps
         for (int i = 0; i < 2; i++) if (s.Spot == Slot[i] && JobAt(i) is { } j && !(!j.Up && j.Stage < ArmStage.Lower)) return "the arms are at work over it";
         Rig? r = y.Carrier(s) ?? y.Doing(s);
         if (r is { Manual: true }) return $"{r.Name} is driven by hand";
+        if (TestOps.For(s.Load) is { Stage: not (TestStage.Back or TestStage.Fetch) }) return "it is being tested";
         if (r?.Job is { Stage: not JobStage.Hold } job && !GroundYard.NotOff(job)) return $"{r.Name} is on its way to {(job.To.Length > 0 ? y.PlaceName(job.To) : "it")}: stop it first";
         return "";
     }
@@ -341,7 +364,7 @@ internal static class GroundOps
     private static void Empty(Vehicle v)
     {
         PadFueling.Set(v, false);
-        PropTransfer.Fill(v, v.Parts.Modules.Get<Tank>().ToArray(), 0, 400000);
+        PropTransfer.Fill(v, PropTransfer.Propellant(v), 0, 400000);
     }
 
     public static string WhyNoFuel(int pad)
@@ -349,11 +372,17 @@ internal static class GroundOps
         Pad p = Look(pad);
         if (p.Tower == null || !p.Stack) return "no stack there";
         if (JobAt(pad) != null) return "the arms are at work";
+        if (TestOps.OnPad(pad) != null) return "a static fire is under way";
         if (PadFueling.IsOn(p.Tower)) return "it is being filled";
+        if (Crew.BoardOps.Holds(pad) is { Length: > 0 } crew) return crew;
         if (PropTransfer.Get(p.Tower) != null) return "its tanks are being emptied";
         if (!S.Dry.Contains(p.Tower.Id)) return "its tanks are full";
         return Money.CanPay(Fleet.Propellant) ? "" : "not enough money";
     }
+
+    /// <summary>A new stack whose crew goes aboard first: its propellant, paid for, is loaded afterwards.</summary>
+    public static void Emptied(Vehicle v) { Empty(v); if (!S.Dry.Contains(v.Id)) S.Dry.Add(v.Id); }
+    public static void FillNow(Vehicle v) { S.Dry.Remove(v.Id); if (PropTransfer.Get(v) is { } j) PropTransfer.Stop(j, "it is filled now"); PadFueling.Set(v, true); }
 
     /// <summary>REFUEL: the farm fills the stack.</summary>
     public static void Refuel(int pad)
@@ -364,7 +393,7 @@ internal static class GroundOps
         S.Dry.Remove(v.Id);
         Money.Pay(Fleet.Propellant, $"{NameOf(v.Id)}: propellant");
         PadFueling.Set(v, true);
-        Money.Say($"{PadName(pad)}: {NameOf(v.Id)} is being filled.");
+        Money.Note($"{PadName(pad)}: {NameOf(v.Id)} is being filled.");
     }
 
     /// <summary>Why this stack must not be launched now (PadLaunch), "" when it may.</summary>
@@ -373,8 +402,10 @@ internal static class GroundOps
         if (_bound == null || StarbasePad.PadOf(v) is not (>= 0 and var pad)) return "";
         if (Tower.IsBusy(v, v)) return "something hangs in its tower's arms: take it off first";
         if (Starfactory.EngineBook.WhyNot(v.Id) is { Length: > 0 } sick) return sick;
-        if (IsDry(v)) return "its tanks are empty: REFUEL on the GROUND page";
+        if (Crew.BoardOps.Holds(pad) is { Length: > 0 } crew) return crew;
+        if (IsDry(v)) return "its tanks are empty: REFUEL first (GROUND page, or the TOWER screen of mission control)";
         if (JobAt(pad) != null) return "the tower's arms are at work";
+        if (TestOps.OnPad(pad) != null) return "a static fire is under way";
         if (Yard is { } y && (y.In(Slot[pad]) != null || y.Rigs.Exists(r => (r.At - _net!.Find(Slot[pad])!.At).Len < 30))) return "a transporter stands beside the mount: send it away on the GROUND page";
         return "";
     }
@@ -485,7 +516,7 @@ internal static class GroundOps
 
     // ------------------------------------------------------------------ new from the factory, or out of the hangar
     /// <summary>The stand a rolled out vehicle would come on: at the factory if there is one.</summary>
-    public static Stand? StandForNew(bool booster) => Yard?.Stands.Where(s => s.ForShip == !booster && s.Load.Length == 0 && !Starfactory.PlantOps.Reserved(s) && Yard.Carrier(s) == null && Yard.Doing(s) == null && !Slot.Contains(s.Spot) && !S.Orders.Exists(o => o.Stand == s.Id))
+    public static Stand? StandForNew(bool booster) => Yard?.Stands.Where(s => !s.ForTest && s.ForShip == !booster && s.Load.Length == 0 && !Starfactory.PlantOps.Reserved(s) && Yard.Carrier(s) == null && Yard.Doing(s) == null && !Slot.Contains(s.Spot) && !S.Orders.Exists(o => o.Stand == s.Id))
         .OrderBy(s => s.Spot.StartsWith('F') ? 0 : 1).ThenBy(s => s.Kind == StandKind.Tall ? 1 : 0).FirstOrDefault();
 
     public static GPose PoseOn(Stand s, Shape b) => new(s.E, s.N, GroundSite.Paving(s.E) + s.Seat + b.Base, s.H + s.Turn);
@@ -497,7 +528,7 @@ internal static class GroundOps
         s.Load = v.Id;
         s.Turn = b.OnStand;
         GroundHold.Set(v, PoseOn(s, b));
-        PropTransfer.Fill(v, v.Parts.Modules.Get<Tank>().ToArray(), 0, 1e7);
+        PropTransfer.Fill(v, PropTransfer.Propellant(v), 0, 1e7);
         Note(v.Id, $"rolled out onto {s.Name.ToLowerInvariant()}");
     }
 
@@ -505,7 +536,7 @@ internal static class GroundOps
     public static void Deliver(Vehicle v, GPose at, string tell)
     {
         GroundHold.Set(v, at);
-        PropTransfer.Fill(v, v.Parts.Modules.Get<Tank>().ToArray(), 0, 1e7);
+        PropTransfer.Fill(v, PropTransfer.Propellant(v), 0, 1e7);
         Note(v.Id, tell);
     }
 
@@ -527,10 +558,12 @@ internal static class GroundOps
             GroundSaved s = _bound!;
             GroundYard y = s.Yard!;
             Missing(s, y);
+            MasseySite.Step(y, dt * y.Pace);
             y.Step(dt);
             Orders(s, y);
             Cranes(s, y, dt);
             Adopt(s);
+            Crew.BoardOps.Step(s, y, dt);
             Restack(s);
             Hold(s, y);
             Looks(y, dt);
@@ -569,8 +602,9 @@ internal static class GroundOps
                 bool booster = o.Stand == -2;
                 if (JobAt(o.Pad) is not { Up: false } j || j.Booster != booster) { s.Orders.RemoveAt(i); continue; }
                 if (y.In(Slot[o.Pad]) != null || y.Bound(Slot[o.Pad]) != null) { if (StandReady(o.Pad, booster) != null || y.Bound(Slot[o.Pad]) is { Job.Stand: >= 0 }) s.Orders.RemoveAt(i); continue; }
+                if (Crew.BoardOps.CarsAt(o.Pad)) continue;
                 Pt at = _net!.Find(Slot[o.Pad])!.At;
-                foreach (Stand f in y.Stands.Where(q => q.ForShip == !booster && q.Load.Length == 0 && y.Doing(q) == null).OrderBy(q => (q.At - at).Len))
+                foreach (Stand f in y.Stands.Where(q => !q.ForTest && q.ForShip == !booster && q.Load.Length == 0 && y.Doing(q) == null).OrderBy(q => (q.At - at).Len))
                     if (y.Send(f, Slot[o.Pad]).Length == 0) { s.Orders.RemoveAt(i); break; }
                 continue;
             }
@@ -604,6 +638,7 @@ internal static class GroundOps
 
     private static void Cranes(GroundSaved s, GroundYard y, double dt)
     {
+        foreach (int pad in s.Leave.ToArray()) if (!Crew.BoardOps.CarsAt(pad)) { s.Leave.Remove(pad); SendOff(s, y, pad); }
         if (s.Arms.Count == 0) return;
         foreach (ArmJob j in s.Arms.ToArray())
         {
@@ -616,8 +651,13 @@ internal static class GroundOps
             LookAgain();
             Log.Info($"ground: arms of {PadName(j.Pad)} done, what hung in them never more than {j.Apart.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)} m off their height");
             // the stand out of the way, with what it carries
-            if (y.In(Slot[j.Pad]) is { } st && s.Then.Length > 0) { string no = Away(st); if (no.Length > 0) Money.Say($"{st.Name} stays beside {PadName(j.Pad)}: {no}.", false); }
+            if (!Crew.BoardOps.CarsAt(j.Pad)) SendOff(s, y, j.Pad); else if (!s.Leave.Contains(j.Pad)) s.Leave.Add(j.Pad);          // after the crew's cars
         }
+    }
+
+    private static void SendOff(GroundSaved s, GroundYard y, int pad)
+    {
+        if (y.In(Slot[pad]) is { } st && s.Then.Length > 0 && Away(st) is { Length: > 0 } no) Money.Say($"{st.Name} stays beside {PadName(pad)}: {no}.", false);
     }
 
     private static double _adoptAt;
@@ -666,8 +706,10 @@ internal static class GroundOps
         s.Lower[pad] = s.Upper[pad] = "";
         s.Arms.RemoveAll(a => a.Pad == pad);
         s.Orders.RemoveAll(o => o.Pad == pad);
+        s.Leave.Remove(pad);
         s.Dry.RemoveAll(id => Find(id) is not { } v || StarbasePad.PadOf(v) == pad);           // the next stack may bear the same name, with full tanks
         _split.Remove(pad);
+        Crew.BoardOps.Cleared(pad);
         LookAgain();
     }
 
@@ -727,5 +769,6 @@ internal static class GroundOps
         if (Yard is not { } y || !GroundSite.Ready(out _)) return;
         GroundSite.Draw(viewport, c, frame, y, r => _looks.TryGetValue(r.Id, out var w) ? w : _looks[r.Id] = new GroundSite.Look(),
             id => y.Get(id) is { Load.Length: > 0 } s && Find(s.Load) is { } v ? GroundHold.Shift(v, viewport.GetCamera()) : default);
+        Crew.CrewSite.Draw(viewport, c, frame);
     }
 }

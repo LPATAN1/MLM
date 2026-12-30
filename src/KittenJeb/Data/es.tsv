@@ -2058,9 +2058,24 @@ Deluge, trench, DSS and tower vent: each ramps up / down at its own rate. The fl
 The tower's light groups, each with its own switch, blink and intensity multiplier. Off at start.	Los grupos de luces de la torre, cada uno con su interruptor, parpadeo y multiplicador de intensidad. Apagados al empezar.
 The two argon Hall thrusters (0.5 N in all, Isp 2,500 s, 9 kW). They push along the satellite's +Y; with the attitude hold the satellite keeps its antennas on the Earth and turns that push along (prograde) or against (retrograde) its orbit. Thrust also runs in time warp, added to the orbit as persistent thrust. KSA's own engine keys work too while this is off.	Los dos propulsores Hall de argón (0,5 N en total, Isp 2.500 s, 9 kW). Empujan hacia el +Y del satélite; con la orientación mantenida, el satélite sigue con las antenas hacia la Tierra y gira ese empuje a favor (prógrado) o en contra (retrógrado) de su órbita. El empuje también actúa durante el warp, sumado a la órbita como empuje persistente. Las teclas de motor de KSA también funcionan mientras esto está apagado.
 Classic path: a classic gravity-turn ascent path, scaled to this planet's atmosphere. On real-scale planets, once in thin air with the apoapsis still short, a closed-loop insertion takes over (PVG). 'Pure' never hands over.	Trayectoria clásica: un ascenso clásico con giro por gravedad, escalado a la atmósfera de este planeta. En planetas a escala real, ya en aire fino y con la apoapsis aún corta, toma el mando una inserción en lazo cerrado (PVG). 'Puro' nunca cede el mando.
+The boss strolls about the Starfactory	El jefe pasea por la Starfactory
 Kittens wear our suits (cabin and lunar)	Los kittens llevan nuestros trajes (cabina y lunar)
 This kitten wears the cabin suit	Este kitten lleva el traje de cabina
 Lunar helmet lamps	Focos del casco lunar
 Real engine sequence on the way home	Secuencia real de motores en la vuelta
 Booster: turns on 5 at low power, boostback on 33 and 3 for the end of it, landing burn on 13, then the 5 healthiest, then 3 for the catch. Ship: shuts one of its 3 for the last metres. Off: the old one (13, then 3).	Booster: gira con 5 a poca potencia, vuelve con 33 y acaba con 3; frena con 13, pasa a los 5 más sanos y a 3 para la captura. Ship: apaga uno de sus 3 en los últimos metros. Desactivado: la de antes (13 y luego 3).
 Put one Raptor out (test)	Apagar un Raptor (prueba)
+Put something in the checks (test)	Poner un fallo en las comprobaciones (prueba)
+The tower's arms answer badly (test)	Los brazos de la torre responden mal (prueba)
+GO / NO GO before a launch	GO / NO GO antes de un lanzamiento
+GO / NO GO for the catch	GO / NO GO para la captura
+A Raptor, a gimbal, a fin or a flap answers badly at the next GO / NO GO before the launch. It may be the sensor only.	Un Raptor, su giro, una rejilla o un alerón responde mal en el próximo GO / NO GO antes de lanzar. Puede ser solo el sensor.
+NO GO for the next catch of this vehicle: press it during the landing, before or while the GO / NO GO is open.	NO GO para la próxima captura de este vehículo: púlsalo durante el aterrizaje, antes o mientras el GO / NO GO está abierto.
+A tower arm sticks (test)	Un brazo de la torre se atasca (prueba)
+At the next catch of this vehicle one arm closes only part of the way: it flies out from the tower and comes down on the ground. The vehicle is lost.	En la próxima captura de este vehículo un brazo se cierra solo a medias: se aleja de la torre y baja al suelo. El vehículo se pierde.
+SpaceX voices during the flight	Voces de SpaceX durante el vuelo
+Baby Come Back at the ship's catch	Baby Come Back en la captura de la nave
+Voices and music	Voces y música
+Volume %	Volumen %
+The real voices of SpaceX's control room, each one when it happens. Silent above x4.	Las voces reales del control de SpaceX, cada una cuando pasa. Calladas por encima de x4.
+It comes in with the landing burn and the chorus begins as the ship touches the chopsticks.	Entra con el encendido de aterrizaje y el estribillo empieza justo cuando la nave toca los palillos.

@@ -38,6 +38,8 @@ internal static class FlightMemo
         public int Pad { get; set; } = -1;
         /// <summary>An HLS on its landing thrusters, its Raptors out.</summary>
         public bool Ring { get; set; }
+        /// <summary>NO GO for the catch: it goes to the sea, or down below a tower that did not close.</summary>
+        public bool Sea { get; set; }
         public JsonElement? Guidance { get; set; }
         public JsonElement? Module { get; set; }
         internal bool Fresh(double now) => Math.Abs(now - Time) < Stale;

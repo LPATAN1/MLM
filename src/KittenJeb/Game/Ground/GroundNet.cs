@@ -44,6 +44,11 @@ internal sealed class GroundNet
     private byte[] _site = Array.Empty<byte>();
     private static readonly double Cs = Math.Cos(46.3 * Math.PI / 180), Ss = Math.Sin(46.3 * Math.PI / 180);
 
+    /// <summary>Massey's own map (tools/masseys/net2.py), a metre a cell, from its south-west corner.</summary>
+    private double _me, _mn;
+    private int _mw, _mh;
+    private byte[] _massey = Array.Empty<byte>();
+
     public static GroundNet Load(string dir)
     {
         var g = new GroundNet();
@@ -77,6 +82,15 @@ internal sealed class GroundNet
             g._sf = b.ReadInt32(); g._sl = b.ReadInt32(); g._sw = b.ReadInt32(); g._sh = b.ReadInt32(); g._sg = b.ReadDouble();
             g._site = b.ReadBytes(g._sw * g._sh);
         }
+        f = Path.Combine(dir, "massey.bin");
+        if (File.Exists(f))
+        {
+            using var z = new GZipStream(File.OpenRead(f), CompressionMode.Decompress);
+            using var b = new BinaryReader(z);
+            double e = b.ReadDouble(), n = b.ReadDouble();
+            g._me = e + b.ReadInt32(); g._mn = n + b.ReadInt32(); g._mw = b.ReadInt32(); g._mh = b.ReadInt32();
+            g._massey = b.ReadBytes(g._mw * g._mh);
+        }
         return g;
     }
 
@@ -94,6 +108,11 @@ internal sealed class GroundNet
     {
         int i = (int)Math.Floor(p.E) - _x0, j = (int)Math.Floor(p.N) - _y0;
         if (i >= 0 && j >= 0 && i < _w && j < _h && _free.Length > 0) return _free[j * _w + i] / 10.0;
+        if (_massey.Length > 0 && p.E < -5000)
+        {
+            i = (int)Math.Floor(p.E - _me); j = (int)Math.Floor(p.N - _mn);
+            return i < 0 || j < 0 || i >= _mw || j >= _mh ? 25.5 : _massey[j * _mw + i] / 10.0;
+        }
         if (_site.Length == 0) return 25.5;
         i = (int)Math.Floor((p.E * Cs + p.N * Ss + 2900 - _sf) / _sg); j = (int)Math.Floor((-p.E * Ss + p.N * Cs - 1400 - _sl) / _sg);
         return i < 0 || j < 0 || i >= _sw || j >= _sh ? 25.5 : _site[j * _sw + i] / 10.0;
@@ -172,7 +191,7 @@ internal sealed class GroundNet
     /// </summary>
     public double[] Plan(List<Pt> p, double h0, double standHalf, double toHead, double? exact, IReadOnlyList<double[]> others)
     {
-        const int Half = 72, K = 86, W = 2 * K + 1, Most = 4; const double Da = Math.PI / Half, Want = 1.2;
+        const int Half = 72, K = 110, W = 2 * K + 1, Most = 4; const double Da = Math.PI / Half, Want = 1.2;
         int n = p.Count;
         double v = standHalf > 0 ? GroundYard.VLoaded : GroundYard.VEmpty, yaw = (standHalf > 0 ? 3.0 : 5.0) * Math.PI / 180;
         var step = new double[Most + 1];

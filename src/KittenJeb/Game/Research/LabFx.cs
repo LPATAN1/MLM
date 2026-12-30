@@ -315,7 +315,7 @@ internal static class LabFx
     private static readonly FieldInfo? HelmetF = AttachF?.FieldType.GetField("Helmet", BindingFlags.Instance | BindingFlags.Public);
     private static readonly FieldInfo? EnabledF = HelmetF?.FieldType.GetField("Enabled", BindingFlags.Instance | BindingFlags.Public);
 
-    private static void SetHelmet(KittenRenderable r, bool on)
+    internal static void SetHelmet(KittenRenderable r, bool on)
     {
         if (AvatarF?.GetValue(r) is not CharacterAvatar a || AttachF == null || HelmetF == null || EnabledF == null) return;
         object att = AttachF.GetValue(a)!;

@@ -5,7 +5,7 @@ using KSA;
 namespace KittenJeb.Game;
 
 /// <summary>
-/// A Raptor breaks: 1 % each and flight, always (user 12-27: "de momento fijemos siempre al 1%"); by its tests and flights when there is a cryo stand to test on. Half of it on the way up, at any
+/// A Raptor breaks: 1 % each and flight (user 12-27: "de momento fijemos siempre al 1%" until there are tests), less in a craft that has been tested (Tested, 12-28). Half of it on the way up, at any
 /// moment of the burn; the rest when the engines are lit for the way home.
 /// </summary>
 internal static class EngineRisk
@@ -15,6 +15,8 @@ internal static class EngineRisk
     public const double Up = PerFlight * 0.5, Boostback = PerFlight * 0.25, Landing = PerFlight * 0.25, ShipLanding = PerFlight * 0.5;
     /// <summary>The burns the way up's failures are spread over (s): a little shorter than the real ones, so that each one drawn is seen.</summary>
     public const double BoosterBurn = 120, ShipBurn = 240;
+    /// <summary>What is left of it after a cryo test and a static fire: 1 %, 0.6 % with one of them, 0.3 % with both.</summary>
+    public static double Tested(bool cryo, bool fired) => cryo && fired ? 0.3 : cryo || fired ? 0.6 : 1;
     public static readonly Random Dice = new();
 
     /// <summary>Which of `n` engines break, and how long after the start.</summary>
@@ -22,6 +24,13 @@ internal static class EngineRisk
     {
         var l = new List<(int, double)>();
         for (int i = 0; i < n; i++) if (rnd.NextDouble() < chance) l.Add((i, rnd.NextDouble() * over));
+        return l;
+    }
+    /// <summary>...each with a chance of its own: one the checks found bad (Poll/Flaws).</summary>
+    public static List<(int i, double at)> Draw(int n, Func<int, double> chance, double over, Random rnd)
+    {
+        var l = new List<(int, double)>();
+        for (int i = 0; i < n; i++) if (rnd.NextDouble() < chance(i)) l.Add((i, rnd.NextDouble() * over));
         return l;
     }
 
@@ -50,7 +59,7 @@ internal static class EngineRisk
         private void Plan(Vehicle v, bool booster, double over, double now)
         {
             var all = EngineModes.Raptors(v, booster);
-            foreach (var (i, at) in Draw(all.Count, Up, over, Dice)) _due.Add((all[i].r, now + at));
+            foreach (var (i, at) in Draw(all.Count, k => Poll.Flaws.Chance(v, all[k].r, Up, false), over, Dice)) _due.Add((all[i].r, now + at));
         }
     }
 

@@ -79,7 +79,7 @@ internal static class Suits
 
     private static void DrawPrefix(KittenRenderable __instance, LocomotionState locomotionState)
     {
-        if (_failed || Optimus.Draws(__instance)) return;
+        if (_failed || Optimus.Draws(__instance) || Starfactory.Tycoon.Is(__instance)) return;
         try
         {
             CharacterAvatar a = _avatar!(__instance);

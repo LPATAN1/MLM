@@ -13,6 +13,9 @@ namespace KittenJeb.Game.Starfactory;
 /// KSA's static objects cast no shadow and have no light of their own: a hall drawn with them would have the sun on its floor, and its lamps would be grey.
 /// A copy of StaticObject.frag (as GlassShader does it) reads the emissive map KSA hands over but never uses: red = how much the hall's lamps light the
 /// surface, green = own glow, blue = how much of the sun and the sky the roof takes away. Materials without one (every other static object) draw as before.
+/// How a map is told: up to 100 texels a hall's own (above); larger and not square a hall's floor; larger and square a sheet of paints (the crew's way, mission control), whose
+/// map is the light of its lamps and screens: outside as KSA lights it, inside (normals shorter than 0.9) without sun and sky. Until 375 the sheets were taken for floors: the access arm, the
+/// cars and the building stood black in the sun, the screens dark (user 12-28).
 /// If KSA changes the shader it stays KSA's: the halls are then lit by the sun, nothing breaks.
 /// </summary>
 internal static class PlantShader
@@ -31,7 +34,7 @@ layout(location = 5) out vec3 kjSeen;
 layout(location = 5) in vec3 kjSeen;
 ";
     /// <summary>The halls' light against the sun's outside, and the lamps' own.</summary>
-    internal const string Levels = "#define KJ_ROOM 0.085\n#define KJ_GLOW 0.55\n";
+    internal const string Levels = "#define KJ_ROOM 0.085\n#define KJ_GLOW 0.55\n#define KJ_LED 0.30\n";
     internal const string Tools = @"
 float kjHash(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 float kjNoise(vec3 x)
@@ -65,13 +68,19 @@ vec3 kjHall(vec3 r, float rough)
     vec3 kjRoom = vec3(0.0);
     bool kjFloor = false, kjOwn = false;
     vec2 kjMap = vec2(1.0);
-    vec3 kjR = vec3(0.0);
+    vec3 kjLed = vec3(0.0);
     if (drawData.emissiveTextureIndex >= 0)
     {
         kjMap = vec2(textureSize(sampler2D(globalTextures[drawData.emissiveTextureIndex], textureSampler), 0));
-        kjFloor = kjMap.x > 100.0;
+        bool kjSheet = kjMap.x > 100.0 && kjMap.x == kjMap.y;
+        kjFloor = kjMap.x > 100.0 && !kjSheet;
         kjRoom = kjFloor ? vec3(1.0, 0.0, 1.0) : texture(sampler2D(globalTextures[drawData.emissiveTextureIndex], textureSampler), inUv).rgb;
-        kjOwn = kjRoom.b < 0.985;                                     // a vehicle's own picture: no dirt of ours on it
+        if (kjSheet)
+        {
+            kjLed = gammaToLinear(kjRoom);
+            kjRoom = kjLocal.w < 0.9 ? vec3(0.25, 0.0, 1.0) : vec3(0.0);
+        }
+        kjOwn = kjSheet || kjRoom.b < 0.985;                                     // a vehicle's own picture: no dirt of ours on it
         if (kjRoom.b > 0.9)
         {
             kjRoom.b = 1.0;
@@ -152,6 +161,7 @@ vec3 kjHall(vec3 r, float rough)
         vec3 kjMatt = sampledColor * (1.0 - metallic) * kjLit * mix(0.10, 1.0, kjBake) * (kjFloor ? 0.80 : 1.0);
         lightColor += global.lighting.sunColor.rgb * (kjRoom.r * KJ_ROOM * ao * (kjMatt + kjMirror) + kjRoom.g * KJ_GLOW * sampledColor);
     }
+    lightColor += global.lighting.sunColor.rgb * KJ_LED * kjLed;
 #else
     lightColor += ambient * ao;
 #endif";

@@ -1,15 +1,5 @@
 namespace KittenPlasma;
 
-/// <summary>
-/// The re-entry gas (12-23, from SpaceX's own pictures: Flight 16 at 86.3 km / 26 834 km/h, the flap views of the V3 flights): one smooth band of
-/// glowing gas lying on the side that meets the air - almost white on the wall, then salmon, pink, magenta and a faint violet several metres off -
-/// that wraps round the flaps and the nose, leaves the hull at its edges and trails away behind. Raymarched as a volume in the half-size pass
-/// (PadHalf), every ray ended by the scene's own depth. It replaces the part meshes drawn again and stretched downstream: those dragged the tanks,
-/// COPVs and stringers INSIDE the ship out through its skin (user 12-23).
-/// The vehicle is known by a map seen along the flow (ReentryMap): for each cell across it, the height of the first and the last wall, the distance
-/// to the silhouette's edge (negative inside) and how squarely the wall meets the air. Only what the air can see is in it.
-/// Anchors a vehicle: 4 of header, then the map, 4 cells an anchor (4 halves a cell).
-/// </summary>
 internal static class ReentryShaders
 {
     public const string Vert = @"

@@ -23,14 +23,19 @@ internal static unsafe class PadHalf
 {
     public static bool Ready { get; private set; }
 
-    private static RenderTarget? _target;
+    /// <summary>One view's images: the main one, and every live camera's (KittenCam) since 393.</summary>
+    private sealed class Buf { public RenderTarget Target = null!; public VkDescriptorSet Set; public VkImageView SceneDepth; public long Used; }
+    private const int MaxViews = 14;                    // (KSA's views)
+    private static readonly System.Collections.Generic.Dictionary<RenderTarget, Buf> Bufs = new(System.Collections.Generic.ReferenceEqualityComparer.Instance);
+    private static readonly System.Collections.Generic.Stack<VkDescriptorSet> FreeSets = new();
+    private static Buf _cur = null!;
+    private static RenderTarget _scene = null!;
+    private static RenderTarget? _target => _cur?.Target;
     private static DescriptorSetLayoutEx _setLayout;
     private static DescriptorPoolEx _pool;
-    private static VkDescriptorSet _set;
     private static VkSampler _sampler;
     private static VkPipelineLayout _layout;
     private static VkPipeline _depthPipe, _overPipe;
-    private static VkImageView _sceneDepth;
     private static bool _made;
 
     public const string Vert = @"#version 460
@@ -104,7 +109,7 @@ void main()
 
     /// <summary>Our images as a descriptor set: set 9 of the effects' layout too (the puffs read the scene's depth).</summary>
     public static VkDescriptorSetLayout SetLayout => _setLayout;
-    public static ref VkDescriptorSet Set => ref _set;
+    public static ref VkDescriptorSet Set => ref _cur.Set;
     public static RenderTarget Target => _target!;
 
     /// <summary>Steam pixels per screen pixel: a half, less while the game runs slowly (the camera inside the cloud).</summary>
@@ -114,6 +119,7 @@ void main()
     /// <summary>Once a frame. Held while the hot staging burns: its grain changed with every step of the quality, twice a second (12-23).</summary>
     public static void Settle()
     {
+        DropOld();
         if (!HotStageScorch.Active) _scale = 0.5f * (float)(0.64 + 0.36 * Math.Clamp((PadFx.Quality - 0.4) / 0.6, 0, 1));
     }
 
@@ -124,16 +130,20 @@ void main()
         Renderer renderer = Program.GetRenderer();
         DeviceEx device = renderer.Device;
         var counts = new KSA.Rendering.Utils.BindingCounts { ImageSamplers = 3 };
+        DescriptorPoolEx.CreateInfo pi = new DescriptorPoolEx.CreateInfo { MaxSets = MaxViews };
+        Span<VkDescriptorPoolSize> ps = stackalloc VkDescriptorPoolSize[1];
+        ps[0] = new VkDescriptorPoolSize { Type = VkDescriptorType.CombinedImageSampler, DescriptorCount = 3 * MaxViews };
+        pi.PoolSizes = ps;
         _setLayout = KSA.Rendering.Utils.BuildDescriptorSetLayout(renderer, "KittenPlasma.PadHalf", counts, VkShaderStageFlags.FragmentBit);
-        _pool = KSA.Rendering.Utils.CreateDescriptorPool(renderer, new Span<KSA.Rendering.Utils.BindingCounts>(ref counts));
-        _set = device.AllocateDescriptorSet(_pool, _setLayout);
+        _pool = device.CreateDescriptorPool(pi, null);
+        for (int i = 0; i < MaxViews; i++) FreeSets.Push(device.AllocateDescriptorSet(_pool, _setLayout));
         _sampler = device.CreateSampler(Presets.Sampler.SamplerPointClamped, null);
         Span<VkDescriptorSetLayout> sets = stackalloc VkDescriptorSetLayout[1];
         sets[0] = _setLayout;
         VkPushConstantRange pc = new VkPushConstantRange { StageFlags = VkShaderStageFlags.FragmentBit, Offset = ByteSize.Zero, Size = ByteSize.Of<float>() };
         _layout = device.CreatePipelineLayout(sets, new ReadOnlySpan<VkPushConstantRange>(ref pc), null);
-        _target = new RenderTarget(renderer, "KittenPlasma Pad Steam", Half(Program.OffscreenTarget.Extent), VkFormat.R16G16B16A16SFloat, renderer.DepthFormat);
         _made = true;
+        Use(Program.OffscreenTarget);
     }
 
     /// <summary>With the other pipelines (the scene's target exists). The target the puffs' own pipeline must be made for.</summary>
@@ -141,6 +151,7 @@ void main()
     {
         Renderer renderer = Program.GetRenderer();
         DeviceEx device = renderer.Device;
+        Use(Program.OffscreenTarget);
         Fit();
         VkShaderModule vs = Compile(device, "PadHalf.vert", Vert, out var vStage);
         VkShaderModule ds = Compile(device, "PadHalfDepth.frag", DepthFrag, out var dStage);
@@ -172,22 +183,51 @@ void main()
 
     private static VkExtent2D Half(VkExtent2D e) => new(Math.Max((e.Width + 1) / 2, 1), Math.Max((e.Height + 1) / 2, 1));
 
+    /// <summary>The next Begin and End are for this view's picture. False: no room for one more.</summary>
+    public static bool Use(RenderTarget scene)
+    {
+        if (!Bufs.TryGetValue(scene, out Buf? b))
+        {
+            if (FreeSets.Count == 0) return false;
+            Renderer renderer = Program.GetRenderer();
+            b = new Buf { Target = new RenderTarget(renderer, "KittenPlasma Pad Steam", Half(scene.Extent), VkFormat.R16G16B16A16SFloat, renderer.DepthFormat), Set = FreeSets.Pop() };
+            Bufs[scene] = b;
+        }
+        b.Used = Environment.TickCount64;
+        _cur = b;
+        _scene = scene;
+        return true;
+    }
+
+    /// <summary>The images of a camera that is gone, 30 s later. Never the main view's.</summary>
+    private static void DropOld()
+    {
+        if (Bufs.Count < 2) return;
+        long now = Environment.TickCount64;
+        System.Collections.Generic.List<RenderTarget>? old = null;
+        foreach (var (k, b) in Bufs) if (now - b.Used > 30000 && !ReferenceEquals(k, Program.OffscreenTarget)) (old ??= new()).Add(k);
+        if (old == null) return;
+        Program.GetRenderer().Device.WaitIdle();
+        foreach (RenderTarget k in old) { FreeSets.Push(Bufs[k].Set); Bufs[k].Target.Dispose(); Bufs.Remove(k); }
+        Use(Program.OffscreenTarget);
+    }
+
     /// <summary>The window or the scene's images changed: ours follow (nothing may be in flight then).</summary>
     private static void Fit()
     {
-        var scene = Program.OffscreenTarget;
+        var scene = _scene;
         VkExtent2D want = Half(scene.Extent), have = _target!.Extent;
         VkImageView depth = scene.DepthImage!.ImageView;
-        if (want.Width == have.Width && want.Height == have.Height && depth.Equals(_sceneDepth)) return;
+        if (want.Width == have.Width && want.Height == have.Height && depth.Equals(_cur.SceneDepth)) return;
         Renderer renderer = Program.GetRenderer();
         renderer.Device.WaitIdle();
-        if (want.Width != have.Width || want.Height != have.Height) _target.Rebuild(want.Width, want.Height);
-        _sceneDepth = depth;
+        if (want.Width != have.Width || want.Height != have.Height) _target!.Rebuild(want.Width, want.Height);
+        _cur.SceneDepth = depth;
         Span<VkDescriptorImageInfo> im = stackalloc VkDescriptorImageInfo[3];
-        im[0] = new VkDescriptorImageInfo { ImageView = _target.ColorImage!.ImageView, ImageLayout = VkImageLayout.ShaderReadOnlyOptimal, Sampler = _sampler };
+        im[0] = new VkDescriptorImageInfo { ImageView = _target!.ColorImage!.ImageView, ImageLayout = VkImageLayout.ShaderReadOnlyOptimal, Sampler = _sampler };
         im[1] = new VkDescriptorImageInfo { ImageView = _target.DepthImage!.ImageView, ImageLayout = VkImageLayout.DepthStencilReadOnlyOptimal, Sampler = _sampler };
         im[2] = new VkDescriptorImageInfo { ImageView = depth, ImageLayout = VkImageLayout.DepthStencilReadOnlyOptimal, Sampler = _sampler };
-        KSA.Rendering.Utils.WriteDescriptorSets(_set, default, im, default, default, default, renderer);
+        KSA.Rendering.Utils.WriteDescriptorSets(_cur.Set, default, im, default, default, default, renderer);
         Log.Info($"pad steam at half resolution: {want.Width}x{want.Height}");
     }
 
@@ -195,13 +235,13 @@ void main()
     public static void Begin(CommandBuffer cb)
     {
         Fit();
-        var scene = Program.OffscreenTarget;
+        var scene = _scene;
         cb.PipelineBarrier2(scene.DepthImage!, ImageBarrierInfo.Presets.DepthSampledReadF);
         _target!.BeginRendering(cb, new VkClearValue { Color = new VkClearColorValue { Float32 = new Brutal.Numerics.float4(0, 0, 0, 0) } },
             new VkClearValue { DepthStencil = new VkClearDepthStencilValue { Depth = 0f } });
         View(cb, _scale);
         cb.BindPipeline(VkPipelineBindPoint.Graphics, _depthPipe);
-        cb.BindDescriptorSets(VkPipelineBindPoint.Graphics, _layout, 0, new ReadOnlySpan<VkDescriptorSet>(ref _set), Span<ByteSize32>.Empty);
+        cb.BindDescriptorSets(VkPipelineBindPoint.Graphics, _layout, 0, new ReadOnlySpan<VkDescriptorSet>(ref _cur.Set), Span<ByteSize32>.Empty);
         cb.PushConstants(_layout, VkShaderStageFlags.FragmentBit, ByteSize.Zero, new ReadOnlySpan<float>(ref _scale));
         cb.Draw(3, 1, 0, 0);
     }
@@ -211,7 +251,7 @@ void main()
     {
         float over = smooth ? -_scale : _scale;
         _target!.EndRendering(cb);
-        var scene = Program.OffscreenTarget;
+        var scene = _scene;
         cb.PipelineBarrier2(scene.ColorAttachment!, ImageBarrierInfo.Presets.ColorAttachmentReadWrite, 0, true);
         VkRenderingAttachmentInfo color = new VkRenderingAttachmentInfo
         {
@@ -225,7 +265,7 @@ void main()
         cb.BeginRendering(in info);
         View(cb, 1f);
         cb.BindPipeline(VkPipelineBindPoint.Graphics, _overPipe);
-        cb.BindDescriptorSets(VkPipelineBindPoint.Graphics, _layout, 0, new ReadOnlySpan<VkDescriptorSet>(ref _set), Span<ByteSize32>.Empty);
+        cb.BindDescriptorSets(VkPipelineBindPoint.Graphics, _layout, 0, new ReadOnlySpan<VkDescriptorSet>(ref _cur.Set), Span<ByteSize32>.Empty);
         cb.PushConstants(_layout, VkShaderStageFlags.FragmentBit, ByteSize.Zero, new ReadOnlySpan<float>(ref over));
         cb.Draw(3, 1, 0, 0);
         cb.EndRendering();

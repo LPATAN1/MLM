@@ -30,6 +30,14 @@ internal sealed class Craft
     public List<int> Engines { get; set; } = new();
     /// <summary>Places of its engines that are out (Starfactory.EngineBook).</summary>
     public List<int> Out { get; set; } = new();
+    /// <summary>Places that have no engine: not mounted yet, or taken out for a cryo test (Starfactory.EngineBook).</summary>
+    public List<int> Gone { get; set; } = new();
+    /// <summary>It has passed its cryo test; every engine that is in it now has passed a static fire.</summary>
+    public bool Cryo { get; set; }
+    public bool Fired { get; set; }
+    /// <summary>What the checks before a launch found and nobody has mended (Poll.Flaws), and before which flight they were last made.</summary>
+    public List<Poll.Flaw> Flaws { get; set; } = new();
+    public int CheckedFor { get; set; } = -1;
     public List<Money.Line> Story { get; set; } = new();
     public bool Booster => Kind == Fleet.Upper.None;
     public bool Flown => Flights > 0;
@@ -114,6 +122,7 @@ internal static partial class Fleet
                 Missing.Remove(c);
                 c.Vehicle = "";
                 if (c.State == "pad") { c.State = "hangar"; continue; }
+                if (c.State == "lost") continue;          // told already: it went into the sea
                 c.State = "lost";
                 Tell(c, "was lost");
                 Money.Say($"{c.Name} was lost.", false);
@@ -204,6 +213,17 @@ internal static partial class Fleet
         }
     }
 
+    /// <summary>NO GO for the catch: down on the sea, nothing hit. It never flies again.</summary>
+    public static void Splashed(string vehicle)
+    {
+        lock (Gate)
+        {
+            var l = In(vehicle);
+            foreach (Craft c in l) { c.State = "lost"; Tell(c, "came down on the sea, as if the arms were there"); }
+            if (l.Count > 0) Money.Say($"{string.Join(" + ", l.Select(c => c.Name))} is in the sea. The tower is whole.");
+        }
+    }
+
     // ------------------------------------------------------------------ back to the hangar
     /// <summary>What a vehicle gives back besides its hardware: the satellites still aboard; and never flown, its propellant and its load.</summary>
     public static double Refund(string vehicle, Census m)
@@ -253,9 +273,9 @@ internal static partial class Fleet
     }
 
     // ------------------------------------------------------------------ choosing
-    /// <summary>Those that can fly from a pad: in the hangar, or standing on a pad that is cleared first.</summary>
-    public static List<Craft> Ready(Upper kind, bool clear) =>
-        Crafts.Where(c => c.Kind == kind && (c.State == "hangar" || clear && (c.State is "pad" or "arms"))).OrderByDescending(c => c.Flights).ThenBy(c => c.Name.Length).ThenBy(c => c.Name, StringComparer.Ordinal).ToList();
+    /// <summary>Those that can fly from a pad: in the hangar, or standing on a pad that is cleared first. bare: those without engines too, to be rolled out.</summary>
+    public static List<Craft> Ready(Upper kind, bool clear, bool bare = false) =>
+        Crafts.Where(c => c.Kind == kind && (bare || c.Gone is not { Count: > 0 }) && (c.State == "hangar" || clear && (c.State is "pad" or "arms"))).OrderByDescending(c => c.Flights).ThenBy(c => c.Name.Length).ThenBy(c => c.Name, StringComparer.Ordinal).ToList();
 
     public sealed class Bill
     {

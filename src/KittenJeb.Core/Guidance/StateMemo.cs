@@ -17,7 +17,7 @@ public static class StateMemo
 {
     private const BindingFlags Own = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
     /// <summary>Helpers with a memory of their own.</summary>
-    private static readonly HashSet<Type> Inside = new() { typeof(LagSteering), typeof(BoosterBurn), typeof(EngineHandover) };
+    private static readonly HashSet<Type> Inside = new() { typeof(LagSteering), typeof(BoosterBurn), typeof(EngineHandover), typeof(SeaCatch) };
 
     public static Dictionary<string, object?> Take(object o, Func<string, bool>? which = null)
     {

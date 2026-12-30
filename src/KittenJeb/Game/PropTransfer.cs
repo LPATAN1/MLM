@@ -24,6 +24,9 @@ internal static class PropTransfer
         public Tank[] From = Array.Empty<Tank>(), To = Array.Empty<Tank>();
         public double RateKgS;
         public double FillTo = double.NaN;          // fill mode (tests): 'To' tanks to this fraction, no donor
+        /// <summary>Fill mode: the methane to this fraction instead (a static fire: the oxygen to the brim, of methane what it burns).</summary>
+        public double FuelTo = double.NaN;
+        internal double Goal(Mole m) => !double.IsNaN(FuelTo) && m.SubstancePhase.Name.Contains("Methane") ? FuelTo : FillTo;
         /// <summary>The donor keeps at least this (kg): its own deorbit and tower catch (Starship.ShipVentTargetT).</summary>
         public double DonorFloorKg;
         public double Moved;                        // kg (written by the physics worker)
@@ -79,9 +82,12 @@ internal static class PropTransfer
         return j;
     }
 
-    public static Job Fill(Vehicle v, Tank[] tanks, double fraction, double rateKgS)
+    /// <summary>All its tanks but the crew's own air and water: a ship taken off its propellant keeps what its kittens drink (user 12-29: S84 came to its crew with 0 kg of water).</summary>
+    public static Tank[] Propellant(Vehicle v) => Array.FindAll(v.Parts.Modules.Get<Tank>().ToArray(), t => !t.RoleAffinity.IsSet(ConsumerRole.Air) && !t.RoleAffinity.IsSet(ConsumerRole.Water));
+
+    public static Job Fill(Vehicle v, Tank[] tanks, double fraction, double rateKgS, double fuel = double.NaN)
     {
-        var j = new Job { V = v, To = tanks, RateKgS = rateKgS, FillTo = fraction };
+        var j = new Job { V = v, To = tanks, RateKgS = rateKgS, FillTo = fraction, FuelTo = fuel };
         Add(j);
         return j;
     }
@@ -168,6 +174,24 @@ internal static class PropTransfer
         double m = 0;
         foreach (Tank t in tanks) m += t.ComputeSubstanceMass(st);
         return m;
+    }
+
+    /// <summary>How full these tanks are of oxygen and of methane, 0..1 each.</summary>
+    public static (double lox, double fuel) Full(Vehicle v, Tank[] tanks) { var (a, b, _, _) = Load(v, tanks); return (a, b); }
+
+    /// <summary>And how much of each (t).</summary>
+    public static (double lox, double fuel, double loxT, double fuelT) Load(Vehicle v, Tank[] tanks)
+    {
+        var st = v.Parts.Moles.States;
+        double o = 0, oc = 0, f = 0, fc = 0;
+        foreach (Tank t in tanks)
+            foreach (Mole m in t.Moles)
+            {
+                if (!Ok(m, st.Length)) continue;
+                double kg = st[m.StatesIdx].Mass, cap = m.GetStoredMass(m.ContainerVolume);
+                if (m.SubstancePhase.Name.Contains("Methane")) { f += kg; fc += cap; } else { o += kg; oc += cap; }
+            }
+        return (oc > 0 ? o / oc : 0, fc > 0 ? f / fc : 0, o / 1000, f / 1000);
     }
 
     public static double Capacity(Vehicle v, Tank[] tanks)
@@ -360,7 +384,7 @@ internal static class PropTransfer
         {
             // test fill: every substance of the tanks towards FillTo of its capacity, at most 'budget' in all
             double off = 0;
-            foreach (Tank t in j.To) foreach (Mole m in t.Moles) if (Ok(m, n)) off += Math.Abs(j.FillTo * m.GetStoredMass(m.ContainerVolume) - states[m.StatesIdx].Mass);
+            foreach (Tank t in j.To) foreach (Mole m in t.Moles) if (Ok(m, n)) off += Math.Abs(j.Goal(m) * m.GetStoredMass(m.ContainerVolume) - states[m.StatesIdx].Mass);
             if (off < 1) { j.Status = "filled"; Stop(j, $"fill done: {j.FillTo * 100:0}%"); return; }
             double k = Math.Min(1, budget / off);
             foreach (Tank t in j.To)
@@ -368,7 +392,7 @@ internal static class PropTransfer
                 {
                     if (!Ok(m, n)) continue;
                     ref MoleState st = ref states[m.StatesIdx];
-                    double d = (j.FillTo * m.GetStoredMass(m.ContainerVolume) - st.Mass) * k;
+                    double d = (j.Goal(m) * m.GetStoredMass(m.ContainerVolume) - st.Mass) * k;
                     if (d > 0) m.ProduceStored(ref st, (float)d); else if (d < 0) m.ConsumeStored(ref st, (float)-d);
                 }
             j.Status = "filling";

@@ -5,7 +5,18 @@ using System.Text.Json.Serialization;
 
 namespace KittenJeb.Game.GroundCrew;
 
-internal enum StandKind { Low, Tall, Boost }
+/// <summary>The last three belong to Massey's: the static-fire stand and the two for the cryo tests. (The saved games keep the numbers.)</summary>
+internal enum StandKind { Low, Tall, Boost, Fire, ShipCryo, BoostCryo }
+
+/// <summary>Where Massey's is (tools/masseys/plan.py, net2.py): its origin in metres east and north of Pad 2, its three places. Without KSA: the benches use it.</summary>
+internal static class MasseyAt
+{
+    public const double E0 = -9185.28, N0 = -5185.30;
+    public const string Fire = "MFIRE", Ship = "MSHIP", Boost = "MBOOST";
+    public static bool Is(string? spot) => spot is Fire or Ship or Boost;
+    /// <summary>The middle of the static-fire stand, the axis of trench and tower.</summary>
+    public static readonly Pt Mount = new(E0 - 69.0, N0 - 81.5);
+}
 
 /// <summary>A transport stand: on its own legs, or on a transporter's decks.</summary>
 internal sealed class Stand
@@ -25,9 +36,12 @@ internal sealed class Stand
     public string Load { get; set; } = "";
     public double Turn { get; set; }
     [JsonIgnore] public Pt At { get => new(E, N); set { E = value.E; N = value.N; } }
-    [JsonIgnore] public bool ForShip => Kind != StandKind.Boost;
+    [JsonIgnore] public bool ForShip => Kind is not (StandKind.Boost or StandKind.BoostCryo);
+    /// <summary>One of Massey's: only for the tests, its home is there.</summary>
+    [JsonIgnore] public bool ForTest => Kind is StandKind.Fire or StandKind.ShipCryo or StandKind.BoostCryo;
+    [JsonIgnore] public string Home => Kind switch { StandKind.Fire => MasseyAt.Fire, StandKind.ShipCryo => MasseyAt.Ship, StandKind.BoostCryo => MasseyAt.Boost, _ => "" };
     /// <summary>Where the vehicle's base rests, over the ground (tools/starfactory/model.py SEAT).</summary>
-    [JsonIgnore] public double Seat => (Kind switch { StandKind.Low => 3.80, StandKind.Tall => 8.20, _ => 6.20 }) + Up;
+    [JsonIgnore] public double Seat => (Kind switch { StandKind.Low => 3.80, StandKind.Tall => 8.20, StandKind.Fire => 7.50, StandKind.ShipCryo => 6.60, _ => 6.20 }) + Up;
 }
 
 internal enum JobStage { ToStand, Lift, Carry, Gate, Lower, Hold, ToPlace }
@@ -113,14 +127,26 @@ internal sealed class GroundYard
         S(4, StandKind.Low, "Ship stand 3", "F2"); S(5, StandKind.Boost, "Booster stand 3", "F4");
         void R(int id, int stand) { Stand s = y.Stands[stand]; y.Rigs.Add(new Rig { Id = id, Name = $"SPMT {id + 1}", E = s.E, N = s.N, H = s.H }); }
         R(0, 0); R(1, 1); R(2, 4);
+        y.Settle();
         y.Enlist();
         return y;
     }
 
     /// <summary>Two transporters for the pads and two for the factory (user 12-27: "hay que tener 2 SPMT en la zona de producción"); a game begun with three gets its fourth there.</summary>
     public const int Fleet = 4;
+
+    /// <summary>Massey's three stands at their places (user 12-28), also in a game begun before there was a Massey's.</summary>
+    private void Settle()
+    {
+        foreach (var (k, name, spot) in new[] { (StandKind.Fire, "Static-fire stand", MasseyAt.Fire), (StandKind.ShipCryo, "Ship cryo stand", MasseyAt.Ship), (StandKind.BoostCryo, "Booster cryo stand", MasseyAt.Boost) })
+            if (!Stands.Exists(s => s.Kind == k) && Net.Find(spot) is { } p) Stands.Add(new Stand { Id = Stands.Max(s => s.Id) + 1, Kind = k, Name = name, E = p.At.E, N = p.At.N, H = p.Head, Spot = spot });
+    }
+
     public void Enlist()
     {
+        Settle();
+        // a fifth one waits at Massey's: the stand that is wanted at the Gigabay can set off at once
+        if (Rigs.Count == Fleet && Net.Spots.Find(p => p.Kind == "wait" && FreeSpot(p)) is { } m) { int id = Rigs.Max(r => r.Id) + 1; Rigs.Add(new Rig { Id = id, Name = $"SPMT {id + 1}", E = m.At.E, N = m.At.N, H = m.Head }); Tell($"SPMT {id + 1} waits at Massey's"); }
         while (Rigs.Count < Fleet)
         {
             bool Alone(Pt p) => !Rigs.Exists(r => (r.At - p).Len < 16);
@@ -133,6 +159,7 @@ internal sealed class GroundYard
             else return;
             Rigs.Add(n);
             Tell($"{n.Name} is new");
+            if (Rigs.Count == Fleet) { Enlist(); return; }
         }
     }
 
@@ -182,10 +209,11 @@ internal sealed class GroundYard
     {
         if (Net.Find(to) is not { } at) return "no such place";
         if (s.Spot == to && Carrier(s) == null) return $"{s.Name} is there already";
+        if (WrongPlace(s, at) is { Length: > 0 } no) return no;
         Rig? r = Carrier(s) ?? Doing(s);
         if (r is { Job: { Stage: not JobStage.Hold } j }) return j.Stand == s.Id ? $"{s.Name} is on its way to {PlaceName(j.To)}" : $"{r.Name} is at work";
         if (!FreeSpot(at, r)) return $"{PlaceName(to)} is taken";
-        r ??= Under(s) ?? Rigs.Where(x => x.Job == null && !x.Manual && x.Stand < 0).OrderBy(x => (x.At - s.At).Len).FirstOrDefault();
+        r ??= Under(s) ?? Rigs.Where(x => x.Job == null && !x.Manual && x.Stand < 0 && (s.ForTest || x.E > -5000)).OrderBy(x => (x.At - s.At).Len).FirstOrDefault();
         if (r == null) return "no transporter is free";
         if (Rigs.Find(x => x != r && (x.At - s.At).Len < 12) is { } o) return $"{o.Name} still stands under it";
         if (r.Manual) return $"{r.Name} is driven by hand";
@@ -193,6 +221,12 @@ internal sealed class GroundYard
         Tell($"{r.Name}: {s.Name} to {PlaceName(to)}");
         return "";
     }
+
+    /// <summary>Massey's places are for its own stands, and those go nowhere else but into the Gigabay: they are too wide for the towers and the yard's rows.</summary>
+    public static string WrongPlace(Stand s, Spot to) =>
+        to.Kind == "wait" ? "only transporters wait there"
+        : to.Kind == "test" && s.Home != to.Id ? "Massey's has its own stands"
+        : s.ForTest && s.Home != to.Id && to.Kind != "bay" ? $"{s.Name} only goes between Massey's and the Gigabay" : "";
 
     /// <summary>An empty transporter to a place.</summary>
     public string SendRig(Rig r, string to)
@@ -212,7 +246,7 @@ internal sealed class GroundYard
         r.Job = null; r.V = r.Side = r.Yaw = 0; r.Say = "";
     }
 
-    public string PlaceName(string id) => id switch { "PAD2" => "Pad A", "PAD1" => "Pad B", "F1" => "the Gigabay's first aisle", "F6" => "the Gigabay's second aisle", _ => Net.Find(id)?.Kind == "factory" ? $"Factory {id[1..]}" : $"Yard {id[1..]}" };
+    public string PlaceName(string id) => id switch { "PAD2" => "Pad A", "PAD1" => "Pad B", "F1" => "the Gigabay's first aisle", "F6" => "the Gigabay's second aisle", MasseyAt.Fire => "Massey's static-fire trench", MasseyAt.Ship => "Massey's ship cryo place", MasseyAt.Boost => "Massey's booster cryo place", _ => id.StartsWith("MP", StringComparison.Ordinal) ? "Massey's" : Net.Find(id)?.Kind == "factory" ? $"Factory {id[1..]}" : $"Yard {id[1..]}" };
 
     // ------------------------------------------------------------------ time
     public void Step(double dt)
@@ -228,7 +262,7 @@ internal sealed class GroundYard
     /// <summary>How far before its end a way has its gate: a tower's arms, the Gigabay's door (F1 is deep in its aisle).</summary>
     public static bool Dock(string? spot) => spot is "F1" or "F6";
     private static double GateM(string spot) => Dock(spot) ? 145 : GroundNet.Lane;
-    private bool Shut(string? spot) => Net.Find(spot ?? "") is { } p && p.Kind is "slot" or "bay" && !GateOpen(p.Id);
+    private bool Shut(string? spot) => Net.Find(spot ?? "") is { } p && (p.Kind is "slot" or "bay" || p.Id == MasseyAt.Fire) && !GateOpen(p.Id);
 
     private void One(Rig r, RigJob j, double dt)
     {
@@ -240,7 +274,7 @@ internal sealed class GroundYard
             case JobStage.ToStand:
                 if (s == null) { r.Job = null; return; }
                 if (r.Deck > 0) { r.Deck = Math.Max(0, r.Deck - dt / 5); return; }
-                if (Travel(r, j, s.At, s.H, Net.Find(s.Spot)?.Node, dt, Dock(s.Spot) && Shut(s.Spot) ? GateM(s.Spot) : 0)) { Arrived(r, j); j.Stage = JobStage.Lift; }
+                if (Travel(r, j, s.At, s.H, Net.Find(s.Spot)?.Node, dt, (Dock(s.Spot) || s.Spot == MasseyAt.Fire) && Shut(s.Spot) ? GateM(s.Spot) : 0)) { Arrived(r, j); j.Stage = JobStage.Lift; }
                 r.Say = j.Waiting || Behind(r) ? $"waits for {j.For} to clear the way" : $"to {s.Name}";
                 return;
             case JobStage.Lift:
@@ -265,7 +299,7 @@ internal sealed class GroundYard
                 double gate = Shut(to.Id) ? GateM(to.Id) : 0;
                 bool there = Travel(r, j, to.At, to.Head, to.Node, dt, gate);
                 if (s != null) Follow(r, s);
-                r.Say = j.Waiting || Behind(r) ? $"waits for {j.For} to clear the way" : gate > 0 && r.V == 0 && Left(r, j) < gate + 1 ? to.Kind == "slot" ? $"waits for the arms of {PlaceName(j.To)}" : "waits at the Gigabay's door" : $"to {PlaceName(j.To)}";
+                r.Say = j.Waiting || Behind(r) ? $"waits for {j.For} to clear the way" : gate > 0 && r.V == 0 && Left(r, j) < gate + 1 ? to.Kind == "slot" ? $"waits for the arms of {PlaceName(j.To)}" : to.Id == MasseyAt.Fire ? "waits for the leaves over the trench" : "waits at the Gigabay's door" : $"to {PlaceName(j.To)}";
                 if (!there) return;
                 Arrived(r, j);
                 if (s == null) { r.Job = null; r.Say = ""; return; }
@@ -306,10 +340,23 @@ internal sealed class GroundYard
         return Go(r, j, to, toHead, node, dt, gate);
     }
 
+    /// <summary>
+    /// An idle one stands where this one has to pass: it goes to the nearest free place that is not on that way. Under the ship's cryo stand its ends reach into the lane of the static-fire
+    /// stand, which stood aside for it, tried again and stood aside, for ever (user 12-28: "se quedan dando tumbos").
+    /// </summary>
+    private void MakeWay(Rig o, Rig r, RigJob j)
+    {
+        foreach (Spot s in Net.Spots.Where(s => s.Kind is not ("slot" or "bay" or "test") && s.Id != j.To && FreeSpot(s, o)).OrderBy(s => (s.At - o.At).Len))
+        {
+            if (Meets(j.Path!, j.Head, r.Stand >= 0, s.At, s.Head, true, false, 1)) continue;
+            if (SendRig(o, s.Id).Length == 0) { Tell($"{o.Name} makes way for {r.Name}, to {PlaceName(s.Id)}"); return; }
+        }
+    }
+
     /// <summary>Nobody moves and each waits for another: one goes to a free place out of the others' ways, and on from there afterwards.</summary>
     private void StandAside(Rig r, RigJob j)
     {
-        foreach (Spot s in Net.Spots.Where(s => s.Kind is not ("slot" or "bay") && s.Id != j.To && FreeSpot(s, r)).OrderBy(s => (s.At - r.At).Len))
+        foreach (Spot s in Net.Spots.Where(s => s.Kind is not ("slot" or "bay" or "test") && s.Id != j.To && FreeSpot(s, r)).OrderBy(s => (s.At - r.At).Len))
         {
             if (Rigs.Any(o => o != r && o.Job is { Path: { } his } q && Meets(his, q.Head, o.Stand >= 0, s.At, s.Head, true, r.Stand >= 0, 1))) continue;
             string? from = Net.Spots.Find(q => (q.At - r.At).Len < 0.5)?.Node;
@@ -353,6 +400,9 @@ internal sealed class GroundYard
                 // what was in its way when it laid out its headings may have gone, or come: laid out anew
                 if (Standing(r, j, r.At) is { } now && !Same(now, j.Others)) { j.Path = null; j.From = null; j.Stood += 4; return false; }
                 if (j.Via.Length > 0) { j.Via = ""; j.Path = null; j.From = null; return false; }
+                Rig? there = Rigs.Find(o => o != r && o.Name == j.For);
+                if (there is { Job: null, Manual: false, Stand: < 0 }) { MakeWay(there, r, j); return false; }
+                if (there?.Job == null) return false;          // a stand on its legs, one driven by hand: they do not go by themselves, and standing aside for them is of no use
                 if ((j.Stood += 4) >= 60 && Rigs.TrueForAll(o => o.Job == null || o.V == 0 && o.Yaw == 0 && (o.Job.Stage == JobStage.Hold || o.Job.Waiting || Behind(o)))) StandAside(r, j);
                 return false;
             }

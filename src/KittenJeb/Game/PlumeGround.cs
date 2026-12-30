@@ -32,8 +32,10 @@ internal static class PlumeGround
         public double DiagAt;
         public readonly List<double3> GlowCcf = new();
         public double SpawnedAt, TrenchSeenAt = double.NaN;
+        public double Big = 1;
         public double[]? FireJets;    // trench mouths for KittenPlasma's ground fire: pos CCF, dir CCF, width, length, -
         public bool Trench;
+        public bool Massey;           // a ship's static fire over Massey's trench (GroundCrew.TestFx)
         public bool Placed;           // anchored at a strike point (the emitters, or KittenPlasma's steam without any)
         public bool Volumes;          // KittenPlasma draws the steam
         public double3[]? Vents;      // planet-fixed: per mouth fire / cloud / rising places, then the middle (Volumes, trench)
@@ -110,8 +112,10 @@ internal static class PlumeGround
             double3 hitCci = default;
             Part? trenchOlm = null;
             Vehicle? trenchVessel = null;
+            bool massey = GroundCrew.TestFx.Over(v);
             if (cfg.PlumeGroundFx && Burning(v, out double thrust, out double3 exitAsmb, out double3 exhaustAsmb))
-                target = Trace(v, thrust, exitAsmb, exhaustAsmb, out hitCci, out sizeScale, out trenchOlm, out trenchVessel);
+                if (massey) { target = 1; sizeScale = GroundCrew.TestFx.Size(thrust); if (!s.Placed && v.Orbit.Parent is Celestial earth) SpawnMassey(s, v, earth, sizeScale); }
+                else target = Trace(v, thrust, exitAsmb, exhaustAsmb, out hitCci, out sizeScale, out trenchOlm, out trenchVessel);
             // ease in / out (~0.3 s): engine start-up, shut-down and the climb away
             s.Level += (target - s.Level) * Math.Min(1, dt * 3.5);
             if (target <= 0 && s.Level < 0.01) s.Level = 0;
@@ -120,7 +124,7 @@ internal static class PlumeGround
             if (trenchOlm != null) s.TrenchSeenAt = now;
             // the moment the rocket is released the mount changes vehicle and is briefly not found: keep the trench
             bool keepTrench = s.Trench && trenchOlm == null && now - s.TrenchSeenAt < 3;
-            if (!keepTrench && target > 0 && s.Level > 0.005 && (!s.Placed || (hitCcf - s.HitCcf).Length() > ReanchorDistance))
+            if (!massey && !keepTrench && target > 0 && s.Level > 0.005 && (!s.Placed || (hitCcf - s.HitCcf).Length() > ReanchorDistance))
             {
                 Retire(s);
                 if (v.Orbit.Parent is Celestial planet)
@@ -129,7 +133,7 @@ internal static class PlumeGround
                     else Spawn(s, v, planet, hitCci);
                 }
             }
-            else if (s.Level == 0 && s.Placed)
+            else if (s.Level == 0 && s.Placed && !(s.Massey && now < s.WetUntil))
             {
                 Retire(s);
             }
@@ -298,7 +302,7 @@ internal static class PlumeGround
         {
             // the ~45 m inside the trench + the river outside; under simulated steam only the bright root of it - the steam carries the glow on
             // (the long tongues stuck out behind it as flat orange sheets, 12-23)
-            d[j + 7] = s.Volumes ? 45 + 30 * sizeScale : 45 + 150 * sizeScale;
+            if (!s.Massey) d[j + 7] = s.Volumes ? 45 + 30 * sizeScale : 45 + 150 * sizeScale;
             d[j + 8] = Math.Clamp(k, 0, 1) * (s.Volumes ? 0.65 : 1);
         }
         _fireSet(key, s.Planet, d);
@@ -313,12 +317,18 @@ internal static class PlumeGround
         double k = s.Level * Math.Max(Config.Current.Starship.PlumeGroundFxScale, 0);
         if (k > 0.02) { s.Peak = Math.Max(s.Peak, k); s.WetUntil = now + 14; }
         double wet = k > 0.02 || double.IsNaN(s.WetUntil) ? 0 : Math.Clamp((s.WetUntil - now) / 14, 0, 1);
-        if (k <= 0.02 && (wet <= 0 || !s.Trench))
+        if (k <= 0.02 && (wet <= 0 || !s.Trench && !s.Massey))
         {
             if (s.SteamFed) { s.SteamFed = false; s.Peak = 0; PadFxLink.Steam(key, s.Planet, null); PadFxLink.Lights(key, s.Planet, null); }
             return;
         }
         s.SteamFed = true;
+        if (s.Massey)
+        {
+            if (k > 0.02) s.Big = sizeScale;
+            GroundCrew.TestFx.Feed(key, s.Planet, k, s.Big, age, wet, PadQuality.Share(v));
+            return;
+        }
         double share = PadQuality.Share(v), size = 0.45 + 0.55 * sizeScale, q = k * share * (0.4 + 0.6 * sizeScale);
         var to = new List<double>();
         var lights = new List<double>();
@@ -485,6 +495,31 @@ internal static class PlumeGround
         Log.Info($"plume ground '{v.Id}': flame trench, {s.Emitters.Count} emitters at both mouths");
     }
 
+    /// <summary>The static fire of a ship at Massey's: down through the stand into the trench, out at its mouth and up the ramp.</summary>
+    private static void SpawnMassey(State s, Vehicle v, Celestial planet, double size)
+    {
+        s.Owner = v;
+        s.Planet = planet;
+        s.HitCcf = GroundCrew.TestFx.Hit;
+        s.UpCcf = double3.Normalize(s.HitCcf);
+        s.Trench = false;
+        s.Massey = s.Placed = true;
+        s.Volumes = PadFxLink.Ready;
+        s.SpawnedAt = KsaBridge.Now;
+        s.WetUntil = double.NaN;
+        s.FireJets = GroundCrew.TestFx.River(size);
+        s.GlowCcf.Clear();
+        s.GlowCcf.AddRange(GroundCrew.TestFx.Glow());
+        if (!s.Volumes)
+        {
+            double3 dir = new(s.FireJets[3], s.FireJets[4], s.FireJets[5]);
+            Add(s, planet, Origin(planet, s.GlowCcf[0] - s.UpCcf * 6), "KJ_Plume_TrenchFire", Rotation(dir), 0.6);
+            Add(s, planet, Origin(planet, s.GlowCcf[2]), "KJ_Plume_TrenchCloud", Rotation(s.UpCcf), 0.6);
+        }
+        if (!Active.Contains(s)) Active.Add(s);
+        Log.Info($"plume ground '{v.Id}': Massey's trench, {(s.Volumes ? "simulated steam" : s.Emitters.Count + " emitters")}");
+    }
+
     private static BubbleOrigin Origin(Celestial planet, double3 posCcf) => new()
     {
         Time = Universe.GetElapsedTime(),
@@ -534,7 +569,7 @@ internal static class PlumeGround
             if (s.Planet != null) Retired.Add((s.Planet, e.Handle, now + 20));
         }
         s.Emitters.Clear();
-        s.Placed = false;
+        s.Placed = s.Massey = false;
         s.FireJets = null;
         Active.Remove(s);
     }

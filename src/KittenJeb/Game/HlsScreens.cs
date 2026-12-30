@@ -2602,14 +2602,15 @@ internal static partial class HlsScreens
     }
 
     /// <summary>KittenCam's live views (its ExternalFeeds, through reflection: KittenJeb runs without it).</summary>
-    private static class LiveFeeds
+    internal static class LiveFeeds
     {
         private static bool _looked;
         private static Func<string, Vehicle, Func<(double3, double3, double3, double)?>, bool>? _want;
         private static Func<string, object?>? _tex;
         private static Func<string, double3, (float, float)?>? _uv;
         private static Action<string, double>? _every;
-        private static Func<Vehicle, List<(string, string, string)>>? _ship;
+        private static Action<string, int, int>? _shape;
+        private static Func<Vehicle, List<(string, string, string)>>? _ship, _placed;
         private static Func<Vehicle, string, (double3, double3, double3, double)?>? _shipPose;
 
         private static void Find()
@@ -2626,7 +2627,9 @@ internal static partial class HlsScreens
                     _tex = t.GetMethod("Texture")?.CreateDelegate<Func<string, object?>>();
                     _uv = t.GetMethod("ProjectUv")?.CreateDelegate<Func<string, double3, (float, float)?>>();
                     _every = t.GetMethod("Every")?.CreateDelegate<Action<string, double>>();
+                    _shape = t.GetMethod("Shape")?.CreateDelegate<Action<string, int, int>>();
                     _ship = t.GetMethod("ShipCameras")?.CreateDelegate<Func<Vehicle, List<(string, string, string)>>>();
+                    _placed = t.GetMethod("PlacedCameras")?.CreateDelegate<Func<Vehicle, List<(string, string, string)>>>();
                     _shipPose = t.GetMethod("ShipCameraPose")?.CreateDelegate<Func<Vehicle, string, (double3, double3, double3, double)?>>();
                     break;
                 }
@@ -2651,11 +2654,21 @@ internal static partial class HlsScreens
 
         private static readonly List<(string id, string name, string host)> None = new();
 
+        /// <summary>The size of a view's picture, instead of KittenCam's setting (before it is wanted, or it is rebuilt).</summary>
+        public static void Shape(string key, int w, int h) { if (Available) try { _shape?.Invoke(key, w, h); } catch { } }
+
         /// <summary>The cameras built into a ship (KittenCam's cameras.json).</summary>
         public static List<(string id, string name, string host)> ShipCameras(Vehicle v)
         {
             if (!Available || _ship == null) return None;
             try { return _ship(v); } catch { return None; }
+        }
+
+        /// <summary>The camera parts the player has put on it (KittenCam).</summary>
+        public static List<(string id, string name, string host)> PlacedCameras(Vehicle v)
+        {
+            if (!Available || _placed == null) return None;
+            try { return _placed(v); } catch { return None; }
         }
 
         public static (double3, double3, double3, double)? ShipCameraPose(Vehicle v, string id)

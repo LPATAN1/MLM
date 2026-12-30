@@ -92,13 +92,14 @@ internal static class EngineBook
         _next = wall + 0.5;
         foreach (Craft c in Fleet.Crafts.ToArray())
         {
-            c.Out ??= new();
+            c.Out ??= new(); c.Gone ??= new();
             if (c.Vehicle.Length == 0 || GroundOps.Find(c.Vehicle) is not { IsDisposed: false } v) continue;
             Rocket?[] at = Rockets(v, c);
             for (int i = 0; i < at.Length; i++)
             {
                 if (at[i] is not { } r) continue;
                 bool dead = EngineModes.HealthOf(r) <= 0, book = c.Out.Contains(i);
+                if (c.Gone.Contains(i)) { c.Out.Remove(i); if (!dead) EngineModes.Out(v, r); continue; }
                 if (dead == book) continue;
                 if (book) { EngineModes.Out(v, r); continue; }
                 c.Out.Add(i);
@@ -109,16 +110,28 @@ internal static class EngineBook
         }
     }
 
+    /// <summary>A vehicle leaves the works without engines (user 12-28: "de normal sin motores"): they are mounted by the player's order, in the Gigabay.</summary>
+    public static void Unfitted(Craft c)
+    {
+        int n = PlantWorks.EnginesOf(c.Booster);
+        c.Engines = Enumerable.Repeat(0, n).ToList();
+        c.Gone = Enumerable.Range(0, n).ToList();
+        c.Out.Clear();
+        c.Fired = false;
+    }
+
     /// <summary>In one line how a craft's engines are.</summary>
     public static string State(Craft c, PlantWorks w)
     {
         int n = c.Out?.Count ?? 0;
+        if (c.Gone is { Count: > 0 } g) return g.Count == PlantSite.Layout((int)c.Kind).Length ? "It has no engines. They go in when you say so." : $"{g.Count} engine{(g.Count == 1 ? " is" : "s are")} not in.";
         return n == 0 ? "Every engine works, ready to fly." : n == 1 ? $"Raptor {Numbers(c, w)[c.Out![0]]} is out." : $"{n} Raptors are out: {PlantWorks.Runs(c.Out!.Select(i => Numbers(c, w)[i]))}.";
     }
 
     /// <summary>Why this stack must stay on the ground for its engines, "" when it may fly.</summary>
     public static string WhyNot(string vehicle)
     {
+        foreach (Craft c in Fleet.In(vehicle)) if (c.Gone is { Count: > 0 }) return $"{c.Name} has no engines{(c.Gone.Count < PlantSite.Layout((int)c.Kind).Length ? $" in {c.Gone.Count} places" : "")}, mount them in the Gigabay";
         foreach (Craft c in Fleet.In(vehicle)) if (WhyNot(c.Booster, c.Out ?? new(), PlantSite.Layout((int)c.Kind)) is { Length: > 0 } no) return $"{c.Name} {no}, change it in the Gigabay";
         return "";
     }
@@ -136,6 +149,17 @@ internal static class EngineBook
     {
         if (Fleet.Named(j.Name) is not { } c || Money.S.Works is not { } w) return 0;
         int no = Numbers(c, w)[place];
+        c.Fired = false;
+        if (j.Strip)
+        {
+            bool good = c.Out.RemoveAll(i => i == place) == 0;
+            if (!c.Gone.Contains(place)) c.Gone.Add(place);
+            c.Engines[place] = 0;
+            c.Flaws.RemoveAll(f => f.At == place && f.Kind is "raptor" or "gimbal" && f.At == place);
+            if (GroundOps.Find(j.Real) is { } v && Rockets(v, c) is { Length: > 0 } at && at[place] is { } r) EngineModes.Out(v, r);
+            if (!good) Fleet.Tell(c, $"Raptor {no} taken out, scrapped");
+            return good ? no : 0;
+        }
         if (!c.Out.Contains(place)) return no;
         Fleet.Tell(c, $"Raptor {no} taken out, scrapped");
         return 0;
@@ -147,52 +171,62 @@ internal static class EngineBook
         int old = Numbers(c, w)[place];
         c.Engines[place] = no;
         c.Out.Remove(place);
+        bool bare = c.Gone.RemoveAll(i => i == place) > 0;
+        c.Fired = false;
+        c.Flaws.RemoveAll(f => f.At == place && f.Kind is "raptor" or "gimbal" && f.At == place);
         if (GroundOps.Find(j.Real) is { } v && Rockets(v, c) is { Length: > 0 } at && at[place] is { } r) EngineModes.Mend(r, 1);
-        Fleet.Tell(c, $"Raptor {no} in, {old} out");
+        if (!bare) Fleet.Tell(c, $"Raptor {no} in, {old} out");
     }
 
     // ------------------------------------------------------------------ the real engine out of sight while the lift has it
     private static readonly Dictionary<Part, double3> Away = new(ReferenceEqualityComparer.Instance as IEqualityComparer<Part>);
-    private static readonly double3 Up = new(9, 0, 0);          // into the tank over it: the vehicle's outline stays
+    /// <summary>Where a piece is put out of sight: up into the tank over it. A booster's go to the middle as well: its outer ones reach 4.86 m from the axis, the hull 4.5, and nine metres up they
+    /// hung on its outside (user 12-28). A ship's pieces are moved in their own engine's frame, whose bells stay inside the hull.</summary>
+    internal static double3 Stowed(double3 home, bool booster) => booster ? new double3(home.X + 9, home.Y * 0.35, home.Z * 0.35) : new double3(home.X + 9, home.Y, home.Z);
 
     public static void Veil(PlantWorks? w)
     {
-        if (Away.Count == 0 && (w == null || !w.Jobs.Exists(j => j.Swap.Count > 0))) return;
-        var now = new HashSet<Part>(ReferenceEqualityComparer.Instance as IEqualityComparer<Part>);
+        if (Away.Count == 0 && (w == null || !w.Jobs.Exists(j => j.Swap.Count > 0)) && !Fleet.Crafts.Exists(c => c.Gone is { Count: > 0 })) return;
+        var now = new Dictionary<Part, bool>(ReferenceEqualityComparer.Instance as IEqualityComparer<Part>);
+        foreach (Craft c in Fleet.Crafts)
+            if (c.Gone is { Count: > 0 } && GroundOps.Find(c.Vehicle) is { } v && Rockets(v, c) is { Length: > 0 } at)
+                foreach (int i in c.Gone) if (i < at.Length && at[i] is { } r) Hide(c, r);
+        void Hide(Craft c, Rocket r) { if (c.Booster) now[r.Parent] = true; else foreach (Part s in r.Parent.FullPart.SubParts) now[s] = false; }
         if (w != null)
             foreach (PJob j in w.Jobs)
                 if (PlantWorks.Bare(j) is >= 0 and var i && Fleet.Named(j.Name) is { } c && GroundOps.Find(j.Real) is { } v && Rockets(v, c) is { Length: > 0 } at && at[i] is { } r)
-                {
-                    // a booster's engine is one piece of its cluster, a ship's is a part of its own
-                    if (c.Booster) now.Add(r.Parent); else foreach (Part s in r.Parent.FullPart.SubParts) now.Add(s);
-                }
-        foreach (Part p in now)
+                    Hide(c, r);          // a booster's engine is one piece of its cluster, a ship's is a part of its own
+        foreach (var (p, booster) in now)
         {
             if (!Away.TryGetValue(p, out double3 home)) Away[p] = home = p.PositionParentAsmb;
-            if ((p.PositionParentAsmb - (home + Up)).Length() > 0.01) p.PositionParentAsmb = home + Up;
+            double3 to = Stowed(home, booster);
+            if ((p.PositionParentAsmb - to).Length() > 0.01) p.PositionParentAsmb = to;
         }
-        foreach (Part p in Away.Keys.Where(p => !now.Contains(p)).ToArray()) { p.PositionParentAsmb = Away[p]; Away.Remove(p); }
+        foreach (Part p in Away.Keys.Where(p => !now.ContainsKey(p)).ToArray()) { p.PositionParentAsmb = Away[p]; Away.Remove(p); }
     }
 
     // ------------------------------------------------------------------ orders of the player
     public const double Work = 1e5;
     public static Craft? In(int place) => PlantOps.Works is { } w && w.Berths[place].Length > 0 ? Fleet.In(w.Berths[place]).FirstOrDefault() : null;
 
-    public static double Price(PlantWorks w, int kind, IReadOnlyCollection<int> which)
+    /// <summary>Work for each that is changed; the first ones, and those a cryo test had out, are paid with the vehicle and the test. Besides, what the store has not.</summary>
+    public static double Price(PlantWorks w, Craft c, IReadOnlyCollection<int> which)
     {
-        int vac = which.Count(i => w.VacAt(kind, i));
-        return which.Count * Work + w.Short(which.Count - vac, false) * Fleet.Raptor + w.Short(vac, true) * Fleet.RaptorVac;
+        int vac = which.Count(i => w.VacAt((int)c.Kind, i));
+        return which.Count(i => !c.Gone.Contains(i)) * Work + w.Short(which.Count - vac, false) * Fleet.Raptor + w.Short(vac, true) * Fleet.RaptorVac;
     }
 
     public static void Change(int place, IReadOnlyCollection<int> which)
     {
         if (PlantOps.Works is not { } w || In(place) is not { } c) return;
         string no = which.Count == 0 ? "no engine chosen" : PlantOps.WhyNotFetch(place);
-        double usd = Price(w, (int)c.Kind, which);
+        double usd = Price(w, c, which);
+        bool mount = which.Count > 0 && which.All(c.Gone.Contains);
         if (no.Length == 0 && !Money.CanPay(usd)) no = "not enough money";
         if (no.Length > 0) { Money.Say($"{c.Name}: {no}.", false); return; }
         Numbers(c, w);
         if (w.Change(place, c.Name, (int)c.Kind, which, usd) == null) return;
-        Money.Pay(usd, $"{c.Name}: {which.Count} engine{(which.Count == 1 ? "" : "s")} changed");
+        if (usd > 0) Money.Pay(usd, $"{c.Name}: {which.Count} engine{(which.Count == 1 ? "" : "s")} {(mount ? "bought" : "changed")}");
+        if (mount) Money.Note($"{c.Name}: its {(which.Count == 1 ? "engine goes" : $"{which.Count} engines go")} in now.");
     }
 }

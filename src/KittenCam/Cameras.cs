@@ -287,10 +287,36 @@ internal static class Cameras
         return (at, b.Fwd.Transform(part2Cce), b.Up.Transform(part2Cce), b.Fov);
     }
 
+    /// <summary>The camera parts put on a vehicle by hand (not the built-in ones), with the settings KittenCam's window gave them.</summary>
+    internal static IEnumerable<(Part part, CameraDef def)> PlacedOn(Vehicle vehicle)
+    {
+        var seen = new Dictionary<string, int>();
+        Settings.Current.Vehicles.TryGetValue(vehicle.Id, out var saved);
+        foreach (Part p in PartsOf(vehicle))
+        {
+            string pid = TemplateId(p);
+            if (pid != CameraPartId && pid != StarlinkCamId) continue;
+            int ord = seen.GetValueOrDefault(pid);
+            seen[pid] = ord + 1;
+            CameraDef? d = PartDefs.TryGetValue(p, out var known) ? known : saved?.Find(c => c.PartId == pid && c.PartOrdinal == ord);
+            // its ordinal here, whatever it had on the craft it came from
+            yield return (p, new CameraDef { Name = d?.Name ?? (pid == StarlinkCamId ? $"Starlink cam {ord + 1}" : $"Camera {ord + 1}"), PartId = pid, PartOrdinal = ord, Direction = d?.Direction ?? (pid == StarlinkCamId ? PodDirection : LensDirection), CamIndex = d?.CamIndex ?? -1,
+                FovDeg = d?.FovDeg ?? new CameraDef().FovDeg, YawDeg = d?.YawDeg ?? 0, PitchDeg = d?.PitchDeg ?? 0, RollDeg = d?.RollDeg ?? 0, OffsetX = d?.OffsetX ?? 0, OffsetY = d?.OffsetY ?? 0, OffsetZ = d?.OffsetZ ?? 0 });
+        }
+    }
+
+    internal static (double3, double3, double3, double)? PlacedPose(Vehicle vehicle, Part part, CameraDef def) => TryLook(vehicle, part, def, out double3 at, out double3 fwd, out double3 up) ? (at, fwd, up, def.FovDeg) : null;
+
     public static bool TryPose(Vehicle vehicle, Part part, CameraDef def, out double3 positionEcl, out doubleQuat rotation)
     {
-        positionEcl = default;
-        rotation = doubleQuat.Identity;
+        bool ok = TryLook(vehicle, part, def, out positionEcl, out double3 fwd, out double3 up);
+        rotation = ok ? Camera.LookAtRotation(fwd, up) : doubleQuat.Identity;
+        return ok;
+    }
+
+    private static bool TryLook(Vehicle vehicle, Part part, CameraDef def, out double3 positionEcl, out double3 fwdEcl, out double3 upEcl)
+    {
+        positionEcl = fwdEcl = upEcl = default;
         try
         {
             var (fwd, up) = Axes(def.Direction);
@@ -312,7 +338,7 @@ internal static class Cameras
             if (bc != null) off += bc.Pos;
             double3 offsetAsmb = off.Transform(part.Asmb2VehicleAsmb);
             positionEcl = vehicle.GetPositionEcl() + vehicle.PosAsmbToBody(part.PositionVehicleAsmb + offsetAsmb).Transform(vehicle.Body2Cce);
-            rotation = Camera.LookAtRotation(fwd.Transform(part2Cce), up.Transform(part2Cce));
+            (fwdEcl, upEcl) = (fwd.Transform(part2Cce), up.Transform(part2Cce));
             return true;
         }
         catch
@@ -467,6 +493,8 @@ internal sealed class Feed : IViewportOwner
     public bool Drawn;
     /// <summary>External feeds: at most one picture every Interval seconds (0: as often as its turn comes).</summary>
     public double Interval, DrawnAt;
+    /// <summary>The size of its picture, (0, 0): the setting's.</summary>
+    public (int w, int h) Shape;
 }
 
 internal static class Feeds
@@ -508,13 +536,13 @@ internal static class Feeds
     public static bool AtRequestedSize(Feed f)
     {
         if (f.Viewport == null) return false;
-        var (w, h) = Settings.Resolutions[Math.Clamp(Settings.Current.Resolution, 0, Settings.Resolutions.Length - 1)];
+        var (w, h) = f.Shape.w > 0 ? f.Shape : Settings.Resolutions[Math.Clamp(Settings.Current.Resolution, 0, Settings.Resolutions.Length - 1)];
         return f.Viewport.Size.X == w && f.Viewport.Size.Y == h;
     }
 
     public static void ApplyResolution(Feed f)
     {
-        var (w, h) = Settings.Resolutions[Math.Clamp(Settings.Current.Resolution, 0, Settings.Resolutions.Length - 1)];
+        var (w, h) = f.Shape.w > 0 ? f.Shape : Settings.Resolutions[Math.Clamp(Settings.Current.Resolution, 0, Settings.Resolutions.Length - 1)];
         (f.Viewport as ViewportBase)?.RequestResize(new int2(w, h));
     }
 
@@ -523,6 +551,7 @@ internal static class Feeds
         Open.Remove(f);
         if (f.Viewport != null)
         {
+            History.Forget(f.Viewport);
             // back to Orbit before letting it go: KSA updates hidden views too, and its Fixed code crashes unposed
             try { f.Viewport.SetCameraMode(CameraMode.Orbit); } catch (Exception ex) { Log.Debug($"mode: {ex.Message}"); }
             Cameras.Unbind(f.Viewport.BaseCamera);
@@ -608,7 +637,7 @@ internal static class Feeds
     /// <summary>Opens a feed for another mod (ExternalFeeds), posed by its delegate.</summary>
     public static Feed? AddExternal(string key, Vehicle follow, Func<(double3, double3, double3, double)?> pose)
     {
-        var feed = new Feed { Key = key, Vehicle = follow, External = pose, WantedAt = Environment.TickCount64 / 1000.0 };
+        var feed = new Feed { Key = key, Vehicle = follow, External = pose, WantedAt = Environment.TickCount64 / 1000.0, Shape = ExternalFeeds._shape.GetValueOrDefault(key) };
         if (!ViewportRegistry.TryClaimSecondaryViewport(feed, out IGameViewport? vp)) return null;
         feed.Viewport = vp;
         vp.SetName("KittenCam " + key);

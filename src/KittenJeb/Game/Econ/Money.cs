@@ -74,6 +74,7 @@ internal static class Money
         S.Contracts.RemoveAll(c => c == null || !Contracts.Known(c));
         if (!double.IsFinite(S.Usd)) S.Usd = StartUsd;
         S.Crafts.RemoveAll(c => c == null || c.Name.Length == 0);
+        foreach (Craft c in S.Crafts) { c.Flaws ??= new(); c.Flaws.RemoveAll(f => f == null || f.At < 0); }
         Fleet.FromCounts();
     }
 
@@ -150,10 +151,13 @@ internal static class Money
         return (usd < 0 ? "-$ " : "$ ") + s;
     }
 
+    /// <summary>What only repeats the order just given: it is seen moving, so it is not said on the screen, only written down.</summary>
+    public static void Note(string s) => Log.Info("company: " + s);
+
     public static void Say(string s, bool good = true)
     {
         Log.Info("company: " + s);
-        try { if (good) TimedAlert.Create(s, new Brutal.Numerics.byte4(120, 220, 140, 255), 7); else TimedAlert.CreateWarning(s, 7); } catch { }
+        try { if (good) Notices.Say(s); else TimedAlert.CreateWarning(s, 7); } catch { }
     }
 
     // ------------------------------------------------------------------ the satellites

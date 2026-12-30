@@ -256,7 +256,7 @@ internal static partial class MissionMenu
         NumberUsed(v.Id, kind);
         DealDone(pad, v.Id);
         int crew = 0;
-        foreach (var kit in Universe.KittenRoster.Kittens)
+        if (!CrewByRoad(pad, v, ready == null)) foreach (var kit in Universe.KittenRoster.Kittens)
         {
             if (kit.Kia || !string.IsNullOrEmpty(kit.AssignedVehicleId)) continue;
             if (v.AddCrewToFirstAvailableSeat(kit.NameHash) != CrewSeatResult.Seated) break;

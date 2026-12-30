@@ -470,6 +470,8 @@ public sealed class LandingGuidance
     public bool EntryTrimActive => _vtActive;
     public bool EntryAttitudeBusy => Settings.BellyFlop && Phase == LandingPhase.Coast && (_eaState is 1 or 2 || _vtActive);
 
+    /// <summary>The engines burn for the deorbit.</summary>
+    public bool DeorbitBurning => Phase == LandingPhase.Deorbit && _deorbitBurning;
     public bool DeorbitDrifting => Phase == LandingPhase.Deorbit && !_deorbitBurning && _deorbitWindowIn > Settings.DeorbitTurnLead;
     private double _deorbitPlanTarget;
 

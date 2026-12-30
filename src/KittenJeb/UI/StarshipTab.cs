@@ -105,7 +105,7 @@ internal static partial class MainWindow
             if (venting)
             {
                 Gui.Row("Vent", Vent.Status(v), Gui.Green);
-                if (ImGui.Button(Lang.S("STOP VENT"), new float2(220, 28))) Vent.Stop(v, "vent stopped by the pilot");
+                if (ImGui.Button(Lang.S("STOP VENT"), new float2(220, 28))) Vent.Stop(v, "vent stopped by the pilot", true);
             }
             else
             {
@@ -413,6 +413,17 @@ internal static partial class MainWindow
 
         if (ImGui.Button(Lang.S("MISSIONS: set up a launch"), new float2(240, 26))) Game.MissionMenu.Open();
         Gui.Tip("Ready builds on the two Starbase pads and a full depot in orbit, without restarting. It also opens with the map.");
+        if (Game.Radio.RadioOps.Installed)
+        {
+            ImGui.SeparatorText(Lang.S("Voices and music"));
+            bool vo = Config.Current.Voices, so = Config.Current.CatchSong;
+            float loud = (float)(Config.Current.VoiceVolume * 100);
+            if (ImGui.Checkbox(Lang.S("SpaceX voices during the flight"), ref vo)) { Config.Current.Voices = vo; Gui.MarkDirty(); }
+            Gui.Tip("The real voices of SpaceX's control room, each one when it happens. Silent above x4.");
+            if (Game.Radio.RadioOps.SongInstalled && ImGui.Checkbox(Lang.S("Baby Come Back at the ship's catch"), ref so)) { Config.Current.CatchSong = so; Gui.MarkDirty(); }
+            Gui.Tip("It comes in with the landing burn and the chorus begins as the ship touches the chopsticks.");
+            if (ImGui.SliderFloat(Lang.S("Volume %"), ref loud, 10f, 100f, "%.0f")) { Config.Current.VoiceVolume = loud / 100; Gui.MarkDirty(); }
+        }
         ImGui.SeparatorText(Lang.S("Recovery"));
         int b = (int)cfg.BoosterRecovery, s = (int)cfg.ShipRecovery;
         if (ImGui.Combo(Lang.S("Super Heavy"), ref b, Lang.All(RecoveryNames), RecoveryNames.Length)) { cfg.BoosterRecovery = (StarshipRecovery)b; Gui.MarkDirty(); }
@@ -441,8 +452,20 @@ internal static partial class MainWindow
         if (ImGui.Button(Lang.S("Put one Raptor out (test)")))
         {
             int was = EngineModes.Fail(v, new Random());
+            Game.Econ.Money.Say(was > 0 ? $"Test, {v.Id}: Raptor {was} is out." : $"Test, {v.Id}: no Raptor burns now.", false);
             Log.Info(was > 0 ? $"'{v.Id}': Raptor {was} put out by the pilot" : $"'{v.Id}': no Raptor is on");
         }
+        if (ImGui.Button(Lang.S("Put something in the checks (test)")))
+        {
+            string found = Game.Poll.LaunchPoll.PutFlaw(v);
+            Game.Econ.Money.Say(found.Length > 0 ? $"Test, {found}." : $"Test, {v.Id}: nothing put in.", false);
+            Log.Info(found.Length > 0 ? $"'{v.Id}': put in by the pilot: {found}" : $"'{v.Id}': nothing put in the checks: it is not in the books of the fleet");
+        }
+        Gui.Tip("A Raptor, a gimbal, a fin or a flap answers badly at the next GO / NO GO before the launch. It may be the sensor only.");
+        if (ImGui.Button(Lang.S("The tower's arms answer badly (test)"))) Autopilots.For(v).Landing.ArmsTest();
+        Gui.Tip("NO GO for the next catch of this vehicle: press it during the landing, before or while the GO / NO GO is open.");
+        if (ImGui.Button(Lang.S("A tower arm sticks (test)"))) Autopilots.For(v).Landing.ArmsStick();
+        Gui.Tip("At the next catch of this vehicle one arm closes only part of the way: it flies out from the tower and comes down on the ground. The vehicle is lost.");
         bool ef = cfg.EngineFlip;
         if (ImGui.Checkbox(Lang.S("Boostback flip on the engines"), ref ef)) { cfg.EngineFlip = ef; Gui.MarkDirty(); }
         Gui.Tip("The booster turns for the boostback on its centre 3 (gimbals), as the real one, instead of waiting for its RCS.");

@@ -142,6 +142,9 @@ public sealed class StarshipSimulation
     }
 
     public Vec3 SiteNow => Planet.FromEpoch(SiteEpoch0, Time);
+    /// <summary>Told to land elsewhere on the way (null: the site).</summary>
+    public System.Func<StarshipSimulation, Vec3>? Aim { get; set; }
+    private Vec3 Place => Aim?.Invoke(this) ?? SiteNow;
 
     private double ThrustAt(double alt)
     {
@@ -227,7 +230,7 @@ public sealed class StarshipSimulation
         while (Time < maxTime)
         {
             var st = Measure();
-            var cmd = Guidance.Step(st, Planet, SiteNow);
+            var cmd = Guidance.Step(st, Planet, Place);
             if (double.IsNaN(MissAtIgnition) && Guidance.Phase == LandingPhase.LandingBurn) MissAtIgnition = Guidance.Diag.Miss;
             result.Events.AddRange(Guidance.Events.Drain());
             if (Guidance.Phase is LandingPhase.Landed or LandingPhase.Aborted) break;
@@ -267,7 +270,7 @@ public sealed class StarshipSimulation
                 result.Touchdown = true;
                 result.TouchdownVerticalSpeed = -Vec3.Dot(cv, up);
                 result.TouchdownLateralSpeed = cv.RejectFrom(up).Length;
-                result.Miss = (v.Position - SiteNow).RejectFrom(up).Length;
+                result.Miss = (v.Position - Place).RejectFrom(up).Length;
                 result.TiltAtTouchdownDeg = Vec3.Angle(v.Attitude.C0, v.Position.Normalized()) * MathUtil.Rad2Deg;
                 result.Landed = result.TouchdownVerticalSpeed < 4 && result.TouchdownLateralSpeed < 2.5 && result.TiltAtTouchdownDeg < 12;
                 if (!result.Landed) result.FailureReason = "hard or tilted touchdown";

@@ -175,7 +175,12 @@ internal static partial class MainWindow
             bool on = PadLaunch.Enabled(v);
             if (ImGui.Checkbox(Lang.S("PADB launch sequence (T-10: deluge, ignition + ship QD away, release)"), ref on)) PadLaunch.SetEnabled(v, on);
         }
-        if (padb && PadLaunch.Running(v))
+        if (padb && Game.Poll.LaunchPoll.Running(v))
+        {
+            Gui.TextColored(in Gui.Muted, Game.Poll.LaunchPoll.Status(v));
+            if (ImGui.Button(Lang.S("ABORT COUNTDOWN"), new Brutal.Numerics.float2(220, 30))) Game.Poll.LaunchPoll.CallOff(v, false);
+        }
+        else if (padb && PadLaunch.Running(v))
         {
             Gui.Row("Countdown", $"T-{System.Math.Max(PadLaunch.TMinus(v), 0):0} s", Gui.Green);
             Gui.TextColored(in Gui.Muted, PadLaunch.Status(v));
@@ -185,7 +190,7 @@ internal static partial class MainWindow
         {
             if (ImGui.Button(Lang.S("LAUNCH / ENGAGE ASCENT"), new Brutal.Numerics.float2(220, 30)))
             {
-                if (padb && PadLaunch.Enabled(v) && KsaBridge.OnGround(v)) PadLaunch.Start(v);
+                if (padb && PadLaunch.Enabled(v) && KsaBridge.OnGround(v)) Game.Poll.LaunchPoll.Start(v);
                 else if (!ap.Engage(DriverKind.Ascent)) Say("Ascent: " + ap.Ascent.Status);
             }
         }

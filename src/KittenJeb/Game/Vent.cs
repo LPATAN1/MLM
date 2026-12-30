@@ -21,6 +21,8 @@ namespace KittenJeb.Game;
 /// the check below, stood still (10-08: "writes not taken"). On rails (time warp: no physics step) the vent goes on from
 /// the main thread on the tanks' current states. A check every 2 s stops the vent and says so if the tanks do not
 /// really empty.
+/// After a catch (user 12-27: "si no se quedan con el combustible encima"): whatever is left in a booster or a ship at rest in the arms, or already on the ground crew's hands, goes out the same way,
+/// all of it, by itself (AfterCatch, Empty). Its centre of mass moves meanwhile and the hull must not: Tower's pin and Settle here take that out.
 /// </summary>
 internal static class Vent
 {
@@ -33,7 +35,7 @@ internal static class Vent
 
     private sealed class Job
     {
-        public double TargetKg, BudgetKg, Started, CheckAt, PropAtCheck, VentedAtCheck;
+        public double TargetKg, BudgetKg, RateKgS, Started, CheckAt, PropAtCheck, VentedAtCheck;
         /// <summary>Written by the physics worker (Tank.UpdateTransfers postfix).</summary>
         public double Vented, RailsLast = double.NaN;
         /// <summary>Wall tick (ms) of the physics worker's last vent write. KSA 5707 steps a Freefall vehicle's modules
@@ -50,6 +52,13 @@ internal static class Vent
         public Tank[] Tanks = Array.Empty<Tank>();
         public RocketNozzle[] Nozzles = Array.Empty<RocketNozzle>();
         public bool Done;
+        /// <summary>All that is left, after a catch; stopped by the pilot: not begun again by itself.</summary>
+        public bool Empty, Refused;
+        /// <summary>Where its hull stands while nothing holds it but its rails; and where it was as this began, for the log.</summary>
+        public bool Placed;
+        public double3 At, From, FromCom;
+        public doubleQuat Turn;
+        public string Key = "";
         public string Status = "";
         public VolumetricExhaustInstance[]? Fx;
         public bool FxOn;
@@ -73,6 +82,125 @@ internal static class Vent
     private static VolumetricExhaustTemplate? _template;
     private static bool _fxFailed, _missingLogged;
 
+    // ------------------------------------------------------------------ all of it, after a catch
+    /// <summary>How long it takes (s), never slower than the ship's own vent; what is not worth a vent, and what is as good as empty (kg).</summary>
+    internal const double EmptySeconds = 90, WorthKg = 500, DryKg = 20;
+    internal static double EmptyRate(double kg, double least) => Math.Max(kg / EmptySeconds, least);
+    private static long _look;
+
+    /// <summary>Main thread, once a second: what hangs at rest in the arms, or is held by the ground crew, with propellant in it.</summary>
+    private static void AfterCatch()
+    {
+        if (Environment.TickCount64 - _look is >= 0 and < 1000 || Universe.CurrentSystem == null) return;
+        _look = Environment.TickCount64;
+        foreach (Vehicle v in Tower.AtRest()) Look(v);
+        foreach (Vehicle v in GroundCrew.GroundHold.All) Look(v);
+
+        static void Look(Vehicle v)
+        {
+            if (GroundCrew.TestOps.For(v.Id) != null) return;              // filled on purpose, and emptied by the test
+            if (v.IsDisposed || Active(v) || PropTransfer.Get(v) != null || PadFueling.IsOn(v)) return;
+            if (Jobs.TryGetValue(v, out var had) && had.Empty && (had.Refused || Math.Abs(KsaBridge.Now - had.Started) < 10)) return;
+            // one stage by itself: not a stack, not one joined to its pad, no lunar ship
+            if (StarshipControl.IsHls(v) || StarshipControl.IsDepot(v) || StarshipControl.IsBooster(v) == StarshipControl.IsShip(v) || PadLaunch.Detect(v)) return;
+            Empty(v);
+        }
+    }
+
+    /// <summary>Everything in its main tanks goes out through its RCS, the hull staying where it is.</summary>
+    public static bool Empty(Vehicle v)
+    {
+        var tanks = new List<Tank>();
+        double kg = 0;
+        var ms = v.Parts.Moles.States;
+        foreach (Tank t in v.Parts.Modules.Get<Tank>())
+        {
+            double room = 0;
+            foreach (Mole m in t.Moles) if (m.IsLiquid || m.IsSolid) room += m.GetStoredMass(m.ContainerVolume);
+            if (room < 5_000) continue;                 // not the propellant
+            tanks.Add(t);
+            kg += Liquid(t, ms);
+        }
+        if (kg < WorthKg) return false;
+        PickNozzles(v, out _, out var nozzles);         // none: it is emptied all the same, with nothing to see
+        double now = KsaBridge.Now;
+        var job = new Job
+        {
+            Empty = true, BudgetKg = kg, RateKgS = EmptyRate(kg, Config.Current.Starship.ShipVentRateKgS), Started = now, CheckAt = now + 2, PropAtCheck = kg, Nozzles = nozzles, Tanks = tanks.ToArray(),
+            Vehicle = v, FromCom = v.CenterOfMassAsmb, WorkerTick = Environment.TickCount64, Key = "KJ:vent:" + v.Id
+        };
+        try { job.From = Hull(v.GetPhysicsStatesMutable(), job.FromCom).at; } catch { }
+        Jobs.AddOrUpdate(v, job);
+        SetRunning(job, true);
+        job.Status = Says(kg, job.RateKgS);
+        Log.Info(FormattableString.Invariant($"VENT '{v.Id}': caught, and {kg / 1000:0.0} t left aboard: all of it out through {nozzles.Length} RCS at {job.RateKgS:0} kg/s, mass {v.TotalMass / 1000:0.0} t"));
+        Econ.Money.Say(FormattableString.Invariant($"{v.Id}: the {kg / 1000:0} t left in its tanks go out through its RCS."));
+        return true;
+    }
+
+    private static string Says(double kg, double rate) => FormattableString.Invariant($"venting what is left: {kg / 1000:0} t, {Dur.Of(kg / rate)}");
+
+    internal static double Liquid(Tank t, ReadOnlySpan<MoleState> ms)
+    {
+        double kg = 0;
+        foreach (Mole m in t.Moles) if ((m.IsLiquid || m.IsSolid) && m.StatesIdx >= 0 && m.StatesIdx < ms.Length) kg += ms[m.StatesIdx].Mass;
+        return kg;
+    }
+
+    private static double Left(Job j)
+    {
+        double kg = 0;
+        foreach (Tank t in j.Tanks) kg += Liquid(t, j.Vehicle.Parts.Moles.States);
+        return kg;
+    }
+
+    /// <summary>What may go out in dt seconds: after a catch from what is really there, not from what was asked for so far.</summary>
+    internal static double Share(bool empty, double rate, double dt, double budget, double vented, double there) => Math.Min(rate * dt, empty ? there : budget - vented);
+
+    /// <summary>The mass from the tanks, and the hull where it was: KSA keeps the place of the centre of mass, and emptied that one moves inside the hull. On rails and in nobody's hands (parked in the
+    /// arms under warp, or set down) the hull is put back at one place over the ground; else moved on by as much, in the same state the centre was read from.</summary>
+    private static void Settle(Job j)
+    {
+        Vehicle v = j.Vehicle;
+        try
+        {
+            PhysicsStates ps = v.GetPhysicsStatesMutable();
+            double3 was = double3.Unpack(ps.Props.CenterOfMassAsmb);
+            bool still = ps.Props.Situation.IsOnRails() && v.Parent is Celestial && !GroundCrew.GroundHold.Is(v) && (!Tower.IsHeld(v) || Tower.IsParked(v));
+            if (!still) j.Placed = false;
+            else if (!j.Placed) { (j.At, j.Turn) = Hull(ps, was); j.Placed = true; }
+            RecomputeMass(v);
+            double3 com = double3.Unpack(ps.Props.CenterOfMassAsmb);
+            if (still) ps.UpdateFromSurface(ps.Origin.Time, v.Parent, Tower.Moved(j.At, double3.Zero, com, j.Turn), j.Turn, ps.Props.Situation);
+            else if (com != was) ps.Kinematic.PositionPhys = Tower.Moved(ps.Kinematic.PositionPhys, was, com, ps.Kinematic.Body2Phys);
+        }
+        catch (Exception ex) { Log.Debug($"vent: place: {ex.Message}"); }
+    }
+
+    /// <summary>Where the assembly's origin is over the ground, and how it stands.</summary>
+    private static (double3 at, doubleQuat turn) Hull(PhysicsStates ps, double3 com)
+    {
+        PhysicsStates.GetStatesCcf(in ps.Origin, in ps.Kinematic, out double3 pos, out double3 _, out doubleQuat q);
+        return (Tower.Moved(pos, com, double3.Zero, q), q);
+    }
+
+    /// <summary>In the air it is the pad's own steam (KittenPlasma): cold, thrown out sideways, and it sinks a little.</summary>
+    private static void Steam(Job j)
+    {
+        Vehicle v = j.Vehicle;
+        if (j.Nozzles.Length == 0 || !PadFxLink.Ready || v.Orbit?.Parent is not Celestial planet) return;
+        if (j.Done) { PadFxLink.Steam(j.Key, planet, null); return; }
+        var l = new List<double>();
+        double h = Math.Max(v.GetRadarAltitude(), 1);
+        foreach (RocketNozzle n in j.Nozzles)
+        {
+            var f = new PadFxLink.Frame(v, planet, n.Parent.ComputeMatrixAsmb2VehicleAsmb());
+            PadFxLink.AddSteam(l, f.Pos(double3.Unpack(n.LocationAsmb)), f.Dir(double3.Unpack(n.ExhaustDirectionAsmb)), 24, 0.45, 8, 0, 5, 0.1, h, 0.85, -0.5, 0.10);
+        }
+        PadFxLink.Steam(j.Key, planet, l);
+    }
+
+    public static bool Emptying(Vehicle v) => Jobs.TryGetValue(v, out var j) && !j.Done && j.Empty;
     public static bool Active(Vehicle v) => Jobs.TryGetValue(v, out var j) && !j.Done;
     public static string Status(Vehicle v) => Jobs.TryGetValue(v, out var j) ? j.Status : "";
 
@@ -106,7 +234,7 @@ internal static class Vent
             Log.Warn($"VENT '{v.Id}': {why}");
             return false;
         }
-        var job = new Job { TargetKg = target, BudgetKg = prop - target, Started = KsaBridge.Now, Cores = cores, Nozzles = nozzles, Tanks = tanks.ToArray(), Vehicle = v };
+        var job = new Job { TargetKg = target, BudgetKg = prop - target, Started = KsaBridge.Now, Cores = cores, Nozzles = nozzles, Tanks = tanks.ToArray(), Vehicle = v, RateKgS = cfg.ShipVentRateKgS };
         job.CheckAt = job.Started + 2;
         job.PropAtCheck = prop;
         Jobs.AddOrUpdate(v, job);
@@ -117,10 +245,17 @@ internal static class Vent
         return true;
     }
 
-    public static void Stop(Vehicle v, string why)
+    public static void Stop(Vehicle v, string why, bool byPilot = false)
     {
         if (!Jobs.TryGetValue(v, out var j) || j.Done) return;
         j.Done = true;
+        j.Refused = byPilot;
+        j.Started = KsaBridge.Now;
+        if (j.Empty)
+        {
+            try { Steam(j); } catch { }
+            try { Log.Info(FormattableString.Invariant($"VENT '{v.Id}': its centre of mass moved {(v.CenterOfMassAsmb - j.FromCom).Length():0.00} m, its hull {(Hull(v.GetPhysicsStatesMutable(), v.CenterOfMassAsmb).at - j.From).Length():0.000} m{(GroundCrew.GroundHold.Is(v) ? " (on the ground crew's hands)" : "")}")); } catch { }
+        }
         SetRunning(j, false);
         j.Status = why;
         Log.Info($"VENT '{v.Id}': {why} ({j.Vented / 1000:0.0} t vented, {v.PropellantMass / 1000:0.0} t aboard)");
@@ -184,28 +319,31 @@ internal static class Vent
     /// <summary>Main thread, every frame: on rails (time warp) there is no physics step, so the vent goes on from here.</summary>
     public static void Update()
     {
+        try { AfterCatch(); } catch (Exception ex) { Log.Debug($"vent: after a catch: {ex.Message}"); }
         var running = _running;
         if (running.Length == 0) return;
         double now = KsaBridge.Now;
         foreach (Job j in running)
         {
             Vehicle v = j.Vehicle;
-            if (j.Done || v.IsDisposed) continue;
+            if (v.IsDisposed) { j.Done = true; SetRunning(j, false); if (j.Empty) try { Steam(j); } catch { } continue; }
+            if (j.Done) continue;
+            if (j.Empty) try { Steam(j); } catch (Exception ex) { Log.Debug($"vent: steam: {ex.Message}"); }
             bool rails;
             try { rails = v.Situation.IsOnRails(); } catch { continue; }
-            if (!rails) { j.RailsLast = double.NaN; continue; }
+            if (!rails && !j.Empty) { j.RailsLast = double.NaN; continue; }
             double dt = double.IsNaN(j.RailsLast) ? 0 : Math.Clamp(now - j.RailsLast, 0, 3600);
             j.RailsLast = now;
             // the physics step is still venting this vehicle (on rails or not): its commit would overwrite our write
             if (Environment.TickCount64 - System.Threading.Interlocked.Read(ref j.WorkerTick) < 500) { PhysicsTick(v); continue; }
-            double dm = Math.Min(Config.Current.Starship.ShipVentRateKgS * dt, j.BudgetKg - j.Vented);
+            double dm = Share(j.Empty, j.RateKgS, dt, j.BudgetKg, j.Vented, j.Empty ? Left(j) : 0);
             if (!(dm > 0)) { PhysicsTick(v); continue; }
             try
             {
                 ReadOnlySpan<MoleState> ro = v.Parts.Moles.States;
                 Span<MoleState> states = System.Runtime.InteropServices.MemoryMarshal.CreateSpan(
                     ref System.Runtime.InteropServices.MemoryMarshal.GetReference(ro), ro.Length);
-                double took = TakeFromTanks(j, states, dm);
+                double took = TakeFromTanks(j.Tanks, states, dm);
                 j.Vented += took;
                 j.RailsKg += took;
             }
@@ -224,11 +362,11 @@ internal static class Vent
     public static void PhysicsTick(Vehicle v)
     {
         if (!Jobs.TryGetValue(v, out var j) || j.Done) return;
-        RecomputeMass(v);
+        if (j.Empty) Settle(j); else RecomputeMass(v);
         double now = KsaBridge.Now;
-        double prop = TankPropellant(v);
+        double prop = j.Empty ? Left(j) : TankPropellant(v);
         double vented = j.Vented;
-        if (vented >= j.BudgetKg - 1 || prop <= j.TargetKg + 1)
+        if (j.Empty ? prop <= DryKg : vented >= j.BudgetKg - 1 || prop <= j.TargetKg + 1)
         {
             Stop(v, $"vent complete: {prop / 1000:0.0} t aboard");
             return;
@@ -245,7 +383,7 @@ internal static class Vent
             j.PropAtCheck = prop;
             j.VentedAtCheck = vented;
         }
-        j.Status = $"venting: {(j.BudgetKg - vented) / 1000:0.0} t to go ({vented / 1000:0.0} t out)";
+        j.Status = j.Empty ? Says(prop, j.RateKgS) : $"venting: {(j.BudgetKg - vented) / 1000:0.0} t to go ({vented / 1000:0.0} t out)";
     }
 
     /// <summary>Physics worker, inside the step (after KSA's own tank transfers): this step's share out of the tanks
@@ -259,13 +397,16 @@ internal static class Vent
             foreach (Job j in running)
             {
                 if (j.Done || !ReferenceEquals(j.Vehicle.Parts?.Modules, context.Modules)) continue;
-                double dm = Math.Min(Config.Current.Starship.ShipVentRateKgS * context.DeltaTime, j.BudgetKg - j.Vented);
-                if (!(dm > 0)) return;
+                if (!j.Empty && !(j.BudgetKg - j.Vented > 0)) return;
                 if (!ModuleStateful<Mole, MoleState, MoleGlobalState, EmptyStruct>.TryGetOrCreateFrom(context.Updaters,
                         out ModuleStateful<Mole, MoleState, MoleGlobalState, EmptyStruct>.StateUpdater moles)) return;
                 Span<MoleState> states = moles.GetNewStates();
+                double there = 0;
+                if (j.Empty) foreach (Tank t in j.Tanks) there += Liquid(t, states);
+                double dm = Share(j.Empty, j.RateKgS, context.DeltaTime, j.BudgetKg, j.Vented, there);
+                if (!(dm > 0)) return;
                 moles.GlobalState.ValuesUpdated = true;
-                double took = TakeFromTanks(j, states, dm);
+                double took = TakeFromTanks(j.Tanks, states, dm);
                 j.Vented += took;
                 j.WorkerKg += took;
                 System.Threading.Interlocked.Exchange(ref j.WorkerTick, Environment.TickCount64);
@@ -283,15 +424,15 @@ internal static class Vent
 
     /// <summary>Takes dm kg out of the main tanks, from every substance in proportion to what is there (the tanks hold
     /// CH4 and LOX at the engines' 3.6, so the vent keeps it). Returns what really came out.</summary>
-    private static double TakeFromTanks(Job j, Span<MoleState> states, double dm)
+    internal static double TakeFromTanks(Tank[] tanks, Span<MoleState> states, double dm)
     {
         double total = 0;
-        foreach (Tank t in j.Tanks)
+        foreach (Tank t in tanks)
             foreach (Mole m in t.Moles)
                 if ((m.IsLiquid || m.IsSolid) && m.StatesIdx >= 0 && m.StatesIdx < states.Length) total += states[m.StatesIdx].Mass;
         if (!(total > 0)) return 0;
         double got = 0;
-        foreach (Tank t in j.Tanks)
+        foreach (Tank t in tanks)
             foreach (Mole m in t.Moles)
             {
                 if (!(m.IsLiquid || m.IsSolid) || m.StatesIdx < 0 || m.StatesIdx >= states.Length) continue;
@@ -334,6 +475,7 @@ internal static class Vent
         {
             Vehicle v = __instance;
             bool on = !j.Done;
+            if (j.Empty && PadFxLink.Ready) return;          // Steam
             if (j.Fx == null)
             {
                 if (!on) return;
@@ -355,8 +497,9 @@ internal static class Vent
             var exhaust = new GasConditions { Pressure = ExitP, Temperature = ExitT };
             float throat = ExitRadius / MathF.Sqrt(AreaRatio);
             float mach = RocketDesign.SolveMachNumberFromAreaRatio(gas, AreaRatio);
+            float air = j.Empty ? (float)v.PhysicsEnvironment.AtmosphericPressure : 0f;
             float threshold = RocketNozzle.ComputeMinGasVisibilityDensity(_template!, ExitRadius);
-            PlumeData data = RocketNozzle.ComputePlumeData(in gas, in exhaust, in inlet, inlet.Pressure, ExitSpeed, 0f, ExitRadius, throat, mach, threshold);
+            PlumeData data = RocketNozzle.ComputePlumeData(in gas, in exhaust, in inlet, inlet.Pressure, ExitSpeed, air, ExitRadius, throat, mach, threshold);
             double elapsed = Universe.GetElapsedSeconds();
             double simDt = frameDeltaTime * Universe.GetSimulationSpeed();
             double3 ego = camera.GetPositionEgo(v);

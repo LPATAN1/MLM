@@ -20,6 +20,15 @@ internal sealed class Config
     public bool OwnHud { get; set; } = true;
     /// <summary>The kittens wear KittenJeb's own suits (Game/Suits.cs) instead of KSA's.</summary>
     public bool KittenSuits { get; set; } = true;
+    /// <summary>The boss strolls about the Starfactory (Game/Plant/Tycoon.cs).</summary>
+    public bool Boss { get; set; } = true;
+    /// <summary>The real voices of SpaceX's control at each moment of a flight (Game/Radio), only with their files installed; the song at the ship's catch; how loud (0..1).</summary>
+    public bool Voices { get; set; } = true;
+    public bool CatchSong { get; set; } = true;
+    public double VoiceVolume { get; set; } = 0.9;
+    /// <summary>GO / NO GO: everything is looked at before a launch, and on the way down to the tower (Game/Poll).</summary>
+    public bool LaunchChecks { get; set; } = true;
+    public bool CatchChecks { get; set; } = true;
     /// <summary>The suit each kitten (by name) has on: "cabin" or "lunar". Only the player changes it.</summary>
     public Dictionary<string, string> KittenSuitOf { get; set; } = new();
     /// <summary>The kittens (by name) with their lunar helmet's lamps switched on.</summary>
@@ -1073,6 +1082,9 @@ public sealed class StarshipSettings
     /// closing, they pushed a ship 6.2 m in on towards the tower (10-08 17:34). Outwards 8 m is allowed.</summary>
     public double ShipCatchArmsInwardTolerance { get; set; } = 3;
     public bool StarbasePadInTrench { get; set; } = true;
+
+    /// <summary>The Gulf comes as near the towers as in Earth's own height map (2.5 km), without KSA's hills on it (they reach 5.5 km out). Read when the game starts.</summary>
+    public bool StarbaseSea { get; set; } = true;
     public bool PlumeGroundFx { get; set; } = true;
     public double PlumeGroundFxScale { get; set; } = 1.0;
     /// <summary>Volumetric particles (smoke, steam) ray-marched at 1/N screen resolution per axis: KSA uses 4 (pixelated,

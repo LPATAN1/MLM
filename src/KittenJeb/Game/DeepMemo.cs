@@ -23,7 +23,7 @@ internal static class DeepMemo
     internal static readonly HashSet<Type> Inside = new()
     {
         typeof(AscentGuidance), typeof(ManeuverLogic), typeof(RendezvousLogic), typeof(DockingLogic), typeof(EngineRisk.Ascent), typeof(BurnTarget), typeof(CatchSeat), typeof(KsaBridge.Memory),
-        typeof(BoosterBurn), typeof(EngineHandover), typeof(LagSteering),
+        typeof(BoosterBurn), typeof(EngineHandover), typeof(SeaCatch), typeof(LagSteering),
         typeof(AscentModule), typeof(StagingModule), typeof(AttitudeModule), typeof(ManeuverModule), typeof(RendezvousModule), typeof(DockingModule), typeof(HlsAscentModule), typeof(LandingModule),
         typeof(VehicleControl),
     };

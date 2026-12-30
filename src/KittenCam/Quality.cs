@@ -41,7 +41,7 @@ internal static class Quality
 
     public static string TakeStats()
     {
-        string s = $"real terrain {(Enabled ? "on" : _failed ? "FAILED" : "off")} (extra slots {_slotsAdded}): ready {_ready}, terrain drawn {_drawn}, "
+        string s = $"real terrain {(Enabled ? "on" : _failed ? "FAILED" : "off")}: ready {_ready}, terrain drawn {(_slotsAdded ? _drawn.ToString() : "by KSA")}, "
                  + $"feed passes {_deferred}; skipped: map {_skipMap}, no planet {_skipNoPlanet}, no pose {_skipPose}, no slot {_skipSlot}";
         _ready = _drawn = _deferred = _skipMap = _skipNoPlanet = _skipPose = _skipSlot = 0;
         return s;
@@ -79,6 +79,9 @@ internal static class Quality
             h.Patch(AccessTools.Method(typeof(GlobalShaderBindings), "CreateDescriptors"), transpiler: new HarmonyMethod(typeof(Quality), nameof(MoreSetsTranspiler)));
             h.Patch(AccessTools.Method(typeof(Program), "UpdateShaderData"), prefix: new HarmonyMethod(typeof(Quality), nameof(UpdateShaderDataPrefix)));
             h.Patch(render, prefix: new HarmonyMethod(typeof(Quality), nameof(RenderViewportPrefix)));
+            try { h.Patch(AccessTools.Method(typeof(StaticObjectRenderer), "WriteCommandsColor"), transpiler: new HarmonyMethod(typeof(Quality), nameof(OwnShadowTranspiler))); }
+            catch (Exception ex) { Log.Error("feeds: the main view's terrain shadows stay on the site", ex); }
+            History.Install(h);
             h.Patch(AccessTools.Method(typeof(ScreenshotCapture), "OnRenderGameSwapchainGrab"), postfix: new HarmonyMethod(typeof(Quality), nameof(EndOfFramePostfix)));
             h.Patch(AccessTools.Method(typeof(SuperMeshRenderSystem), "RenderMainPass"), postfix: new HarmonyMethod(typeof(Quality), nameof(MainPassPostfix)));
             h.Patch(AccessTools.Method(typeof(GroundClutterRenderer), "RenderGroundClutter"), prefix: new HarmonyMethod(typeof(Quality), nameof(ClutterPrefix)));
@@ -162,21 +165,75 @@ internal static class Quality
             Camera cam = viewport.GetCamera();
             if ((main as ViewportBase)?.Mode == CameraMode.Map) { _skipMap++; cam.NearbyCelestial = null; return; }
             Camera mainCam = main.GetCamera();
-            if (mainCam.NearbyCelestial == null) { _skipNoPlanet++; cam.NearbyCelestial = null; return; }
             Feed? feed = Feeds.Open.Find(f => ReferenceEquals(f.Viewport, viewport));
             if (feed == null || (feed.External == null && !Cameras.Locate(feed.Def, out _, out _))) { _skipPose++; return; }
 
-            // KSA only works out the nearby planet for the MAIN camera (Program.OnFrameCelestials): a secondary camera
-            // has none, so the terrain, ocean and sky passes returned at once (10-05 first test)
-            cam.NearbyCelestial = mainCam.NearbyCelestial;
-            cam.DistanceToNearbyCelestialKm = mainCam.DistanceToNearbyCelestialKm;
-            cam.DistanceToNearbyCelestialSurfaceMeanKm = mainCam.DistanceToNearbyCelestialSurfaceMeanKm;
-            cam.NearbyCelestialTerrainHeight = mainCam.NearbyCelestialTerrainHeight;
-            cam.CurrentAltitudeKm = mainCam.CurrentAltitudeKm;
-            Offsets[viewport] = cam.PositionEcl - mainCam.PositionEcl;
+            // KSA works out the planet and the height for the MAIN camera only. The feed's are its own: it had the main camera's, and a
+            // camera on the pad took the ship's 283 km (12-30)
+            Celestial? near = Program.FindNearbyCelestial(cam);
+            cam.NearbyCelestial = near;
+            Offsets[viewport] = cam.PositionEcl - mainCam.PositionEcl;      // (the plumes need it far from any planet too)
             _ready++;
+            if (near == null) { _skipNoPlanet++; return; }
+            cam.DistanceToNearbyCelestialKm = cam.DistanceTo(near.GetPositionEcl()) * .001;
+            cam.DistanceToNearbyCelestialSurfaceMeanKm = cam.DistanceToNearbyCelestialKm - near.MeanRadius * .001;
+            cam.NearbyCelestialTerrainHeight = near.GetTerrainHeight(cam) * .001;
+            cam.CurrentAltitudeKm = Program.GetCurrentAltitudeKm(cam);
         }
         catch (Exception ex) { Fail("camera", ex); }
+    }
+
+    // ---- KSA's static objects (the whole site: ground plates, halls, tanks) take the MAIN camera's terrain shadow map in every view (StaticObjectRenderer.cs:368), while its
+    // terrain takes the empty one in a secondary view. That map is laid out round the main camera and follows where it looks (SunShadowTechnique.CalculateTerrainData): read from
+    // another camera's place the site stood in a shadow that was not there and that moved with the pilot's head (user 12-30: "como si la tierra se moviese").
+    private static IEnumerable<CodeInstruction> OwnShadowTranspiler(IEnumerable<CodeInstruction> code)
+    {
+        MethodInfo set = AccessTools.PropertyGetter(typeof(KSA.Rendering.Lighting.SunShadowTechnique.SunShadowMap), "MainSet"), at = AccessTools.PropertyGetter(typeof(KSA.Rendering.Lighting.SunShadowTechnique), "TerrainMainDynamicOffset");
+        int n = 0;
+        foreach (CodeInstruction c in code)
+        {
+            string? mine = c.Calls(set) ? nameof(ShadowSet) : c.Calls(at) ? nameof(ShadowOffset) : null;
+            if (mine == null) { yield return c; continue; }
+            n++;
+            yield return new CodeInstruction(OpCodes.Ldarg_1) { labels = c.labels, blocks = c.blocks };      // (static: command buffer, view, ...)
+            yield return new CodeInstruction(OpCodes.Call, AccessTools.Method(typeof(Quality), mine));
+        }
+        if (n == 2) Log.Info("feeds: the site without the main view's terrain shadows"); else Log.Error($"feeds: {n} of 2 places found for the site's shadows");
+    }
+
+    public static VkDescriptorSet ShadowSet(KSA.Rendering.Lighting.SunShadowTechnique.SunShadowMap map, IViewport view) => view.IsMain() ? map.MainSet : map.UnshadowedMainSet;
+    public static Brutal.ByteSize ShadowOffset(KSA.Rendering.Lighting.SunShadowTechnique sun, IViewport view) => view.IsMain() ? sun.TerrainMainDynamicOffset : sun.TerrainUnshadowedDynamicOffset;
+
+    // ---- how still a feed stands on the ground, from one picture to the next (a site camera must say 0.000): what shakes in a picture is then the camera or it is not
+    private sealed class Still { public double3 At, Fwd; public double Move, Turn; public int Lod = -1, Laid, Pictures; }
+    private static readonly Dictionary<string, Still> Stills = new();
+
+    private static void Watch(Feed f)
+    {
+        Camera cam = f.Viewport!.GetCamera();
+        if (cam.NearbyCelestial is not { } c || f.External == null) return;
+        if (!Stills.TryGetValue(f.Key, out Still? s)) Stills[f.Key] = s = new Still();
+        doubleQuat q = c.GetCce2Ccf();
+        double3 at = c.GetPositionCce(cam).Transform(q), fwd = cam.GetForwardEcl().Transform(q);
+        if (s.Lod >= 0)
+        {
+            s.Move = Math.Max(s.Move, (at - s.At).Length());
+            s.Turn = Math.Max(s.Turn, double3.Cross(fwd, s.Fwd).Length() * 57.29578);
+        }
+        s.At = at; s.Fwd = fwd; s.Pictures++;
+        var data = (PlanetViewportData[]?)_viewportDataField!.GetValue(_planetRendererField!.GetValue(Program.Instance));
+        if (data == null || f.Viewport.ShaderSlot >= data.Length || data[f.Viewport.ShaderSlot] is not { } d) return;
+        if (d.BillboardSnapThisFrame || s.Lod >= 0 && s.Lod != d.MeshLodIndex) s.Laid++;
+        s.Lod = d.MeshLodIndex;
+    }
+
+    public static string TakeStills()
+    {
+        if (Stills.Count == 0) return "";
+        var sb = new System.Text.StringBuilder("; largest step over the ground from picture to picture:");
+        foreach (var (k, s) in Stills) sb.Append(FormattableString.Invariant($" {k} {s.Move:0.000} m {s.Turn:0.0000} deg, ground laid again {s.Laid} of {s.Pictures};"));
+        Stills.Clear();
+        return sb.ToString();
     }
 
     /// <summary>KSA draws the secondary views before the main one; ours wait for the end of the frame.</summary>
@@ -197,7 +254,10 @@ internal static class Quality
                 if (f.Viewport == null || !f.Viewport.Visible) continue;
                 _inOurPass = true;
                 _deferred++;
+                try { Watch(f); } catch (Exception ex) { Log.Debug($"still: {ex.Message}"); }
+                History.Begin(f);
                 _renderViewport!(program, commandBuffer, f.Viewport, frameIndex);
+                History.End();
                 _inOurPass = false;
             }
         }
@@ -205,6 +265,7 @@ internal static class Quality
         finally
         {
             _inOurPass = false;
+            History.End();
             try { _renderedViewportField!.SetValue(null, previous); } catch { }
         }
     }
@@ -217,7 +278,7 @@ internal static class Quality
     private static void MainPassPostfix(IViewport viewport, CommandBuffer commandBuffer)
     {
         if (!_inOurPass || !Offsets.TryGetValue(viewport, out double3 d)) return;
-        if (!_slotsAdded) { _skipSlot++; return; }
+        if (!_slotsAdded) return;        // KSA has drawn it
         int index = Feeds.Open.FindIndex(f => ReferenceEquals(f.Viewport, viewport));
         if (index < 0 || index >= ExtraSlots) { _skipSlot++; return; }
         int slot = KsaSlots + index;
@@ -266,8 +327,8 @@ internal static class Quality
         }
     }
 
-    /// <summary>Grass is culled for the main camera only: none in the feeds.</summary>
-    private static bool ClutterPrefix() => !_inOurPass;
+    /// <summary>Before 6067 the grass was culled for the main camera only: none in the feeds. Since then each view has its own.</summary>
+    private static bool ClutterPrefix() => !_inOurPass || !_slotsAdded;
 }
 
 /// <summary>A view that is another view in every way but its shader slot (KSA's renderers take the slot from it).</summary>

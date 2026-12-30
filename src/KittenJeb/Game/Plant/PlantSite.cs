@@ -647,11 +647,6 @@ internal static class PlantSite
             if (t < 0.12) Put("PALLET_IN", At.Of(rest.F, rest.L, Floor));
             if (t is > 0 and < 0.93) for (int k = 0; k < 4; k++) Rope(new double3(now.F + (k < 2 ? -1.3 : 1.3), now.L + (k % 2 == 0 ? -1.3 : 1.3), now.Z + 0.2), new double3(now.F, now.L, now.Z + PlantWorks.FinHook - 0.3));
         }
-        // the engines
-        double e = j.Bay is "engines" ? Math.Min(j.P * c.Engines.Count, Math.Max(0, j.Engines.Count - 1e-6)) : j.Engines.Count;
-        int n = (int)e;
-        for (int i = 0; i < n && i < c.Engines.Count; i++) { foreach (Ref r in c.Engines[i].pieces) Put(r, stage); if (i < j.Engines.Count) Number(j.Engines[i], IsVac(c.Engines[i].pieces), stage, c.Engines[i].at); }
-        if (j.Bay == "engines" && n < c.Engines.Count) Engine(c, n, e - n, foot, stage, n < j.Engines.Count ? j.Engines[n] : 0, false);
         Loader(w, j);
     }
 
@@ -759,7 +754,7 @@ internal static class PlantSite
         At stage = At.Of(q.F + off.X, q.L + off.Y, q.Z + off.Z, q.Head).Move(0, 0, -Low(c, j.Secs[^1]));
         At foot = At.Of(q.F + off.X, q.L + off.Y, Floor, PlantWorks.Side(Map!, j.Slot) > 0 ? 0 : Math.PI);
         bool in_ = j.Bay == "ein";
-        Engine(c, n, in_ ? j.P : 1 - j.P, foot, stage, in_ ? j.New > 0 ? j.New : -1 : Math.Max(0, NumberAt(j.Name, n)), true);
+        Engine(c, n, in_ ? j.P : 1 - j.P, foot, stage, in_ ? j.New > 0 ? j.New : -1 : Math.Max(0, NumberAt(j.Name, n)));
     }
     /// <summary>The number of an engine of ours, 0 not known.</summary>
     public static Func<string, int, int> NumberAt = (_, _) => 0;
@@ -767,7 +762,7 @@ internal static class PlantSite
     public static (double Y, double Z, bool Vac)[] Layout(int kind) => Load() && Kinds.TryGetValue(KindOf(new PJob { Kind = kind }), out Craft3? c) ? c.Engines.Select(e => (e.at[1], e.at[2], IsVac(e.pieces))).ToArray() : Array.Empty<(double, double, bool)>();
 
     /// <summary>The next engine rides in on the truck and up into its place.</summary>
-    private static void Engine(Craft3 c, int n, double t, in At foot, in At stage, int no, bool held_)
+    private static void Engine(Craft3 c, int n, double t, in At foot, in At stage, int no)
     {
         var (pieces, at) = c.Engines[n];
         double3 to = stage.P(at[1], at[2], 0);                            // under its place, on the floor
@@ -784,7 +779,7 @@ internal static class PlantSite
         bool held = t < 0.72;
         double drop = held ? place - (Floor + 0.57 + h + 0.34 + bell) : 0;
         At e = held ? new At(stage.O + new double3(p.X - to.X, p.Y - to.Y, -drop), stage.X, stage.Y, stage.Z) : stage;
-        if (no < 0 || no == 0 && !held_ || held_ && !held) { Shade(car, 2.1, 1.5); return; }       // none is in the store: the lift waits empty; or the real one is in
+        if (no < 0 || !held) { Shade(car, 2.1, 1.5); return; }       // none is in the store: the lift waits empty; or the real one is in
         foreach (Ref r in pieces) Put(r, e);
         if (no > 0) Number(no, vac, e, at);
         Shade(car, 2.1, 1.5);

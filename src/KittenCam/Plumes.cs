@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Reflection.Emit;
 using Brutal.VulkanApi;
 using Brutal.Numerics;
 using HarmonyLib;
@@ -80,6 +81,9 @@ internal static class Plumes
                 || _offscreenPass == null || _extentOverride == null || _instancesField == null || _countField == null)
                 throw new MissingFieldException("VolumetricExhaustRenderer / Renderer internals");
 
+            // a plume the main view does not see never reached the list the feeds take theirs from (user 12-28, in mission control: "en las camaras no se ven las plume")
+            try { h.Patch(AccessTools.Method(typeof(VolumetricExhaustRenderer), "UpdatePendingPlumes", new[] { typeof(int), typeof(int) }), transpiler: new HarmonyMethod(typeof(Plumes), nameof(SeenTranspiler))); }
+            catch (Exception ex) { Log.Error("plumes: the feeds show only those that the main view sees", ex); }
             h.Patch(AccessTools.Method(typeof(Program), "RebuildViewport"), postfix: new HarmonyMethod(typeof(Plumes), nameof(RebuildViewportPostfix)));
             h.Patch(AccessTools.Method(typeof(Program), "RebuildRenderer"), postfix: new HarmonyMethod(typeof(Plumes), nameof(RebuildRendererPostfix)));
             return true;
@@ -98,6 +102,25 @@ internal static class Plumes
         Log.Error($"plumes switched off ({where})", ex);
     }
 
+    private static volatile bool _feedsWatch;
+
+    private static IEnumerable<CodeInstruction> SeenTranspiler(IEnumerable<CodeInstruction> code)
+    {
+        MethodInfo size = AccessTools.Method(typeof(Camera), nameof(Camera.GetObjectDiameterPixels)), outside = AccessTools.Method(typeof(Camera), nameof(Camera.IsSphereOutsideFrustum), new[] { typeof(double3), typeof(double) });
+        int n = 0;
+        foreach (CodeInstruction c in code)
+        {
+            if (c.Calls(size)) { n++; yield return new CodeInstruction(OpCodes.Call, AccessTools.Method(typeof(Plumes), nameof(SizeForAll))) { labels = c.labels, blocks = c.blocks }; }
+            else if (c.Calls(outside)) { n++; yield return new CodeInstruction(OpCodes.Call, AccessTools.Method(typeof(Plumes), nameof(OutsideForAll))) { labels = c.labels, blocks = c.blocks }; }
+            else yield return c;
+        }
+        if (n == 2) Log.Info("plumes: the feeds have those that the main view does not see"); else Log.Error($"plumes: {n} of 2 places found, the feeds show only those that the main view sees");
+    }
+
+    /// <summary>On the game's workers: no plume is too small or out of sight while a feed is open.</summary>
+    public static double SizeForAll(Camera camera, double diameter, double distance) { double px = camera.GetObjectDiameterPixels(diameter, distance); return _feedsWatch ? Math.Max(px, 1) : px; }
+    public static bool OutsideForAll(Camera camera, double3 at, double radius) => !_feedsWatch && camera.IsSphereOutsideFrustum(at, radius);
+
     private static void RebuildViewportPostfix(IViewport viewport)
     {
         if (Copies.TryGetValue(viewport, out Copy? c)) c.Stale = true;
@@ -111,6 +134,7 @@ internal static class Plumes
     /// <summary>Once per frame, outside rendering: one renderer copy per open feed, at its current size.</summary>
     public static void Prepare()
     {
+        _feedsWatch = Enabled && Feeds.Open.Count > 0;
         if (_failed) return;
         try
         {

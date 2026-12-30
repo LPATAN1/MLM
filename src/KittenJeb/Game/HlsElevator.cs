@@ -282,6 +282,17 @@ internal static class HlsElevator
         return "";
     }
 
+    /// <summary>To a place under the airlock given in clip seconds, on its cables and never on the ropes: down into the tower's access arm (Crew.BoardOps).</summary>
+    public static string LowerTo(Vehicle v, double clip)
+    {
+        if (Find(v) == null) return "no elevator";
+        if (HlsRope.Active(v)) return "it hangs on its ropes";
+        if (Time(v) < DeployTime - 0.05) return "deploy it first";
+        Go(v, System.Math.Clamp(clip, DeployTime, DeployTime + LiftMax), false);
+        Log.Info(FormattableString.Invariant($"'{v.Id}': HLS elevator to {clip - DeployTime:0.00} m under the airlock"));
+        return "";
+    }
+
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (bool, bool)> CageCache = new();
 
     /// <summary>(the cage stowed in the airlock, its hull ramp down) as of the last frame, for the physics step (HlsDecks).</summary>

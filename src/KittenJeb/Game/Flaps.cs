@@ -39,6 +39,8 @@ internal static class Flaps
         public double AutoAt = double.NegativeInfinity;
         public long AutoFrame = long.MinValue;
         public bool ManualDeploy;
+        /// <summary>Flaps that are stuck, and at which angle (Poll.Flaws).</summary>
+        public readonly System.Collections.Concurrent.ConcurrentDictionary<int, double> Held = new();
         public volatile Plate[]? Physics;
         /// <summary>Hull lift of a Starship ship (invalid = none).</summary>
         public HullModel Hull;
@@ -253,6 +255,7 @@ internal static class Flaps
         if (!auto) ManualCommands(vehicle, st);
         else
             for (int i = 0; i < st.Units.Length; i++) st.Units[i].Command = st.AutoAngles![i];
+        foreach (var (i, stuck) in st.Held) if (i < st.Units.Length) st.Units[i].Command = stuck;
         double3 com = vehicle.CenterOfMassAsmb;
         var plates = new Plate[st.Units.Length];
         for (int i = 0; i < st.Units.Length; i++)

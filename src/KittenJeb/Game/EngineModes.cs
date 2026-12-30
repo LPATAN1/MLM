@@ -148,12 +148,13 @@ internal static class EngineModes
     }
 
     /// <summary>An engine's place in the cluster, for the pictures of it: across the hull, its ring (3: the ship's sea-level ones, 4: its vacuum ones), and what it does (0 out, 1 off, 2 burning).</summary>
-    public readonly record struct Dot(float Y, float Z, int Ring, int State);
+    public readonly record struct Dot(float Y, float Z, int Ring, int State, bool Doubt = false);          // Doubt: the checks found something on it and it still works
 
     /// <summary>Every engine of the booster's cluster, or of the ship once it flies alone; empty for anything else.</summary>
     public static void Dots(Vehicle v, bool burning, List<Dot> into)
     {
         into.Clear();
+        var odd = Poll.Flaws.Doubted(v);
         try
         {
             var span = v.Parts.Modules.Get<EngineController>();
@@ -165,13 +166,19 @@ internal static class EngineModes
                 foreach (Rocket r in All(e))
                 {
                     var p = r.Parent.PositionVehicleAsmb;
-                    into.Add(new Dot((float)p.Y, (float)p.Z, ring, HealthOf(r) <= 0 ? 0 : burning && e.IsActive && Array.IndexOf(e.Rockets, r) >= 0 ? 2 : 1));
+                    into.Add(new Dot((float)p.Y, (float)p.Z, ring, HealthOf(r) <= 0 ? 0 : burning && e.IsActive && Array.IndexOf(e.Rockets, r) >= 0 ? 2 : 1, odd.Contains(r)));
                 }
             }
         }
         catch { into.Clear(); }
-        if (into.Exists(d => d.Ring == 1)) return;
+        if (!into.Exists(d => d.Ring == 1)) ShipDots(v, burning, into);
+    }
+
+    /// <summary>The ship's own engines, also with the booster still under it.</summary>
+    public static void ShipDots(Vehicle v, bool burning, List<Dot> into)
+    {
         into.Clear();
+        var odd = Poll.Flaws.Doubted(v);
         try
         {
             var span = v.Parts.Modules.Get<EngineController>();
@@ -183,7 +190,7 @@ internal static class EngineModes
                 foreach (Rocket r in All(e))
                 {
                     var p = r.Parent.PositionVehicleAsmb;
-                    into.Add(new Dot((float)p.Y, (float)p.Z, vac ? 4 : 3, HealthOf(r) <= 0 ? 0 : burning && e.IsActive && ShareOf(r) > 0 ? 2 : 1));
+                    into.Add(new Dot((float)p.Y, (float)p.Z, vac ? 4 : 3, HealthOf(r) <= 0 ? 0 : burning && e.IsActive && ShareOf(r) > 0 ? 2 : 1, odd.Contains(r)));
                 }
             }
         }
@@ -344,10 +351,10 @@ internal static class EngineModes
     }
 
     /// <summary>A Raptor of the ship: one engine, one part.</summary>
-    private static bool ShipRaptor(EngineController e) => Ring(e) < 0 && e.Parent?.FullPart?.Template.Id.StartsWith("KJV3_R3", StringComparison.Ordinal) == true;
+    internal static bool ShipRaptor(EngineController e) => Ring(e) < 0 && e.Parent?.FullPart?.Template.Id.StartsWith("KJV3_R3", StringComparison.Ordinal) == true;
 
     /// <summary>One that burns goes out for good, of the booster or of the ship. Its number from 1, 0 = none to take.</summary>
-    public static int Fail(Vehicle v, Random rnd, double chance = double.NaN)
+    public static int Fail(Vehicle v, Random rnd, Func<Rocket, double>? chance = null)
     {
         int number = 0, first = 0;
         var lit = new List<(Rocket r, int n)>();
@@ -358,8 +365,8 @@ internal static class EngineModes
                 if (Ring(span[i]) >= 0 || ShipRaptor(span[i]))
                     foreach (Rocket r in All(span[i])) { number++; if (span[i].IsActive && HealthOf(r) > 0 && Array.IndexOf(span[i].Rockets, r) >= 0) lit.Add((r, number)); }
             if (lit.Count == 0) return 0;
-            if (double.IsNaN(chance)) { var one = lit[rnd.Next(lit.Count)]; Out(v, one.r); RaptorFx.Burst(one.r); return one.n; }
-            foreach (var (r, n) in lit) if (rnd.NextDouble() < chance) { Out(v, r); RaptorFx.Burst(r); first = first == 0 ? n : first; }
+            if (chance == null) { var one = lit[rnd.Next(lit.Count)]; Out(v, one.r); RaptorFx.Burst(one.r); return one.n; }
+            foreach (var (r, n) in lit) if (rnd.NextDouble() < chance(r)) { Out(v, r); RaptorFx.Burst(r); first = first == 0 ? n : first; }
         }
         catch (Exception ex) { Log.Debug($"engine out: {ex.Message}"); }
         return first;

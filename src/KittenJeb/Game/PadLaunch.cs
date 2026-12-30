@@ -39,7 +39,7 @@ internal static class PadLaunch
     internal static double Behind(double last, double now) => double.IsNaN(last) || now - last <= MaxStep ? 0 : now - last - MaxStep;
 
     /// <summary>Real time from the first click.</summary>
-    private static void StopWarp(Vehicle v)
+    internal static void StopWarp(Vehicle v)
     {
         try
         {
@@ -120,6 +120,7 @@ internal static class PadLaunch
             if (s.Sqd == null && p.Template.Id.StartsWith(Sqd, StringComparison.Ordinal)) s.Sqd = p;
         }
         s.T0 = KsaBridge.Now + CountdownSeconds;
+        Radio.RadioOps.Say("launch");
         s.Step = 0;
         s.Released = false;
         s.Last = KsaBridge.Now;
@@ -165,9 +166,11 @@ internal static class PadLaunch
         if (!States.TryGetValue(v, out var s) || double.IsNaN(s.T0)) return;
         s.T0 = double.NaN;
         s.Status = "countdown aborted";
+        Radio.RadioOps.Off();
         if (s.Mount != null) PadEffects.Set(s.Mount, "pad_deluge", false);
         if (s.Mount != null) PadEffects.Set(s.Mount, "pad_trench", false);
         Log.Info($"'{v.Id}': PADB countdown aborted");
+        Crew.BoardOps.TellOff(v);
     }
 
     private static void Drive(Part? p, string clip, double to)
@@ -175,6 +178,17 @@ internal static class PadLaunch
         if (p == null) return;
         try { Tower.Drive(p, clip, to); }
         catch (Exception ex) { Log.Warn($"PADB: {p.Template.Id} {clip}: {ex.Message}"); }
+    }
+
+    /// <summary>The chopsticks out of the stack's way.</summary>
+    internal static void OpenArms(Vehicle v)
+    {
+        if (Tower.MechazillaOf(v) is not { } mz) return;
+        double was = Tower.Current(mz, "ArmLeft");
+        Drive(mz, "ArmLeft", GroundCrew.ArmsLogic.LaunchOpen);
+        Drive(mz, "ArmRight", GroundCrew.ArmsLogic.LaunchOpen);
+        if (Tower.Current(mz, "Lift") > 0.2) Drive(mz, "Lift", 0.185);          // left low, wide open they would stand in the ship's umbilical arm: up to the catch height
+        Log.Info(System.FormattableString.Invariant($"'{v.Id}': PADB chopsticks wide open for the launch (from {was:0.000} to {GroundCrew.ArmsLogic.LaunchOpen:0.000})"));
     }
 
     /// <summary>Main thread, every vehicle.</summary>
@@ -216,14 +230,7 @@ internal static class PadLaunch
                 Drive(s.Sqd, "Slew", 0);
                 Drive(s.Sqd, "Deck", 1);
                 Drive(s.Sqd, "Plate", 0);
-                if (Tower.MechazillaOf(v) is { } mz)
-                {
-                    double was = Tower.Current(mz, "ArmLeft");
-                    Drive(mz, "ArmLeft", GroundCrew.ArmsLogic.LaunchOpen);
-                    Drive(mz, "ArmRight", GroundCrew.ArmsLogic.LaunchOpen);
-                    if (Tower.Current(mz, "Lift") > 0.2) Drive(mz, "Lift", 0.185);          // left low, wide open they would stand in the ship's umbilical arm: up to the catch height
-                    Log.Info(System.FormattableString.Invariant($"'{v.Id}': PADB chopsticks wide open for the launch (from {was:0.000} to {GroundCrew.ArmsLogic.LaunchOpen:0.000})"));
-                }
+                OpenArms(v);
                 s.Step = 1;
                 s.Status = "pad connected";
             }
@@ -255,14 +262,14 @@ internal static class PadLaunch
             if (s.Step == 4 && tm <= 3 && tm > -20 && !ArmsClear(v)) s.Status = "waiting for the chopsticks to open";
             else if (s.Step == 4 && tm <= 3)
             {
-                if (!ArmsClear(v)) { s.T0 = double.NaN; s.Status = "the chopsticks did not open - countdown stopped"; Econ.Money.Say($"'{v.Id}' stays on the pad: the tower's arms did not open.", false); if (s.Mount != null) { PadEffects.Set(s.Mount, "pad_trench", false); PadEffects.Set(s.Mount, "pad_deluge", false); } Log.Warn($"'{v.Id}': PADB {s.Status}"); return; }
+                if (!ArmsClear(v)) { s.T0 = double.NaN; s.Status = "the chopsticks did not open - countdown stopped"; Econ.Money.Say($"'{v.Id}' stays on the pad: the tower's arms did not open.", false); Crew.BoardOps.TellOff(v); if (s.Mount != null) { PadEffects.Set(s.Mount, "pad_trench", false); PadEffects.Set(s.Mount, "pad_deluge", false); } Log.Warn($"'{v.Id}': PADB {s.Status}"); return; }
                 s.Step = 5;
                 s.IgnitionAt = now;
                 s.Status = "ignition";
                 var ap = Autopilots.For(v);
                 bool ok = ap.Engage(DriverKind.Ascent);
                 Log.Info($"'{v.Id}': PADB T-3 ignition - ascent {(ok ? "engaged" : "refused: " + ap.Ascent.Status)}");
-                if (!ok) { s.T0 = double.NaN; s.Status = "ascent refused: " + ap.Ascent.Status; }
+                if (!ok) { s.T0 = double.NaN; s.Status = "ascent refused: " + ap.Ascent.Status; Crew.BoardOps.TellOff(v); }
             }
             if (s.Step == 5)
             {
@@ -344,7 +351,7 @@ internal static class PadLaunch
     }
 
     /// <summary>Both chopsticks stand wide open (or the tower has none).</summary>
-    private static bool ArmsClear(Vehicle v)
+    internal static bool ArmsClear(Vehicle v)
     {
         if (Tower.MechazillaOf(v) is not { } mz) return true;
         foreach (string c in new[] { "ArmLeft", "ArmRight" }) if (Tower.Current(mz, c) > GroundCrew.ArmsLogic.LaunchOpen + 0.03) return false;          // no such clip: NaN, nothing to wait for
@@ -360,7 +367,7 @@ internal static class PadLaunch
 
     /// <summary>Main engines: total thrust (N), whether all 33 burn at >= 95 % of their rated thrust, and how many
     /// burn (RCS-sized jets ignored).</summary>
-    private static (double thrust, bool full, int burning) Thrust(Vehicle v)
+    internal static (double thrust, bool full, int burning) Thrust(Vehicle v)
     {
         double total = 0;
         int burning = 0, atFull = 0;
@@ -399,6 +406,7 @@ internal static class PadLaunch
             s.LiftoffAt = KsaBridge.Now;
             HlsScreens.LiftoffAt = KsaBridge.Now;
             Econ.Fleet.Liftoff(v.Id);
+            Radio.RadioOps.Say("liftoff");
             PartFailureLog.Watch(v);     // CONTACT lines: which of the stack's parts touches the pad
             Log.Info($"'{v.Id}': PADB liftoff - the vehicle left the launch mount");
         }

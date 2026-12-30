@@ -137,6 +137,7 @@ internal static class Starlink
         seq.Door.TimeGoal = seq.Door.Shared.Duration;
         seq.Next = KsaBridge.Now + Math.Max(seq.Door.Shared.Duration, 1) + 1;
         seq.Status = "opening the PEZ door";
+        Radio.RadioOps.Say("deploy");
     }
 
     /// <summary>A KittenJeb autopilot is flying the ship: its attitude is left alone (released in that attitude).</summary>
@@ -366,6 +367,7 @@ internal static class Starlink
         {
             case Phase.Opening:
                 seq.Phase = Phase.Deploying;
+                Radio.RadioOps.Say("door");
                 seq.Next = now;
                 return;
 
@@ -382,6 +384,7 @@ internal static class Starlink
                 if (next == null)
                 {
                     seq.Phase = Phase.Closing;
+                    if (seq.Deployed > 0) Radio.RadioOps.Say("allout");
                     seq.Next = now + 20;   // the last one clear of the slot
                     seq.Status = $"{seq.Deployed} deployed, closing the door";
                     return;
@@ -618,6 +621,7 @@ internal static class Starlink
         if (sat.Tree?.OwningVehicle != created && !created.Parts.Contains(sat)) return false;
         seq.Pending = null;
         seq.Deployed++;
+        if (seq.Deployed == 1) Radio.RadioOps.Say("firstout");
         Out.Add((original, created));
         var cfg = Config.Current.Starship;
         double now = KsaBridge.Now;

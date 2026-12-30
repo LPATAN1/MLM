@@ -321,9 +321,12 @@ internal static partial class HlsPark
     {
         if (Universe.CurrentSystem == null) return;
         WarpPilot.Tick();
+        Notices.Tick();
+        Radio.RadioOps.Tick();
         StarbaseTowers.Tick();
         try { GroundCrew.GroundOps.Tick(); } catch (Exception ex) { Log.Error("ground", ex); }
         Starfactory.PlantOps.Tick();
+        GroundCrew.TestOps.Tick();
         MissionMenu.Tick();
         try { Econ.Money.Tick(); } catch (Exception ex) { Log.Debug($"money: {ex.Message}"); }
         PadQuality.Tick();

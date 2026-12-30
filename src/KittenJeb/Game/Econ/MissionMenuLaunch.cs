@@ -7,6 +7,7 @@ using KittenJeb.Game.Base;
 using KittenJeb.Game.Econ;
 using KittenJeb.Util;
 using KSA;
+using KittenJeb.Game.Crew;
 using static KittenJeb.Game.Base.HudKit;
 using Col = KittenJeb.Game.Base.Col;
 using Cargo = KittenJeb.Game.Econ.Cargo;
@@ -245,7 +246,25 @@ internal static partial class MissionMenu
             if (_backUsd > 0) { string r = $"{Money.Str(_backUsd)} back from the pads"; Txt(dl, V(right - W(r, 12), by + 18), Dim, r, 12); right -= W(r, 12) + 16; }
         }
         if (msg != null) Txt(dl, V(a.X + 200, by + 16), Busy ? White : _status.StartsWith("Ready", StringComparison.Ordinal) || _status.EndsWith("again.", StringComparison.Ordinal) ? Good : Grey, Fit(msg, right - a.X - 210, 13), 13);
-        BigButton(dl, sa, sb, "Set up", any && !Busy && CanSetUp, true, Start);
+        // two presses, not a double click: it takes the money and clears the pads (user 12-27: a stack appeared "por la cara", without touching anything)
+        if (_sureUntil > 0 && wall > _sureUntil) _sureUntil = 0;
+        bool sure = _sureUntil > 0;
+        BigButton(dl, sa, sb, sure ? "Press again to build" : "Set up", any && !Busy && CanSetUp, true, () =>
+        {
+            if (!SecondPress(ref _sureUntil, wall)) return;
+            Log.Info(FormattableString.Invariant($"mission menu: 'Set up' pressed twice, mouse at {_m.X:0},{_m.Y:0}"));
+            Start();
+        });
+    }
+
+    private static double _sureUntil;
+    /// <summary>True for the second press: at least 0.4 s after the first (a double click is one press) and within 4 s of it.</summary>
+    internal static bool SecondPress(ref double until, double now)
+    {
+        if (until <= 0 || now > until) { until = now + 4; return false; }
+        if (now < until - 3.6) return false;
+        until = 0;
+        return true;
     }
 
     private static void PadCard(ImDrawListPtr dl, int pad, float2 a, float2 b)
@@ -263,7 +282,7 @@ internal static partial class MissionMenu
         // the rocket: what the mouse is over is marked, a click opens its list and goes near it; again, back to all of it
         float2 ra = V(a.X + 6, a.Y + 44), rb = V(a.X + 180, b.Y - 6);
         int look = m == null ? 0 : View[pad];
-        float2 aim = Aim(look, m?.Upper ?? Fleet.Upper.None, rb.Y - ra.Y);
+        float2 aim = Aim(look == 3 ? 1 : look, m?.Upper ?? Fleet.Upper.None, rb.Y - ra.Y);
         float step = 1 - MathF.Exp(-9 * Math.Clamp(ImGui.GetIO().DeltaTime, 0, 1));
         Eye[pad] = Eye[pad].Y <= 0 ? aim : Eye[pad] + (aim - Eye[pad]) * step;
         int over = -1;
@@ -277,15 +296,17 @@ internal static partial class MissionMenu
 
         // the three choices, and the list of the open one
         float x0 = a.X + 186, x1 = b.X - 12, y = a.Y + 48;
-        for (int k = 0; k < 3; k++)
+        bool crew = TakesCrew(pad);
+        if (!crew && View[pad] == 3) View[pad] = 0;
+        for (int k = 0; k < (crew ? 4 : 3); k++)
         {
             float2 p = V(x0, y), q = V(x1, y + 44);
             bool on = View[pad] == k, live = k == 0 || m != null, hov = live && In(p, q);
             if (on) { Rect(dl, p, q, new Col(78, 160, 255, 30)); Rect(dl, p, V(p.X + 2, q.Y), Blue); } else if (hov) Rect(dl, p, q, Card);
             Craft? c = k == 1 ? Fleet.Named(PickS[pad]) : k == 2 ? Fleet.Named(PickB[pad]) : null;
-            string head = k == 0 ? "MISSION" : k == 1 ? "SHIP" : "BOOSTER";
-            string val = k == 0 ? (craft.Length == 0 ? "Tower only" : Title(craft, SatsOn(pad))) : m == null ? "-" : c != null ? c.Name : "New " + (k == 1 ? NewS[pad] : NewB[pad]);
-            string side = k == 0 || m == null ? "" : c != null ? (c.Flights == 0 ? "never flown" : Flights(c.Flights)) : Money.On ? Money.Str(k == 1 ? Fleet.PriceOf(m.Value.Upper) : Fleet.Booster) : "";
+            string head = k == 0 ? "MISSION" : k == 1 ? "SHIP" : k == 2 ? "BOOSTER" : "CREW";
+            string val = k == 3 ? CrewSays(pad) : k == 0 ? (craft.Length == 0 ? "Tower only" : Title(craft, SatsOn(pad))) : m == null ? "-" : c != null ? c.Name : "New " + (k == 1 ? NewS[pad] : NewB[pad]);
+            string side = k == 3 ? $"{CrewOf(pad).Count} of {BoardOps.Most}" : k == 0 || m == null ? "" : c != null ? (c.Flights == 0 ? "never flown" : Flights(c.Flights)) : Money.On ? Money.Str(k == 1 ? Fleet.PriceOf(m.Value.Upper) : Fleet.Booster) : "";
             Txt(dl, V(p.X + 14, p.Y + 5), Dim, head, 12);
             Txt(dl, V(p.X + 14, p.Y + 20), live ? White : Dim, Fit(val, q.X - p.X - 40 - W(side, 13), 16), 16);
             Txt(dl, V(q.X - 12 - W(side, 13), p.Y + 22), c != null ? Good : Grey, side, 13);
@@ -295,7 +316,7 @@ internal static partial class MissionMenu
         dl.AddLine(V(x0, y + 2), V(x1, y + 2), Line, 1);
         float2 la = V(x0, y + 4), lb = V(x1, b.Y - 34);
         if (m == null && View[pad] != 0) View[pad] = 0;
-        if (View[pad] == 0) Missions(dl, pad, la, lb); else CraftList(dl, pad, View[pad] == 2, la, lb);
+        if (View[pad] == 0) Missions(dl, pad, la, lb); else if (View[pad] == 3) CrewList(dl, pad, la, lb, BoardOps.Most, true); else CraftList(dl, pad, View[pad] == 2, la, lb);
         dl.AddLine(V(x0, b.Y - 32), V(x1, b.Y - 32), Line, 1);
         if (Money.On && m != null)
         {

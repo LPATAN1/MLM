@@ -27,7 +27,7 @@ internal static class Patches
         _harmony = new Harmony("com.kittenjeb.flightcomputer");
 
         TickHooked = TryPatch("Vehicle.PrepareWorker", AccessTools.Method(typeof(Vehicle), "PrepareWorker", new[] { typeof(SimStep) }),
-            prefix: nameof(PrepareWorkerPrefix));
+            prefix: nameof(PrepareWorkerPrefix), postfix: nameof(PrepareWorkerPostfix));
 
         RcsHooked = TryPatch("VehicleUpdateState.PrepareFromVehicle",
             AccessTools.Method(typeof(VehicleUpdateState), "PrepareFromVehicle", new[] { typeof(bool), typeof(ManualControlInputs) }),
@@ -162,9 +162,13 @@ internal static class Patches
 
     // ---- Hooks -------------------------------------------------------------------------------------
 
+    /// <summary>KSA has its copy: what the ground crew holds is again where the picture has it.</summary>
+    private static void PrepareWorkerPostfix(Vehicle __instance, KinematicStates? __state) => GroundCrew.GroundHold.Back(__instance, __state);
+
     /// <summary>Runs right before KSA snapshots a vehicle's controls for the next physics step.</summary>
-    private static void PrepareWorkerPrefix(Vehicle __instance, SimStep simStep)
+    private static void PrepareWorkerPrefix(Vehicle __instance, SimStep simStep, out KinematicStates? __state)
     {
+        __state = GroundCrew.GroundHold.Shown(__instance);
         OrderMemo.Apply(false);
         try { GroundCrew.GroundHold.BeforeStep(__instance, simStep.DeltaTime); } catch (Exception ex) { Log.Debug($"ground hold: {ex.Message}"); }
         try { Tower.BeforeStep(__instance); } catch (Exception ex) { Log.Debug($"tower crane: {ex.Message}"); }
@@ -189,6 +193,7 @@ internal static class Patches
             PadEffects.Update(__instance);
             PlumeGround.Update(__instance);
             RaptorFx.Update(__instance);
+            Poll.LaunchPoll.Update(__instance);
             PadLaunch.Update(__instance);
             PadLaunch.CheckRelease(__instance);
             EngineModes.Update(__instance);
@@ -219,12 +224,16 @@ internal static class Patches
         }
     }
 
+    /// <summary>What the player holds down is not for the craft; its engines go on as they were told. Until 375 these went out too, for every craft, whenever the ground's cameras or mission control
+    /// were open: a static fire that was looked at never lit (user 12-28, B32 and S81: "no se ven las llamas"), and a flight watched from the room would have lost its engines.</summary>
+    internal static ManualControlInputs NoKeys(in ManualControlInputs m) => new() { EngineOn = m.EngineOn, EngineThrottle = m.EngineThrottle };
+
     /// <summary>Injects RCS translation commands into the inputs handed to the physics worker.</summary>
     private static void PrepareFromVehiclePrefix(VehicleUpdateState __instance, ref ManualControlInputs manualControlInputs)
     {
         // in the RTS view the keys move the camera (user 11-05: they moved the ship as well)
         // (not an Optimus walking to its order: its forward is ours, not a key - 11-06 "no se mueven cuando estoy en modo RTS")
-        if (GroundCrew.GroundCam.On || StarAntRts.On && !(__instance.ReadOnlyVehicle is KittenEva k && Optimus.Of(k)?.Goal != null)) manualControlInputs = default;
+        if (GroundCrew.GroundCam.On || StarAntRts.On && !(__instance.ReadOnlyVehicle is KittenEva k && Optimus.Of(k)?.Goal != null)) manualControlInputs = NoKeys(manualControlInputs);
         try
         {
             Vehicle v = __instance.ReadOnlyVehicle;

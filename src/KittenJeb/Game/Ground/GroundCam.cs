@@ -15,6 +15,11 @@ internal static class GroundCam
     /// <summary>The transporter being driven, null: only looking.</summary>
     public static Rig? Driven { get; private set; }
     public static string Say = "";
+    /// <summary>Someone the view goes along with, until the keys take it elsewhere.</summary>
+    public static Func<Pt?>? With;
+    /// <summary>Mission control (Control/ControlRoom.cs): the eye itself on the planet, the way it looks and its field of view, instead of the view from above.</summary>
+    public static Func<(double3 at, double3 look, double3 up, double fov)>? Inside { get; private set; }
+    private static float _fovWas;
     private static bool _failed;
     private static double _e, _n, _z = 4, _dist = 130, _head = 1.2, _pitch = 0.75, _last, _opened;
     private static CameraMode _was;
@@ -23,6 +28,23 @@ internal static class GroundCam
     {
         try { h.Patch(AccessTools.Method(typeof(FixedController), "OnFrame", new[] { typeof(IViewport), typeof(double) }), prefix: new HarmonyMethod(typeof(GroundCam), nameof(CameraPrefix))); }
         catch (Exception ex) { _failed = true; Log.Error("ground view: camera hook failed", ex); }
+        // the names KSA writes over the world stood on the room's walls and screens
+        try
+        {
+            h.Patch(AccessTools.Method(typeof(Celestial), "DrawLocationsUi"), prefix: new HarmonyMethod(typeof(GroundCam), nameof(NamesPrefix)));
+            h.Patch(AccessTools.Method(typeof(IOrbiter), "OnDrawUi", new[] { typeof(IOrbiter), typeof(IGameViewport), typeof(string), typeof(ImGuiWindowFlags) }), prefix: new HarmonyMethod(typeof(GroundCam), nameof(NamesPrefix)));
+            // the orbits, with their Ap and Pe: KSA draws them once what the camera goes with is 500 km away, a ship on its way up (user 12-29, over the room's windows)
+            foreach (string m in new[] { "ShouldDrawUiOrLines", "ShouldDrawLines" })
+                h.Patch(AccessTools.Method(typeof(Astronomical), m, new[] { typeof(Astronomical), typeof(IViewport), typeof(Orbit) }), prefix: new HarmonyMethod(typeof(GroundCam), nameof(OrbitsPrefix)));
+        }
+        catch (Exception ex) { Log.Error("ground view: the names stay over the room", ex); }
+    }
+
+    private static bool NamesPrefix() => !(On && Inside != null);
+    private static bool OrbitsPrefix(IViewport inViewport, ref bool __result)
+    {
+        if (!On || Inside == null || inViewport.Mode == CameraMode.Map) return true;
+        return __result = false;
     }
 
     /// <summary>Why it cannot be opened, "" when it can.</summary>
@@ -31,6 +53,7 @@ internal static class GroundCam
 
     public static void Open(double e, double n)
     {
+        Outside();
         if (!On)
         {
             if (WhyNot.Length > 0) return;
@@ -45,6 +68,7 @@ internal static class GroundCam
             _last = _opened = Environment.TickCount64 / 1000.0;
             Log.Info("ground view on");
         }
+        With = null;
         _e = e; _n = n; _z = 4;
         if (_dist < 12) _dist = 40;
         _pitch = Math.Max(_pitch, 0.1);
@@ -59,10 +83,33 @@ internal static class GroundCam
         _z = z; _dist = dist; _head = head; _pitch = pitch; Say = "";
     }
 
+    /// <summary>KSA gives the field of view in radians and takes it in degrees: until 374 the room's zoom stayed on the camera after leaving it.</summary>
+    internal static float Degrees(float rad) => (float)(rad * 180 / Math.PI);
+
+    public static void OpenInside(Func<(double3 at, double3 look, double3 up, double fov)> eye)
+    {
+        Leave();
+        Open(0, 0);
+        if (!On) return;
+        _fovWas = Degrees(Program.MainViewport.GetCamera().GetFieldOfView());
+        Inside = eye;
+    }
+
+    /// <summary>Out of the room: the camera has its own field of view back.</summary>
+    private static void Outside()
+    {
+        if (Inside == null) return;
+        Inside = null;
+        try { if (_fovWas > 1) Program.MainViewport.GetCamera().SetFieldOfView(_fovWas); } catch (Exception ex) { Log.Debug($"ground view: {ex.Message}"); }
+        KittenJeb.Game.Control.ControlRoom.Left();
+    }
+
     public static void Close()
     {
         if (!On) return;
+        Outside();
         Leave();
+        With = null;
         On = false;
         try { Program.MainViewport.SetCameraMode(_was); } catch (Exception ex) { Log.Debug($"ground view: {ex.Message}"); }
         Log.Info("ground view off");
@@ -90,9 +137,21 @@ internal static class GroundCam
 
     private static bool CameraPrefix(FixedController __instance)
     {
-        if (!On || !GroundSite.Ready(out Celestial c)) return true;
+        // only the player's own view: the live pictures have a fixed camera too, and all three showed the room itself (user 12-28: "no va ninguna pantalla de las de video")
+        if (!On || !ReferenceEquals(__instance, ViewportRegistry.MainViewport.FixedController) || !GroundSite.Ready(out Celestial c)) return true;
         try
         {
+            if (Inside is { } eye)
+            {
+                var (p0, l0, u0, fov) = eye();
+                doubleQuat q0 = c.GetCcf2Cce();
+                __instance.Camera.PositionEcl = c.GetPositionEcl() + p0.Transform(q0);
+                double3 r0 = double3.Cross(l0, u0).Normalized();
+                __instance.Camera.LocalRotation = Camera.LookAtRotation(l0.Transform(q0), double3.Cross(r0, l0).Transform(q0));
+                __instance.Camera.SetFieldOfView((float)fov);
+                return false;
+            }
+            if (With?.Invoke() is { } him) { _e = him.E; _n = him.N; }
             GroundSite.Axes(_e, _n, _head, out double3 up, out double3 ahead, out _);
             double3 at = GroundSite.Point(_e, _n, _z), pos = at + up * (_dist * Math.Sin(_pitch)) - ahead * (_dist * Math.Cos(_pitch));
             double3 look = (at - pos).Normalized(), right = double3.Cross(look, up).Normalized();
@@ -104,22 +163,26 @@ internal static class GroundCam
         catch (Exception ex) { Log.Debug($"ground view: {ex.Message}"); return true; }
     }
 
+    /// <summary>How far the view may be taken: the pads, the factory, the road and Massey's (it stopped at the factory: asked for Massey's, it showed a meadow, 12-28).</summary>
+    internal static Pt Keep(Pt p) => new(Math.Clamp(p.E, MasseyAt.E0 - 500, 700), Math.Clamp(p.N, MasseyAt.N0 - 500, 500));
+
     /// <summary>Once a frame, from the drawing: the hands on the keys and the mouse. overUi: the mouse is on a panel.</summary>
     public static void Hands(bool overUi)
     {
         if (!On) return;
-        if (!GroundOps.On || Program.IsEditorOpen || (Program.MainViewport as ViewportBase)?.Mode is { } m && m != CameraMode.Fixed && Environment.TickCount64 / 1000.0 - _opened > 1) { Leave(); On = false; return; }     // the map, a cabin: KSA has the camera
+        if (!GroundOps.On || Program.IsEditorOpen || (Program.MainViewport as ViewportBase)?.Mode is { } m && m != CameraMode.Fixed && Environment.TickCount64 / 1000.0 - _opened > 1) { Leave(); Outside(); On = false; return; }     // the map, a cabin: KSA has the camera
         double wall = Environment.TickCount64 / 1000.0, dt = Math.Clamp(wall - _last, 0, 0.1);
         _last = wall;
+        if (Inside != null) { KittenJeb.Game.Control.ControlRoom.Hands(overUi); return; }
         ImGuiIOPtr io = ImGui.GetIO();
         bool keys = !io.WantCaptureKeyboard;
         double K(ImGuiKey plus, ImGuiKey minus) => !keys ? 0 : (ImGui.IsKeyDown(plus) ? 1 : 0) - (ImGui.IsKeyDown(minus) ? 1 : 0);
         double w = K(ImGuiKey.W, ImGuiKey.S), a = K(ImGuiKey.A, ImGuiKey.D), q = K(ImGuiKey.Q, ImGuiKey.E);
-        if (!overUi && io.MouseWheel != 0) _dist = Math.Clamp(_dist * Math.Pow(0.87, io.MouseWheel), _z > 4 ? 3 : 12, 900);
+        if (!overUi && io.MouseWheel != 0) _dist = Math.Clamp(_dist * Math.Pow(0.87, io.MouseWheel), With != null ? 1.6 : _z > 4 ? 3 : 12, 900);
         if (!overUi && ImGui.IsMouseDown(ImGuiMouseButton.Right))
         {
             _head -= io.MouseDelta.X * 0.005;
-            _pitch = Math.Clamp(_pitch + io.MouseDelta.Y * 0.004, Math.Max(-0.9, -Math.Asin(Math.Clamp((_z - 1.2) / _dist, 0.02, 0.9))), 1.5);
+            _pitch = Math.Clamp(_pitch + io.MouseDelta.Y * 0.004, Math.Max(-0.9, -Math.Asin(Math.Clamp((_z - (With != null ? 0.4 : 1.2)) / _dist, 0.02, 0.9))), 1.5);
         }
         if (Driven is { } r && GroundOps.Yard is { } y)
         {
@@ -133,10 +196,15 @@ internal static class GroundCam
             _e += (r.E - _e) * k; _n += (r.N - _n) * k;
             return;
         }
+        if (With != null)
+        {
+            if (w == 0 && a == 0 && K(ImGuiKey.R, ImGuiKey.F) == 0) { _head += q * 1.2 * dt; return; }
+            With = null; _z = Math.Max(_z, 2);
+        }
         Pt f = Pt.Dir(_head), go = f * w + new Pt(-f.N, f.E) * a;
         double v = 0.8 * Math.Clamp(_dist, 14, 300) * dt;
         _z = Math.Clamp(_z + K(ImGuiKey.R, ImGuiKey.F) * v * 0.6, 2, 90);
-        _e = Math.Clamp(_e + go.E * v, -3400, 700); _n = Math.Clamp(_n + go.N * v, -1700, 500);
+        Pt to = Keep(new Pt(_e + go.E * v, _n + go.N * v)); _e = to.E; _n = to.N;
         _head += q * 1.2 * dt;
     }
 }

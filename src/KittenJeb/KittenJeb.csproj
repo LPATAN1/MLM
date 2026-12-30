@@ -41,12 +41,16 @@
     <Reference Include="Brutal.Memory"><HintPath>$(KsaGameDir)\Brutal.Memory.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Brutal.Logging"><HintPath>$(KsaGameDir)\Brutal.Logging.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Brutal.Strings"><HintPath>$(KsaGameDir)\Brutal.Strings.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Brutal.Fmod"><HintPath>$(KsaGameDir)\Brutal.Fmod.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Brutal.ImGui"><HintPath>$(KsaGameDir)\Brutal.ImGui.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Brutal.ImGui.Abstractions"><HintPath>$(KsaGameDir)\Brutal.ImGui.Abstractions.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Brutal.Vulkan"><HintPath>$(KsaGameDir)\Brutal.Vulkan.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Brutal.Vulkan.Abstractions"><HintPath>$(KsaGameDir)\Brutal.Vulkan.Abstractions.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Brutal.Glfw"><HintPath>$(KsaGameDir)\Brutal.Glfw.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Brutal.Localization"><HintPath>$(KsaGameDir)\Brutal.Localization.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Brutal.Gltf"><HintPath>$(KsaGameDir)\Brutal.Gltf.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Brutal.Render.Mesh"><HintPath>$(KsaGameDir)\Brutal.Render.Mesh.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Brutal.Render.Common"><HintPath>$(KsaGameDir)\Brutal.Render.Common.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Planet.Core"><HintPath>$(KsaGameDir)\Planet.Core.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Planet.Render.Core"><HintPath>$(KsaGameDir)\Planet.Render.Core.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="CommunityToolkit.HighPerformance"><HintPath>$(KsaGameDir)\CommunityToolkit.HighPerformance.dll</HintPath><Private>false</Private></Reference>

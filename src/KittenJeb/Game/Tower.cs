@@ -92,6 +92,8 @@ internal static class Tower
         public double HoldAt = double.NaN;       // pinned since
         public double ShutL = double.NaN, ShutR = double.NaN;   // the arms as they shut on it
         public double LiftRef = double.NaN, HeightRef;          // where the carriage and the vehicle stood when it began to ride with it
+        public bool ByOrigin;                                   // HeightRef is of its assembly's origin (366), not of its centre of mass, which moves as its tanks are emptied
+        public double ComUp = double.NaN;                       // its centre of mass over that origin when BottomOffset was read
         public bool Riding;                       // settling: let go onto the rails, riding them down    // settling: where the landing rails are sent (1 up, 0 down)
     }
 
@@ -715,7 +717,7 @@ internal static class Tower
         if (!secured || since < rideAfter || !HeldPins.TryGetValue(q.Held, out var pin) || !pin.Has || !(pin.Height > 0)) return false;
         Vec3 up = KsaBridge.V(tower.Orbit.StateVectors.PositionCci).Normalized();
         Vec3 travelW = KsaBridge.V(ci.Trolley.Transform(mz.Asmb2VehicleAsmb).Transform(tower.GetBody2Cci()));
-        if (double.IsNaN(q.LiftRef)) { q.LiftRef = tr; q.HeightRef = pin.Height; }
+        if (double.IsNaN(q.LiftRef) || !q.ByOrigin) { q.LiftRef = tr; q.HeightRef = pin.Height; q.ByOrigin = true; }
         double want = q.HeightRef + Vec3.Dot(travelW, up) * (tr - q.LiftRef);
         speed.Value = System.Math.Clamp((want - pin.Height) / 0.15, -10, 10);
         if (System.Math.Abs(want - pin.Height) < 0.002) speed.Value = 0;
@@ -726,13 +728,32 @@ internal static class Tower
             if (st.Mount != null)
             {
                 Vec3 d = at - MountTop(tower, st.Mount);
-                double h = Vec3.Dot(d, up) - q.BottomOffset;
+                double h = Vec3.Dot(d, up) - Bottom(q, up);
                 if (h <= 0.1 && h > -3 && d.RejectFrom(up).Length < 2) onto = "the launch mount";
             }
-            if (onto == null && q.Held.GetRadarAltitude() - q.BottomOffset < 0.1) onto = "the ground";
+            if (onto == null && q.Held.GetRadarAltitude() - Bottom(q, up) < 0.1) onto = "the ground";
             if (onto != null) { Release(tower, st, q, "set down on " + onto); return true; }
         }
         return false;
+    }
+
+    /// <summary>From its centre of mass to its lowest point: read as it was caught, and that centre moves as what is left in its tanks is vented.</summary>
+    private static double Bottom(Sequence q, Vec3 up)
+    {
+        double c = Vec3.Dot(KsaBridge.V(q.Held.CenterOfMassAsmb.Transform(q.Held.GetBody2Cci())), up);
+        if (double.IsNaN(q.ComUp)) q.ComUp = c;
+        return q.BottomOffset + c - q.ComUp;
+    }
+
+    /// <summary>What hangs at rest in the arms of any tower, and may be emptied there.</summary>
+    internal static IEnumerable<Vehicle> AtRest()
+    {
+        foreach (Vehicle t in Known())
+        {
+            if (!States.TryGetValue(t, out var st) || st.Seq is not { } q || !Rests(q)) continue;
+            Bottom(q, KsaBridge.V(t.Orbit.StateVectors.PositionCci).Normalized());          // from here on its centre of mass moves
+            yield return q.Held;
+        }
     }
 
     /// <summary>Metres one arm's end moves at the hull for a whole clip (the table's gap is both arms': 73.5 m per unit round the catch).</summary>
@@ -898,7 +919,7 @@ internal static class Tower
                 double sign = Vec3.Dot(travelW, up) < 0 ? 1 : -1;       // +fraction goes down
                 Vec3 top = MountTop(tower, st.Mount!);
                 Vec3 held = KsaBridge.V(q.Held.Orbit.StateVectors.PositionCci);
-                double hAbove = Vec3.Dot(held - top, up) - q.BottomOffset;
+                double hAbove = Vec3.Dot(held - top, up) - Bottom(q, up);
                 double lateral = (held - top).RejectFrom(up).Length;
                 if (lateral > 6)
                 {
@@ -967,7 +988,8 @@ internal static class Tower
     {
         public bool Has;
         public double3 Pos;
-        public double Height;      // distance to the planet's centre (read by the game thread; Pos is the physics thread's)
+        public double Height;      // its assembly's origin to the planet's centre (read by the game thread; Pos is the physics thread's)
+        public double3 Com;        // its centre of mass (assembly) that Pos is the place of
         public System.Numerics.Quaternion Rot;
         public CatchSeat? Seat;
     }
@@ -1129,6 +1151,9 @@ internal static class Tower
     /// <summary>An engine of its own is lit. Not the engine switch alone: the pad keeps the switch and the throttle of the rocket that left it, for good, and with that it was never kept
     /// straight nor still (S61_1, user 12-27: "el pad se mueve un poco, si pongo warp se nota aun mas").</summary>
     internal static bool Burning(Vehicle v) => KsaBridge.EngineThrusting(v) && KsaBridge.EngineStatus(v).active > 0;
+
+    /// <summary>Where a centre of mass is once it has moved inside a hull that stays where it is.</summary>
+    internal static double3 Moved(double3 pos, double3 was, double3 now, doubleQuat rot) => pos + (now - was).Transform(rot);
 
     private static doubleQuat FromBepu(System.Numerics.Quaternion q) => new(q.X, q.Y, q.Z, q.W);
 
@@ -1492,11 +1517,13 @@ internal static class Tower
                         continue;
                     }
                     double3 seatV = double3.Zero, seatW = double3.Zero;
+                    double3 hcom = double3.Unpack(kv.Value.GetNewProps().CenterOfMassAsmb);
                     double3 hcur = ho.PositionBub + new double3(hb.Pose.Position.X, hb.Pose.Position.Y, hb.Pose.Position.Z);
                     if (!pin.Has)
                     {
                         pin.Pos = hcur;
                         pin.Rot = hb.Pose.Orientation;
+                        pin.Com = hcom;
                         pin.Has = true;
                         if (pin.Seat is { Begun: true }) pin.Seat.Leave();
                         else pin.Seat?.Begin(hcur, FromBepu(pin.Rot), new double3(hb.Velocity.Linear.X, hb.Velocity.Linear.Y, hb.Velocity.Linear.Z) + ho.VelocityBub - double3.Cross(hom, hcur), new double3(hb.Velocity.Angular.X, hb.Velocity.Angular.Y, hb.Velocity.Angular.Z) - hom);
@@ -1521,6 +1548,8 @@ internal static class Tower
                         }
                         double plen = System.Math.Max(System.Math.Sqrt(pin.Pos.X * pin.Pos.X + pin.Pos.Y * pin.Pos.Y + pin.Pos.Z * pin.Pos.Z), 1);
                         if (hdt > 0) pin.Pos += pin.Pos * (hv.Value * hdt / plen);       // lowering (up +)
+                        // as the pad's pin: it holds the centre of mass, and vented that one moves inside the hull, which stays where it is (366)
+                        if (hcom != pin.Com) { pin.Pos = Moved(pin.Pos, pin.Com, hcom, FromBepu(pin.Rot)); pin.Com = hcom; }
                         if (pin.Seat is { Done: false } seat)
                         {
                             doubleQuat at = FromBepu(pin.Rot);
@@ -1531,8 +1560,8 @@ internal static class Tower
                         hb.Pose.Position = new Vector3((float)hlocal.X, (float)hlocal.Y, (float)hlocal.Z);
                         hb.Pose.Orientation = pin.Rot;
                     }
-                    pin.Height = System.Math.Sqrt(pin.Pos.X * pin.Pos.X + pin.Pos.Y * pin.Pos.Y + pin.Pos.Z * pin.Pos.Z);
-                    double3 upv = pin.Pos * (1.0 / System.Math.Max(pin.Height, 1));
+                    pin.Height = (pin.Pos - hcom.Transform(FromBepu(pin.Rot))).Length();
+                    double3 upv = pin.Pos * (1.0 / System.Math.Max(pin.Pos.Length(), 1));
                     double3 hvel = double3.Cross(hom, pin.Pos) + upv * hv.Value + seatV;
                     if (pin.Seat != null) hvel -= ho.VelocityBub;
                     hb.Awake = true;
@@ -1622,7 +1651,7 @@ internal static class Tower
                     }
                     // the pin holds the centre of mass: filled or emptied that one moves, and the whole pad went with it (12-26: 0.77 m up as the stack was emptied)
                     double3 com = double3.Unpack(kv.Value.GetNewProps().CenterOfMassAsmb);
-                    if (com != st.PinCom) { st.PinPos += (com - st.PinCom).Transform(FromBepu(st.PinRot)); st.PinCom = com; }
+                    if (com != st.PinCom) { st.PinPos = Moved(st.PinPos, st.PinCom, com, FromBepu(st.PinRot)); st.PinCom = com; }
                     double3 local = st.PinPos - origin.PositionBub;
                     body.Pose.Position = new Vector3((float)local.X, (float)local.Y, (float)local.Z);
                     body.Pose.Orientation = st.PinRot;

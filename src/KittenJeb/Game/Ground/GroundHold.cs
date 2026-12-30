@@ -38,6 +38,7 @@ internal static class GroundHold
 
     public static bool Any => _held.Count > 0;
     public static bool Is(Vehicle? v) => v != null && _held.Count > 0 && _held.ContainsKey(v);
+    public static IEnumerable<Vehicle> All => _held.Keys;
     public static Body? BodyOf(Vehicle v) => _held.TryGetValue(v, out Entry? e) ? e.B : Body.Of(v);
 
     /// <summary>Main thread: where it is to be. Held from now on. `soon`: where after a step of so many seconds, for what the arms move.</summary>
@@ -88,6 +89,14 @@ internal static class GroundHold
         }
         return default;
     }
+
+    /// <summary>
+    /// Where a held vehicle is in the picture, before BeforeStep sends it on. KSA's camera places every vehicle near the one it follows by the difference of their states (Camera.GetPositionEgo), so with the
+    /// followed one already at its next place the launch mount, the booster on it and the towers were drawn off by what the transporter runs in a step: metres under warp, the grass to be seen
+    /// beside the mount (user 12-30, S83 on SPMT 2 at x600). KSA takes its copy in PrepareWorker; after that the vehicle's own state goes back (Back) until the step is done.
+    /// </summary>
+    public static KinematicStates? Shown(Vehicle v) => Is(v) ? v.KinematicStates : null;
+    public static void Back(Vehicle v, KinematicStates? was) { if (was is { } k) { PhysicsStates ps = v.GetPhysicsStatesMutable(); ps.Kinematic = k; } }
 
     /// <summary>Before KSA copies the vehicle for its next step.</summary>
     public static void BeforeStep(Vehicle v, double dt)

@@ -24,7 +24,7 @@ namespace KittenPlasma;
 internal static unsafe class FxRenderer
 {
     private const int Layers = 3;
-    private const int SlotsPerFrame = 8;
+    private const int SlotsPerFrame = 12;   // (two a view: the main one and the live cameras, 393)
     private const int MaxVehicles = 8;
     private static readonly ByteSize32 Stride = new(1024u);   // FxBlock is 544 bytes since the ground fire
     /// <summary>Streak anchors and vapour clouds per slot (32 bytes each): 32 KB, aligned for any storage offset rule.</summary>
@@ -92,6 +92,9 @@ internal static unsafe class FxRenderer
         h.Patch(build, postfix: new HarmonyMethod(typeof(FxRenderer), nameof(BuildPostfix)));
         if (rebuild != null) h.Patch(rebuild, postfix: new HarmonyMethod(typeof(FxRenderer), nameof(RebuildPostfix)));
         h.Patch(write, postfix: new HarmonyMethod(typeof(FxRenderer), nameof(WritePostfix)));
+        // the live cameras (KittenCam, KSA's own windows): KSA draws no particles there; their translucent pass is the same moment of the picture
+        try { h.Patch(AccessTools.Method(typeof(SuperMeshRenderSystem), "RenderTranslucencyPass"), postfix: new HarmonyMethod(typeof(FxRenderer), nameof(CameraPostfix))); }
+        catch (Exception ex) { Log.Error("no effects in the live cameras", ex); }
         var exhaust = AccessTools.Method(typeof(VolumetricExhaustRenderer), nameof(VolumetricExhaustRenderer.Render));
         _exInstances = AccessTools.Field(typeof(VolumetricExhaustRenderer), "_instances");
         _exCount = AccessTools.Field(typeof(VolumetricExhaustRenderer), "_instanceCount");
@@ -549,6 +552,27 @@ internal static unsafe class FxRenderer
         DrawMs += ((System.Diagnostics.Stopwatch.GetTimestamp() - t) * 1000.0 / System.Diagnostics.Stopwatch.Frequency - DrawMs) * 0.05;
     }
 
+    // ---- the live cameras (user 12-30: no re-entry gas, no Raptor glow, nothing at the pad in a static fire)
+    private static bool _camOff;
+    private static int _camDrawn, _camFar;
+    private static double _camMs, _camLogAt = double.NegativeInfinity;
+
+    /// <summary>A secondary view our pipelines can draw in.</summary>
+    private static bool IsCamera(IViewport v) => !_camOff && !v.IsMain() && v is IGameViewport && !v.Is(ViewportType.ReflectionProbe) && v.HasAny(ViewportOptionFlags.RenderAtmosphere)
+        && v.OffscreenTarget is { ColorImage: not null, DepthImage: not null } t && t.Samples == Program.OffscreenTarget.Samples && t.ColorFormat == Program.OffscreenTarget.ColorFormat;
+
+    private static void CameraPostfix(IViewport viewport, CommandBuffer commandBuffer)
+    {
+        if (!_ready || _failed || !IsCamera(viewport)) return;
+        long t = System.Diagnostics.Stopwatch.GetTimestamp();
+        Draw(commandBuffer, viewport, Program.Instance.ResourceFrameIndex);
+        _camMs += (System.Diagnostics.Stopwatch.GetTimestamp() - t) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+        double now = Environment.TickCount64 / 1000.0;
+        if (_camDrawn == 0 || now - _camLogAt < 30) return;
+        Log.Info(FormattableString.Invariant($"FX in the live cameras: {_camDrawn} pictures, {_camFar} with steam behind a plume, {_camMs / _camDrawn:0.00} ms each to record"));
+        _camLogAt = now; _camDrawn = _camFar = 0; _camMs = 0;
+    }
+
     /// <summary>What recording the effects takes a view, smoothed.</summary>
     public static double DrawMs;
 
@@ -557,9 +581,9 @@ internal static unsafe class FxRenderer
     /// last one (the smoke's composite) has no depth attached: the pad's fire came out in front of the ship, the arms
     /// and the mount (user 12-17).
     /// </summary>
-    private static void BeginPass(CommandBuffer cb)
+    private static void BeginPass(CommandBuffer cb, IViewport view)
     {
-        var target = Program.OffscreenTarget;
+        var target = view.OffscreenTarget;
         VkRenderingAttachmentInfo color = new VkRenderingAttachmentInfo
         {
             ImageView = target.ColorAttachment.ImageView,
@@ -578,7 +602,7 @@ internal static unsafe class FxRenderer
         };
         VkRenderingInfo info = new VkRenderingInfo
         {
-            RenderArea = new VkRect2D(Program.GetRenderer().Extent),
+            RenderArea = new VkRect2D(view.IsMain() ? Program.GetRenderer().Extent : new VkExtent2D(view.Size.X, view.Size.Y)),
             LayerCount = 1,
             ColorAttachmentCount = 1,
             ColorAttachments = &color,
@@ -723,16 +747,17 @@ internal static unsafe class FxRenderer
     // eye and the steam (user 12-23, with a photo). So the steam and water behind a plume are drawn just before KSA's plumes, the rest after.
     private static FieldInfo? _exInstances, _exCount;
     private static readonly System.Collections.Generic.List<(double3 exit, double3 axis, double r, double r1, double len)> Plumes = new();
-    /// <summary>This frame's steam behind the plumes is already in the picture.</summary>
-    private static bool _farDone;
+    /// <summary>The view whose steam behind the plumes is already in its picture.</summary>
+    private static IViewport? _farFor;
 
     private static void ExhaustPrefix(VolumetricExhaustRenderer __instance, CommandBuffer inCommandBuffer, IViewport inViewport, int inFrameIndex)
     {
-        _farDone = false;
+        _farFor = null;
         try { if (_exInstances != null && _exCount != null && ReferenceEquals(inViewport.OffscreenTarget, Program.OffscreenTarget)) PlumeShader.Watch((ExhaustInstance[])_exInstances.GetValue(__instance)!, (int)_exCount.GetValue(__instance)!); } catch { }
         if (!_ready || _failed || !PadReady || !PadHalf.Ready || !Settings.Current.PadVolumes) return;
         var puffs = PadFx.Render;
-        if (puffs.Length == 0 || !ReferenceEquals(inViewport.OffscreenTarget, Program.OffscreenTarget)) return;
+        bool main = ReferenceEquals(inViewport.OffscreenTarget, Program.OffscreenTarget);
+        if (puffs.Length == 0 || !main && !IsCamera(inViewport)) return;
         try
         {
             FindPlumes((ExhaustInstance[])_exInstances!.GetValue(__instance)!, (int)_exCount!.GetValue(__instance)!);
@@ -746,15 +771,19 @@ internal static unsafe class FxRenderer
             block.VapSun = new float4((float)sun.X, (float)sun.Y, (float)sun.Z, 0);
             Span<float4> anchors = MemoryMarshal.Cast<byte, float4>(_anchorMemory.AsSpan().Slice(slot * (int)AnchorStride.Value, (int)AnchorStride.Value));
             FillPad(ref block, anchors, camera, puffs, PadFx.Jets(), Settings.Current, true, out var n);
-            _farDone = true;
+            if (!PadHalf.Use(inViewport.OffscreenTarget)) return;
+            _farFor = inViewport;
             if (n.FarPuffs == 0 && n.FarJets == 0) return;
+            // (a camera's plumes go straight into its plain image, KittenCam/Plumes: the steam has to be in that one, not only in the multisampled one)
+            bool spread = !main && inViewport.OffscreenTarget.ColorMsaa != null;
+            if (spread) SingleToMultisamplePass.Run(inCommandBuffer, inViewport, inFrameIndex);
             MemoryMarshal.Write(_memory.AsSpan().Slice(slot * (int)Stride.Value, Marshal.SizeOf<GpuBlock>()), in block);
             Span<ByteSize32> offsets = stackalloc ByteSize32[2];
             offsets[0] = new ByteSize32((uint)(slot * (int)Stride.Value));
             offsets[1] = new ByteSize32((uint)(slot * (int)AnchorStride.Value));
             if (n.FarJets > 0)
             {
-                BeginPass(inCommandBuffer);
+                BeginPass(inCommandBuffer, inViewport);
                 try { DrawJets(inCommandBuffer, inViewport, offsets, 0, n.FarJets); }
                 finally { inCommandBuffer.EndRendering(); }
             }
@@ -764,10 +793,13 @@ internal static unsafe class FxRenderer
                 DrawHalfPuffs(inCommandBuffer, inViewport, offsets, 0, n.FarPuffs);
                 PadHalf.End(inCommandBuffer);
             }
+            if (spread) inViewport.OffscreenTarget.ResolveAttachments(inCommandBuffer, inResolveDepth: false);
+            if (!main) _camFar++;
             Program.SetViewport(inCommandBuffer);
         }
         catch (Exception ex)
         {
+            if (!main) { _camOff = true; Log.Error("steam behind the plumes failed in a live camera, no effects in them", ex); return; }
             _failed = true;
             Status = "draw failed: " + ex.Message;
             Log.Error("pad steam behind the plumes failed, effects turned off", ex);
@@ -855,8 +887,9 @@ internal static unsafe class FxRenderer
     private static void Draw(CommandBuffer inCommandBuffer, IViewport viewport, int frameIndex)
     {
         if (!_ready || _failed) return;
-        bool split = _farDone && ReferenceEquals(viewport.OffscreenTarget, Program.OffscreenTarget);
-        if (split) _farDone = false;
+        bool main = ReferenceEquals(viewport.OffscreenTarget, Program.OffscreenTarget);
+        bool split = ReferenceEquals(_farFor, viewport);
+        if (split) _farFor = null;
         var list = Plasma.Render;
         var fires = GroundFire.Snapshot();
         var vapor = Vapor.Render;
@@ -1043,7 +1076,7 @@ internal static unsafe class FxRenderer
                 double3 c = (lo + hi) * 0.5;
                 block.GlowSphere = new float4((float)c.X, (float)c.Y, (float)c.Z, (float)((hi - lo).Length() * 0.5 + 8.0));
             }
-            LastNozzles = nn;
+            if (main) LastNozzles = nn;
             // the hot-staging marks on boosters: the closest first, after the nozzles
             int ns = 0;
             float doseMax = 0, liveMax = 0;
@@ -1099,18 +1132,22 @@ internal static unsafe class FxRenderer
             Span<ByteSize32> offsets = stackalloc ByteSize32[2];
             offsets[0] = new ByteSize32((uint)(slot * (int)Stride.Value));
             offsets[1] = new ByteSize32((uint)(slot * (int)AnchorStride.Value));
-            BeginPass(inCommandBuffer);
+            bool halfSize = PadHalf.Ready && PadHalf.Use(viewport.OffscreenTarget);
+            BeginPass(inCommandBuffer, viewport);
             try
             {
             // the Raptors: frost first (over the steel), then the glow's light on top
             long gt0 = System.Diagnostics.Stopwatch.GetTimestamp();
             // (a few metres of hot metal: nothing to see from 2 km, and each pass sends the whole scene's part models again, ~1-2 ms)
             if (_nearestNozzle > 2000) nn = 0;
+            // (a camera sends them again only for bells it shows: 4 pixels of them for the glow, 8 for the frost)
+            double bell = main || nn == 0 ? 1000 : camera.GetObjectDiameterPixels(2.4, _nearestNozzle);
+            if (bell < 4) nn = 0;
             // (tint first, on the bare steel; then the frost; the light last)
             for (int layer = 2; layer >= 0 && (nn > 0 || ns > 0); layer--)
             {
                 // (heat 0.05 lights at 0.05^2.2 = 0.1 %: nothing to see, not worth a pass over the scene)
-                bool engines = nn > 0 && layer != 2 && (layer == 0 ? glowMax > 0.05 && s.EngineGlowBrightness > 0 : frostMax > 0.01 && s.EngineFrostOpacity > 0);
+                bool engines = nn > 0 && layer != 2 && (layer == 0 ? glowMax > 0.05 && s.EngineGlowBrightness > 0 : frostMax > 0.01 && s.EngineFrostOpacity > 0 && bell > 8);
                 bool marks = ns > 0 && s.ScorchOpacity > 0 && layer != 1 && (layer == 0 ? liveMax > 0.02 : doseMax > 0.01);
                 if (!engines && !marks) continue;
                 inCommandBuffer.BindPipeline(VkPipelineBindPoint.Graphics, GlowStatic[layer]);
@@ -1123,7 +1160,7 @@ internal static unsafe class FxRenderer
                 PartModelDynamic.Shared.WriteCommandsColor(inCommandBuffer, viewport, frameIndex);
             }
             bool splash = HotStageVolume.Ready && ns > 0 && (liveMax > 0.02 || coldGas) && s.SplashBrightness > 0;
-            bool halfPass = PadHalf.Ready && ReferenceEquals(viewport.OffscreenTarget, Program.OffscreenTarget);
+            bool halfPass = halfSize;
             // the hot-staging splash: burning gas over the booster's dome while the ship's jets hit it
             if (splash && !halfPass)
             {
@@ -1143,7 +1180,7 @@ internal static unsafe class FxRenderer
             }
             // the pad: water first, then the steam over it (and over the fire), far to near
             if (njet > 0) DrawJets(inCommandBuffer, viewport, offsets, pad.FarJets, njet);
-            bool half = npuff > 0 && PadHalf.Ready && ReferenceEquals(viewport.OffscreenTarget, Program.OffscreenTarget);
+            bool half = npuff > 0 && halfSize;
             if (npuff > 0 && !half)
             {
                 inCommandBuffer.BindPipeline(VkPipelineBindPoint.Graphics, _puffPipe);
@@ -1157,7 +1194,7 @@ internal static unsafe class FxRenderer
             foreach (var vv in vapor) vapMax = Math.Max(vapMax, vv.Intensity);
             // the vapour: the part models again, a few translucent shells hugging the pieces - only while there is
             // real vapour (each shell redraws every part model in view: 8 shells cost ~45 -> 18 fps, 10-15 test)
-            if (nv > 0 && s.VaporOpacity > 0 && vapMax > 0.05 && s.VaporShells)
+            if (nv > 0 && s.VaporOpacity > 0 && vapMax > 0.05 && s.VaporShells && main)
             {
                 for (int i = 0; i < VaporShells; i++)
                 {
@@ -1185,7 +1222,7 @@ internal static unsafe class FxRenderer
             }
             finally { inCommandBuffer.EndRendering(); }
             bool fire = HotStageVolume.Ready && ns > 0 && (liveMax > 0.02 || coldGas) && s.SplashBrightness > 0;
-            if ((npuff > 0 || fire || gas > 0) && PadHalf.Ready && ReferenceEquals(viewport.OffscreenTarget, Program.OffscreenTarget))
+            if ((npuff > 0 || fire || gas > 0) && halfSize)
             {
                 PadHalf.Begin(inCommandBuffer);
                 if (fire)
@@ -1207,6 +1244,7 @@ internal static unsafe class FxRenderer
                 if (npuff > 0) DrawHalfPuffs(inCommandBuffer, viewport, offsets, pad.FarPuffs, npuff);
                 PadHalf.End(inCommandBuffer, fire);
             }
+            if (!main) { _camDrawn++; return; }
             LastGas = gas;
             LastTongues = tongues;
             LastCollars = collars;
@@ -1226,6 +1264,7 @@ internal static unsafe class FxRenderer
         }
         catch (Exception ex)
         {
+            if (!main) { _camOff = true; Log.Error("effects failed in a live camera, no more of them there", ex); return; }
             _failed = true;
             Status = "draw failed: " + ex.Message;
             Log.Error("re-entry effect draw failed, turned off", ex);

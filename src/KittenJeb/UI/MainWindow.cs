@@ -61,6 +61,30 @@ internal static partial class MainWindow
                 Config.Current.KittenSuits = suits;
                 Config.Save();
             }
+            bool boss = Config.Current.Boss;
+            if (ImGui.MenuItem(Lang.S("The boss strolls about the Starfactory"), "", ref boss))
+            {
+                Config.Current.Boss = boss;
+                Config.Save();
+            }
+            if (Game.Radio.RadioOps.Installed)
+            {
+                bool voices = Config.Current.Voices, song = Config.Current.CatchSong;
+                if (ImGui.MenuItem(Lang.S("SpaceX voices during the flight"), "", ref voices)) { Config.Current.Voices = voices; Config.Save(); }
+                if (Game.Radio.RadioOps.SongInstalled && ImGui.MenuItem(Lang.S("Baby Come Back at the ship's catch"), "", ref song)) { Config.Current.CatchSong = song; Config.Save(); }
+            }
+            bool checks = Config.Current.LaunchChecks;
+            if (ImGui.MenuItem(Lang.S("GO / NO GO before a launch"), "", ref checks))
+            {
+                Config.Current.LaunchChecks = checks;
+                Config.Save();
+            }
+            bool catches = Config.Current.CatchChecks;
+            if (ImGui.MenuItem(Lang.S("GO / NO GO for the catch"), "", ref catches))
+            {
+                Config.Current.CatchChecks = catches;
+                Config.Save();
+            }
             if (suits && Program.ControlledVehicle is KittenEva kitten && !Optimus.Is(kitten))
             {
                 bool cabin = HlsHelmet.InCabinSuit(kitten);
@@ -98,6 +122,7 @@ internal static partial class MainWindow
     {
         Gui.SaveIfDirty();
         HlsPoll.DrawWindow();
+        Game.Poll.PollDraw.All();
         Game.Base.BaseUi.DrawWindow();
         Game.MissionMenu.Draw();
         if (!Config.Current.WindowVisible) return;

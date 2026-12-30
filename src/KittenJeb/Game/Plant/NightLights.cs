@@ -81,10 +81,33 @@ internal static class NightLights
             }
             double[] w = Nums(r.GetProperty("windows"));
             Things.Add(new("KJNI_WINDOWS", w[0], w[1], 0, w[2] * Math.PI / 180, 5000, true));
+            Masseys(Path.Combine(Path.GetDirectoryName(dir) ?? ".", "KJMASSEY", "lamps.json"));
             Log.Info($"night: {Lamps.Count} lamps at Starbase");
         }
         catch (Exception ex) { Things.Clear(); Lamps.Clear(); Log.Warn($"night: lamps.json not read: {ex.Message}"); }
         return Things.Count > 0;
+    }
+
+    /// <summary>Massey's own masts, the floods on what is being tested, the red lamp on its tower (tools/masseys/night.py).</summary>
+    private static void Masseys(string f)
+    {
+        if (!File.Exists(f)) return;
+        using JsonDocument d = JsonDocument.Parse(File.ReadAllText(f));
+        static double[] Nums(JsonElement e) => e.EnumerateArray().Select(v => v.GetDouble()).ToArray();
+        foreach (JsonElement e in d.RootElement.GetProperty("lamp").EnumerateArray()) { double[] a = Nums(e); Lamps.Add(new(a[0], a[1], a[2], default, a[3], Reach, 0, false)); }
+        foreach (JsonElement e in d.RootElement.GetProperty("flood").EnumerateArray())
+        {
+            double[] a = Nums(e.GetProperty("at")), b = Nums(e.GetProperty("to"));
+            Lamps.Add(new(a[0], a[1], a[2], new double3(b[0], b[1], b[2]), e.GetProperty("power").GetDouble(), e.GetProperty("range").GetDouble(), e.GetProperty("wide").GetDouble(), false));
+        }
+        foreach (JsonElement e in d.RootElement.GetProperty("beacon").EnumerateArray())
+        {
+            double[] a = Nums(e);
+            Things.Add(new("KJNI_BEACON", a[0], a[1], a[2], 0, 1500, false));
+            Things.Add(new("KJNI_BEACON_LED", a[0], a[1], a[2], 0, 16000, true));
+        }
+        double[] p = Nums(d.RootElement.GetProperty("piece"));
+        Things.Add(new("KJMA_NIGHT", p[0], p[1], p[2], 0, Far, true));
     }
 
     /// <summary>On from a little before the sun is down (its height in degrees).</summary>

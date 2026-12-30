@@ -52,7 +52,7 @@ public static class ExternalFeeds
     private sealed class ShipCams
     {
         public long At = -100000;
-        public System.Collections.Generic.List<(string id, string name, string host)> List = new();
+        public System.Collections.Generic.List<(string id, string name, string host)> List = new(), Placed = new();
         public System.Collections.Generic.Dictionary<string, (Part part, CameraDef def)> Of = new();
     }
 
@@ -61,11 +61,17 @@ public static class ExternalFeeds
         ShipCams s = _ship.GetOrCreateValue(v);
         if (Environment.TickCount64 - s.At < 1000) return s;       // (a stage or a docking changes it: once a second is enough)
         s.At = Environment.TickCount64;
-        s.List = new(); s.Of = new();
+        s.List = new(); s.Placed = new(); s.Of = new();
         foreach (var (part, def) in Cameras.BuiltinsOf(v))
         {
             string id = $"{def.PartId}/{def.PartOrdinal}/{def.CamIndex}";
             s.List.Add((id, def.Name, def.PartId));
+            s.Of[id] = (part, def);
+        }
+        foreach (var (part, def) in Cameras.PlacedOn(v))
+        {
+            string id = $"p/{def.PartId}/{def.PartOrdinal}";
+            s.Placed.Add((id, def.Name, def.PartId));
             s.Of[id] = (part, def);
         }
         return s;
@@ -77,9 +83,15 @@ public static class ExternalFeeds
         try { return Read(vehicle).List; } catch (Exception ex) { Log.Debug($"ship cameras: {ex.Message}"); return new(); }
     }
 
+    /// <summary>The camera parts the player has put on it, and the satellites' own.</summary>
+    public static System.Collections.Generic.List<(string, string, string)> PlacedCameras(Vehicle vehicle)
+    {
+        try { return Read(vehicle).Placed; } catch (Exception ex) { Log.Debug($"placed cameras: {ex.Message}"); return new(); }
+    }
+
     /// <summary>Where that camera is and looks now (ECL) and its field of view; null if the ship no longer has it.</summary>
     public static (double3, double3, double3, double)? ShipCameraPose(Vehicle vehicle, string id) =>
-        Read(vehicle).Of.TryGetValue(id, out var c) ? Cameras.BuiltinPose(vehicle, c.part, c.def) : null;
+        Read(vehicle).Of.TryGetValue(id, out var c) ? id.StartsWith("p/", StringComparison.Ordinal) ? Cameras.PlacedPose(vehicle, c.part, c.def) : Cameras.BuiltinPose(vehicle, c.part, c.def) : null;
 
     /// <summary>At most one picture of the view every 'seconds' (a touchdown camera at 15 Hz costs a third of a view
     /// drawn every frame at 45 fps).</summary>
@@ -88,6 +100,15 @@ public static class ExternalFeeds
         Feed? f = Feeds.Open.Find(x => x.External != null && x.Key == key);
         if (f != null) f.Interval = Math.Max(0, seconds);
     }
+
+    /// <summary>The size of a view's picture instead of the setting's; before the first Want, or KSA builds the view again.</summary>
+    public static void Shape(string key, int w, int h)
+    {
+        _shape[key] = (w, h);
+        Feed? f = Feeds.Open.Find(x => x.External != null && x.Key == key);
+        if (f != null && f.Shape != (w, h)) { f.Shape = (w, h); Feeds.ApplyResolution(f); }
+    }
+    internal static readonly System.Collections.Generic.Dictionary<string, (int w, int h)> _shape = new();
 
     /// <summary>The view's picture once it has been rendered at least once (boxed ImTextureRef), else null.</summary>
     public static object? Texture(string key)

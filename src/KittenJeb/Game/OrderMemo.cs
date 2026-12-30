@@ -46,7 +46,7 @@ internal static class OrderMemo
         new(typeof(HlsTrip), "_v _phase _sub _burnT _coastUntil _wantPeri _earliest _dv _status _detail _engineSet _brakeGo _landEngaged _asked _skipPass _liftoffGo _homeExit _homePeri _homeNormal _planeBurns", "_lastLog"),
         new(typeof(HlsPoll), "Open Title Detail Deadline Result", "Items _w _off _drag _grip Ink Line LineHi White Grey Dim Blue GoC NoC Amber"),
         new(typeof(RendezvousMission), "MissionList", "_passiveBusy _lowPe _atmBody _atmTop _lastWarpIn"),
-        new(typeof(RendezvousLaunch), "State LastWhy Plan Pad Target _port Status _insertAt _siteCcf _saved Prepared Prep", "_prepWarpCap"),
+        new(typeof(RendezvousLaunch), "State LastWhy Plan Pad Target _port Status _insertAt _siteCcf _saved Prepared Prep _asked", "_prepWarpCap"),
         new(typeof(PadLaunch), "LastLaunch", "NoWater HoldSeconds States"),
         new(typeof(PropTransfer), "_jobs", "Recompute _failed"),
         new(typeof(Starlink), "Running Exiting _capLogAt", "Out UpdateState Releases EditorOpened PadChecked"),
@@ -59,7 +59,7 @@ internal static class OrderMemo
 
     internal static readonly PerVehicle[] Tables =
     {
-        new(typeof(PadLaunch), "States"), new(typeof(PadFueling), "Jobs"), new(typeof(SatelliteControl), "Infos"), new(typeof(HlsRing), "Allowed"), new(typeof(HlsRing), "Unlocked"),
+        new(typeof(PadLaunch), "States"), new(typeof(Poll.LaunchPoll), "Runs"), new(typeof(PadFueling), "Jobs"), new(typeof(SatelliteControl), "Infos"), new(typeof(HlsRing), "Allowed"), new(typeof(HlsRing), "Unlocked"),
         new(typeof(UpperStageGuard), "Released"), new(typeof(EngineModes), "Parted"), new(typeof(EngineModes), "LastSet"), new(typeof(HlsElevator), "Drives"), new(typeof(HlsAirlock), "S"),
         new(typeof(HlsLights), "States"), new(typeof(Constellation), "ShipGroup"), new(typeof(KsaBridge), "Memories"),
     };
@@ -84,6 +84,8 @@ internal static class OrderMemo
         public object? Dead { get; set; }
         public bool Capped { get; set; }
         public bool Venting { get; set; }
+        /// <summary>...all of it, after a catch.</summary>
+        public bool Emptying { get; set; }
         /// <summary>A tower: what its arms are doing, how the vehicle in them is held.</summary>
         public object? Arms { get; set; }
         public double? Held { get; set; }
@@ -189,7 +191,8 @@ internal static class OrderMemo
         foreach (EngineController e in v.Parts.Modules.Get<EngineController>()) foreach (Rocket k in EngineModes.AllOf(e)) if (EngineModes.HealthOf(k) <= 0) dead.Add(k);
         if (dead.Count > 0 && DeepMemo.Write(typeof(List<Rocket>), dead, out object? w)) r.Dead = w;
         r.Capped = HlsRing.IsCapped(v);
-        r.Venting = Vent.Active(v);
+        r.Venting = Vent.Active(v) && !Vent.Emptying(v);
+        r.Emptying = Vent.Emptying(v);
         if (Tower.SequenceOf(v) is { } seq)
         {
             r.Arms = DeepMemo.Take(seq);
@@ -286,6 +289,7 @@ internal static class OrderMemo
         EngineModes.SetAgain(v);
         if (r.Capped) HlsRing.CapSeaLevel(v);
         if (r.Venting) Vent.Begin(v, out _);
+        if (r.Emptying) Vent.Empty(v);
     }
 
     private static void Fly(Vehicle v, Row r, List<string> on)

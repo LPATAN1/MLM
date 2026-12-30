@@ -12,46 +12,45 @@ using KSA.Rendering.Water.Rendering;
 namespace KittenCam;
 
 /// <summary>
-/// Sky, clouds and ocean in the feeds. KSA's secondary pass draws none of them, and its renderers for them are built
-/// for the main screen. Worse, the per-view atmosphere data (what the ocean and sky shaders read) is only written by
-/// the sky renderer's own pass, which runs for the main view only: hence the BLACK ocean in the feeds (10-05).
+/// The ocean in the feeds. KSA draws its secondary views' ground, atmosphere and clouds by itself since 6067, but no ocean; and
+/// its ocean renderer is built for the main screen. So each feed gets its own copy, built at the feed's size
+/// (Renderer.ExtentOverride) as Program builds it, over the main view's atmosphere and clouds, which keep data for each view.
+/// It is run where KSA's main pass runs it: after the opaque scene, BEFORE the atmosphere (the haze goes over the sea).
 ///
-/// So each feed gets its own copies, built at the feed's size (Renderer.ExtentOverride), exactly as KSA builds them in
-/// Program (TransparenciesMsaaResolve, PlanetTransparenciesRenderer with its atmosphere + cloud renderers, OceanRenderer),
-/// and they are run in the main pass's order after the feed's opaque scene: ocean, atmosphere and clouds, MSAA
-/// transparency resolve, then the plumes (their copies write the resolved image). Cloud upscaling keeps its own history per feed.
+/// Until 12-30 a feed also had its own atmosphere and clouds, from before KSA drew them. They were then drawn twice, and our
+/// last step resolved the MSAA image over the finished one: black sky with stars at noon in every feed. Nothing here may
+/// resolve the MSAA image once the atmosphere is drawn: KSA draws it on the resolved image only.
 /// </summary>
 internal static class Scene
 {
     private sealed class Copy
     {
-        public TransparenciesMsaaResolve Msaa = null!;
-        public PlanetTransparenciesRenderer Sky = null!;
         public OceanRenderer Ocean = null!;
         public RenderTarget OceanCopy = null!;
+        /// <summary>The main view's ocean when this was built: KSA makes another with a new system or renderer.</summary>
+        public object? Main;
         public int W, H;
         public bool Stale;
 
         public void Dispose()
         {
             try { Ocean.Dispose(); } catch (Exception ex) { Log.Debug($"scene dispose ocean: {ex.Message}"); }
-            try { Sky.Dispose(); } catch (Exception ex) { Log.Debug($"scene dispose sky: {ex.Message}"); }
-            try { Msaa.Dispose(); } catch (Exception ex) { Log.Debug($"scene dispose msaa: {ex.Message}"); }
             try { OceanCopy.Dispose(); } catch { }
         }
     }
 
     private static readonly Dictionary<IViewport, Copy> Copies = new(ReferenceEqualityComparer.Instance);
-    private static FieldInfo? _rendererField, _cameraDataField, _planetRendererField;
+    private static FieldInfo? _rendererField, _planetRendererField, _skyField, _oceanField, _cloudShadowsField;
     private static bool _failed;
-    private static int _drawn, _built;
+    private static int _drawn, _built, _skies, _late;
+    private static bool _sea;       // this feed pass has its ocean
 
     public static bool Enabled => Settings.Current.FeedSky && !_failed && Quality.Enabled;
 
     public static string TakeStats()
     {
-        string s = $"sky/ocean {(Enabled ? "on" : _failed ? "FAILED" : "off")}: drawn {_drawn}, copies {Copies.Count} (built {_built})";
-        _drawn = _built = 0;
+        string s = $"ocean {(Enabled ? "on" : _failed ? "FAILED" : "off")}: drawn {_drawn}, copies {Copies.Count} (built {_built}), skies {_skies}{(_late > 0 ? $", LATE {_late}: no sea in them" : "")}";
+        _drawn = _built = _skies = _late = 0;
         return s;
     }
 
@@ -60,45 +59,27 @@ internal static class Scene
         try
         {
             _rendererField = AccessTools.Field(typeof(Program), "_renderer");
-            _cameraDataField = AccessTools.Field(typeof(Program), "_cameraData");
             _planetRendererField = AccessTools.Field(typeof(Program), "_planetRenderer");
-            if (_rendererField == null || _cameraDataField == null || _planetRendererField == null)
+            _skyField = AccessTools.Field(typeof(Program), "_planetTransparenciesRenderer");
+            _oceanField = AccessTools.Field(typeof(Program), "_oceanRenderer");
+            _cloudShadowsField = AccessTools.Field(typeof(Program), "_cloudShadowsRenderer");
+            if (_rendererField == null || _planetRendererField == null || _skyField == null || _oceanField == null || _cloudShadowsField == null)
                 throw new MissingFieldException("Program internals");
-            h.Patch(AccessTools.Method(typeof(SunbloomRenderer), "Render"), postfix: new HarmonyMethod(typeof(Scene), nameof(SunbloomPostfix)));
+            // NOT RenderAtmosphereAndClouds, the one RenderViewport calls: it is a single line, copied (inlined) into RenderViewport when
+            // that is compiled, so a hook on it never ran. The sea then came after the sky and wiped it (391, seen in the compiled code 12-30)
+            h.Patch(AccessTools.Method(typeof(PlanetTransparenciesRenderer), "RenderTransparencies") ?? throw new MissingMethodException("RenderTransparencies"),
+                prefix: new HarmonyMethod(typeof(Scene), nameof(AtmospherePrefix)));
+            h.Patch(AccessTools.Method(typeof(SunbloomRenderer), "Render"), prefix: new HarmonyMethod(typeof(Scene), nameof(SunbloomPrefix)), postfix: new HarmonyMethod(typeof(Scene), nameof(SunbloomPostfix)));
             h.Patch(AccessTools.Method(typeof(Program), "RebuildViewport"), postfix: new HarmonyMethod(typeof(Scene), nameof(RebuildViewportPostfix)));
-            h.Patch(AccessTools.Method(typeof(GpuTextureSystem), "AddSampler"), prefix: new HarmonyMethod(typeof(Scene), nameof(AddSamplerPrefix)));
             h.Patch(AccessTools.Method(typeof(Program), "RebuildRenderer"), postfix: new HarmonyMethod(typeof(Scene), nameof(RebuildRendererPostfix)));
             return true;
         }
         catch (Exception ex)
         {
-            Log.Error("sky/ocean: KSA internals not found, feeds without sky and ocean", ex);
+            Log.Error("ocean: KSA internals not found, feeds without ocean", ex);
             _failed = true;
             return false;
         }
-    }
-
-    private static bool _building;
-    private static FieldInfo? _cloudSamplerHandle;
-
-    /// <summary>
-    /// KSA's bindless table holds few samplers and each CloudRenderer binds one more (an anisotropic repeat sampler)
-    /// that is never released: four feeds ran out ("Exceeded maximum number of samplers", 10-05). Our copies use the
-    /// main cloud renderer's, which is the same sampler.
-    /// </summary>
-    private static bool AddSamplerPrefix(ref int __result)
-    {
-        if (!_building) return true;
-        try
-        {
-            var sky = AccessTools.Field(typeof(Program), "_planetTransparenciesRenderer").GetValue(Program.Instance) as PlanetTransparenciesRenderer;
-            object? mainClouds = sky?.GetCloudRenderer();
-            if (mainClouds == null) return true;
-            _cloudSamplerHandle ??= AccessTools.Field(mainClouds.GetType(), "_anisotropicRepeatSamplerHandle");
-            __result = (int)_cloudSamplerHandle.GetValue(mainClouds)!;
-            return false;
-        }
-        catch { return true; }
     }
 
     private static Renderer Gpu => (Renderer)_rendererField!.GetValue(null)!;
@@ -106,7 +87,7 @@ internal static class Scene
     private static void Fail(string where, Exception ex)
     {
         _failed = true;
-        Log.Error($"sky/ocean switched off ({where})", ex);
+        Log.Error($"ocean switched off ({where})", ex);
     }
 
     private static void RebuildViewportPostfix(IViewport viewport)
@@ -126,10 +107,11 @@ internal static class Scene
         try
         {
             var drop = new List<IViewport>();
+            object? main = _oceanField!.GetValue(Program.Instance);
             foreach (var (vp, c) in Copies)
             {
                 bool open = Enabled && Feeds.Open.Exists(f => ReferenceEquals(f.Viewport, vp));
-                if (!open || c.Stale || vp.Size.X != c.W || vp.Size.Y != c.H) drop.Add(vp);
+                if (!open || c.Stale || !ReferenceEquals(c.Main, main) || vp.Size.X != c.W || vp.Size.Y != c.H) drop.Add(vp);
             }
             if (drop.Count > 0)
             {
@@ -144,38 +126,31 @@ internal static class Scene
             foreach (Feed f in Feeds.Open)
             {
                 if (f.Viewport == null || Copies.ContainsKey(f.Viewport) || !Feeds.AtRequestedSize(f)) continue;
-                Copies[f.Viewport] = Build(f.Viewport);
+                Copies[f.Viewport] = Build(f.Viewport, main);
                 _built++;
-                Log.Info($"sky/ocean: renderers built for {(f.External != null ? f.Key : f.Def.Name)} at {f.Viewport.Size.X}x{f.Viewport.Size.Y}");
+                Log.Info($"ocean: renderer built for {(f.External != null ? f.Key : f.Def.Name)} at {f.Viewport.Size.X}x{f.Viewport.Size.Y}");
             }
         }
         catch (Exception ex) { Fail("build", ex); }
     }
 
-    /// <summary>As Program builds them (Program.cs ~1094-1178 in KSA 2026.9.22), on the feed's target and size.</summary>
-    private static Copy Build(IViewport vp)
+    /// <summary>As Program builds it, on the feed's target and size.</summary>
+    private static Copy Build(IViewport vp, object? main)
     {
         Renderer gpu = Gpu;
         int w = vp.Size.X, h = vp.Size.Y;
         var extent = new VkExtent2D(w, h);
         VkExtent2D? prevExtent = gpu.ExtentOverride;
-        var c = new Copy { W = w, H = h };
+        var c = new Copy { W = w, H = h, Main = main };
         try
         {
             gpu.ExtentOverride = extent;
-            _building = true;
-            int frames = gpu.MaxFramesInFlight;
-            RenderTarget target = vp.OffscreenTarget;
             Program program = Program.Instance;
-            var planets = (PlanetRenderer)_planetRendererField!.GetValue(program)!;
-            // KSA 6067: GetCloudShadowsRenderer() is gone; the renderer is a private field of Program
-            var cloudShadows = (KSA.Atmosphere.Rendering.CloudShadowsRenderer)HarmonyLib.AccessTools.Field(typeof(Program), "_cloudShadowsRenderer").GetValue(program)!;
-            c.Msaa = new TransparenciesMsaaResolve(gpu, frames, target, Program.PointClampedSampler, Program.LinearClampedSampler);
-            c.Sky = new PlanetTransparenciesRenderer(gpu, target, frames, program.TextureSystem, target, Program.SunShadowSystem,
-                cloudShadows, c.Msaa.GetTransparenciesMsaaColorTarget(), c.Msaa.GetTransparenciesMsaaTransmittanceTarget());
+            var sky = (PlanetTransparenciesRenderer)_skyField!.GetValue(program)!;
             c.OceanCopy = new RenderTarget(gpu, "KittenCam Ocean Color Copy", extent, program.ColorFormat, VkFormat.Undefined, ExhaustBlurMipGenerator.MipCount);
-            c.Ocean = new OceanRenderer(gpu, frames, target, Program.SunShadowSystem, c.Sky.GetAtmosphereRenderer(), planets,
-                c.Sky.GetCloudRenderer(), cloudShadows, program.TextureSystem, c.OceanCopy);
+            c.Ocean = new OceanRenderer(gpu, gpu.MaxFramesInFlight, vp.OffscreenTarget, Program.SunShadowSystem, sky.GetAtmosphereRenderer(),
+                (PlanetRenderer)_planetRendererField!.GetValue(program)!, sky.GetCloudRenderer(),
+                (KSA.Atmosphere.Rendering.CloudShadowsRenderer)_cloudShadowsField!.GetValue(program)!, program.TextureSystem, c.OceanCopy);
             return c;
         }
         catch
@@ -183,63 +158,65 @@ internal static class Scene
             c.Dispose();
             throw;
         }
-        finally
-        {
-            gpu.ExtentOverride = prevExtent;
-            _building = false;
-        }
+        finally { gpu.ExtentOverride = prevExtent; }
     }
 
-    /// <summary>
-    /// A feed's pass, right after its sun bloom (opaque scene done, translucent pass not started): what KSA's main
-    /// pass does at that point (Program.RenderGame), with the feed's copies.
-    /// </summary>
-    private static void SunbloomPostfix(CommandBuffer commandBuffer, IViewport viewport, int frameIndex)
+    /// <summary>A feed's opaque scene is done and its atmosphere comes next.</summary>
+    private static void AtmospherePrefix(CommandBuffer inCommandBuffer, IViewport inViewport, int frameIndex)
+    {
+        if (!Quality.InFeedPass(inViewport)) return;
+        _skies++;
+        Sea(inCommandBuffer, inViewport, frameIndex);
+    }
+
+    /// <summary>With the atmosphere switched off in the game's settings the ocean comes here. Never with it on: the sea would wipe it.</summary>
+    private static void SunbloomPrefix(CommandBuffer commandBuffer, IViewport viewport, int frameIndex)
+    {
+        if (_sea || !Quality.InFeedPass(viewport)) return;
+        if (GameSettings.ShowAtmosphere()) { _late++; return; }
+        Sea(commandBuffer, viewport, frameIndex);
+        // as KSA leaves them for the sun bloom
+        commandBuffer.PipelineBarrier2(viewport.OffscreenTarget.ColorImage!, ImageBarrierInfo.Presets.StorageReadFc);
+        commandBuffer.PipelineBarrier2(viewport.OffscreenTarget.DepthImage!, ImageBarrierInfo.Presets.DepthSampledReadVfc);
+        Program.PlanetAtmosphereRenderer.TransitionLuts(commandBuffer, ImageBarrierInfo.Presets.StorageReadC);
+    }
+
+    private static void Sea(CommandBuffer commandBuffer, IViewport viewport, int frameIndex)
     {
         if (!Quality.InFeedPass(viewport)) return;
-        Copies.TryGetValue(viewport, out Copy? c);
-        if (c != null && (c.Stale || !Enabled)) c = null;
+        _sea = true;
+        if (!Enabled || !Copies.TryGetValue(viewport, out Copy? c) || c.Stale) return;
+        Celestial? nearby = viewport.GetCamera().NearbyCelestial;
+        if (nearby == null || !nearby.IsBillboarded()) return;
         try
         {
             RenderTarget target = viewport.OffscreenTarget;
-            Celestial? nearby = viewport.GetCamera().NearbyCelestial;
-            if (c != null)
-            {
-                int frameNumber = ((UboCameraData[])_cameraDataField!.GetValue(null)!)[viewport.ShaderSlot].Frame;
-                AtmosphereRenderer atmosphere = c.Sky.GetAtmosphereRenderer();
-                commandBuffer.PipelineBarrier2(target.ColorImage!, ImageBarrierInfo.Presets.SampledReadVfc);
-                commandBuffer.PipelineBarrier2(target.DepthImage!, ImageBarrierInfo.Presets.SampledReadVfc);
-                atmosphere.TransitionLuts(commandBuffer, ImageBarrierInfo.Presets.StorageReadF);
-                if (nearby != null && nearby.IsBillboarded())
-                    c.Ocean.Render(nearby, commandBuffer, viewport, frameIndex);
-                atmosphere.TransitionLuts(commandBuffer, ImageBarrierInfo.Presets.StorageWriteC);
-                c.Msaa.ClearTransparenciesMsaaBuffersIfNeeded(commandBuffer);
-                if (GameSettings.ShowAtmosphere())
-                {
-                    commandBuffer.PipelineBarrier2(target.DepthImage!, ImageBarrierInfo.Presets.DepthSampledReadC);
-                    c.Sky.Render(commandBuffer, viewport, frameIndex, frameNumber, nearby);
-                }
-                else if (GameSettings.UseCloudUpscaling())
-                {
-                    commandBuffer.PipelineBarrier2(target.DepthImage!, ImageBarrierInfo.Presets.DepthSampledReadC);
-                    c.Sky.RenderVolumetricTrails(commandBuffer, viewport, frameIndex, frameNumber, nearby);
-                }
-                commandBuffer.PipelineBarrier2(target.DepthImage!, ImageBarrierInfo.Presets.DepthStencilAttachmentReadWrite);
-                commandBuffer.PipelineBarrier2(target.ColorImage!, ImageBarrierInfo.Presets.ColorAttachmentWrite);
-                _drawn++;
-            }
-            if (c != null)
-            {
-                // with MSAA, sky and clouds are composited onto the MSAA image; the feed pass next copies the resolved
-                // image back over it (SingleToMultisamplePass), which wiped them: black sky, dark scene (10-05).
-                // KSA's main pass resolves first; so do we
-                c.Msaa.ApplyTransparenciesMsaaIfEnabled(commandBuffer, viewport, target);
-                if (target.ColorMsaa != null) target.ResolveAttachments(commandBuffer, inResolveDepth: false);
-            }
-            // our plume copies write straight into the resolved image (built without MSAA): after the resolve
-            Plumes.Draw(commandBuffer, viewport, frameIndex);
+            AtmosphereRenderer atmosphere = Program.PlanetAtmosphereRenderer;
+            commandBuffer.PipelineBarrier2(target.ColorImage!, ImageBarrierInfo.Presets.SampledReadVfc);
+            commandBuffer.PipelineBarrier2(target.DepthImage!, ImageBarrierInfo.Presets.SampledReadVfc);
+            atmosphere.TransitionLuts(commandBuffer, ImageBarrierInfo.Presets.StorageReadF);
+            c.Ocean.Render(nearby, commandBuffer, viewport, frameIndex);
+            // as KSA leaves them for the atmosphere
+            atmosphere.TransitionLuts(commandBuffer, ImageBarrierInfo.Presets.SampledReadF);
+            commandBuffer.PipelineBarrier2(target.DepthImage!, ImageBarrierInfo.Presets.DepthSampledReadC);
+            _drawn++;
         }
         catch (Exception ex) { Fail("draw", ex); }
+    }
+
+    /// <summary>A feed's pass right after its sun bloom: sky and sea are done, the translucent pass has not started. The plumes,
+    /// which write straight into the resolved image; KSA then copies it to the MSAA one.</summary>
+    private static void SunbloomPostfix(CommandBuffer commandBuffer, IViewport viewport, int frameIndex)
+    {
+        if (!Quality.InFeedPass(viewport)) return;
+        _sea = false;
+        try
+        {
+            commandBuffer.PipelineBarrier2(viewport.OffscreenTarget.DepthImage!, ImageBarrierInfo.Presets.DepthStencilAttachmentReadWrite);
+            commandBuffer.PipelineBarrier2(viewport.OffscreenTarget.ColorImage!, ImageBarrierInfo.Presets.ColorAttachmentWrite);
+            Plumes.Draw(commandBuffer, viewport, frameIndex);
+        }
+        catch (Exception ex) { Fail("plumes", ex); }
     }
 
     public static void DisposeAll()

@@ -44,6 +44,7 @@ internal static class Separation
         bool lowerHasEngines = KsaBridge.EngineCount(lower) > 0;
         Log.Info($"'{original.Id}' separated: upper stage '{upper.Id}', lower stage '{lower.Id}'{(lowerHasEngines ? " (engines)" : "")}");
 
+        if (ascent && lowerHasEngines && StarshipControl.IsBooster(lower)) Radio.RadioOps.Apart(upper, lower);
         // V3 hot staging: the Super Heavy's centre 3 NEVER go out - they stay lit at low power while the ship separates,
         // then the booster flips straight away on 13 for the boostback
         bool superHeavy = lowerHasEngines && recover && StarshipControl.IsBooster(lower);

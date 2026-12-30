@@ -407,6 +407,7 @@ internal static class RendezvousLaunch
         Config.Save();
     }
 
+    private static bool _asked;          // its GO / NO GO is open
     public static void Cancel(string why)
     {
         if (State == Stage.Off) return;
@@ -448,6 +449,17 @@ internal static class RendezvousLaunch
                 double left = Plan.T0 - PadLaunch.CountdownSeconds - now;           // to the start of the countdown
                 Status = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"countdown in {KittenJeb.Util.Dur.Of(left)} ({Plan.Text})");
                 // warped down to the last second (it stopped 30-60 s out and the pilot waited a minute at x1, 10-22)
+                // GO / NO GO before the wait, not in the launch second
+                if (Config.Current.LaunchChecks && PadLaunch.Detect(Pad) && !Poll.LaunchPoll.Passed(Pad))
+                {
+                    bool asked = Poll.LaunchPoll.Running(Pad);
+                    if (!asked && _asked) { _asked = false; Cancel("called off at the GO / NO GO"); return; }
+                    if (!asked && left > 60) asked = _asked = Poll.LaunchPoll.Begin(Pad, true);
+                    if (asked && left < 15) { _asked = false; Poll.LaunchPoll.CallOff(Pad, false); Cancel("no GO in time for the launch second"); return; }
+                    if (asked) { Status = $"{Poll.LaunchPoll.Status(Pad)} ({KittenJeb.Util.Dur.Of(left)} left to say it)"; return; }
+                    if (left > 60) { Cancel("it cannot be launched"); return; }
+                }
+                _asked = false;
                 if (left > 1) { Warp(left); return; }
                 if (Universe.GetSimulationSpeed() > 1) Universe.SetSimulationSpeed(1, false);
                 if (left > 0) return;

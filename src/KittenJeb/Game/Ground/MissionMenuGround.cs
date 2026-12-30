@@ -35,7 +35,7 @@ internal static partial class MissionMenu
     private static void Choose(string sel, double? e = null)
     {
         _gSel = sel;
-        if (sel.StartsWith('P')) _gView = 0; else if (sel == "F") _gView = 1; else if (e < -2700) _gView = 1; else if (e > -200) _gView = 0;
+        if (sel.StartsWith('P')) _gView = 0; else if (e < -6000) _gView = 3; else if (sel == "F") _gView = 1; else if (e < -2700) _gView = 1; else if (e > -200) _gView = 0;
     }
 
     /// <summary>Where the pilot's vehicle is, null: not at Starbase.</summary>
@@ -43,7 +43,8 @@ internal static partial class MissionMenu
 
     // the map's pictures, by tools/starfactory/mapshot.py: west, east, south, north (m)
     private static readonly (string pic, double e0, double e1, double n0, double n1)[] Views =
-        { ("gm_site", -130, 410, -165, 195), ("gm_factory", -3180, -2790, -1425, -1165), ("gm_road", -3250, 550, -1950, 583.33) };
+        { ("gm_site", -130, 410, -165, 195), ("gm_factory", -3180, -2790, -1425, -1165), ("gm_road", -3250, 550, -1950, 583.33), ("gm_massey", MasseyAt.E0 - 330, MasseyAt.E0 + 330, MasseyAt.N0 - 170, MasseyAt.N0 + 270) };
+    private static bool HasMassey => StarbasePad.Masseys;
 
     private static void GroundPage(ImDrawListPtr dl, float2 a, float2 b)
     {
@@ -58,9 +59,9 @@ internal static partial class MissionMenu
         const float mw = 750, mh = 500;
         // which map
         float x = a.X;
-        foreach (var (t, v, w) in new[] { ("Launch site", 0, 120), ("Factory", 1, 100) }) { int q = v; Chip(dl, V(x, a.Y + 12), V(x + w, a.Y + 42), t, _gView == v, () => _gView = q); x += w + 8; }
+        foreach (var (t, v, w) in new[] { ("Launch site", 0, 120), ("Factory", 1, 100), ("Massey's", 3, 100) }) { int q = v; if (v == 3 && !HasMassey) continue; Chip(dl, V(x, a.Y + 12), V(x + w, a.Y + 42), t, _gView == v, () => _gView = q); x += w + 8; }
         if (you == null) Txt(dl, V(x + 10, a.Y + 20), Grey, Fit(Program.ControlledVehicle is { } far ? $"You fly {far.Id}, away from Starbase" : "", 300, 13), 13);
-        BigButton(dl, V(a.X + mw - 190, a.Y + 12), V(a.X + mw, a.Y + 42), "See it from above", GroundCam.WhyNot.Length == 0, false, () => { GroundCam.Open(_gView == 1 ? -2985 : 120, _gView == 1 ? -1340 : 20); _mini = true; });
+        BigButton(dl, V(a.X + mw - 190, a.Y + 12), V(a.X + mw, a.Y + 42), "See it from above", GroundCam.WhyNot.Length == 0, false, () => { GroundCam.Open(_gView == 3 ? MasseyAt.E0 - 40 : _gView == 1 ? -2985 : 120, _gView == 3 ? MasseyAt.N0 - 20 : _gView == 1 ? -1340 : 20); _mini = true; });
         float2 ma = V(a.X, a.Y + 52), mb = ma + V(mw, mh);
         BigMap(dl, ma, mb, y, you);
         // what goes on, or what to do now
@@ -68,6 +69,7 @@ internal static partial class MissionMenu
         bool note = _gNote.Length > 0 && Environment.TickCount64 / 1000.0 < _gNoteAt;
         string say = note ? _gNote : Busy ? "Now: " + Todo.Peek().what : _status.Length > 0 && !_status.StartsWith("Ready", StringComparison.Ordinal) ? _status
 : Goes(y) is var (gs, gr) && (gs != null || gr != null) ? (gs != null ? GroundOps.WhyNotMove(gs) : gr!.Job != null ? "it is at work" : "") is { Length: > 0 } stay ? Cap(stay) + "."
+                : gs is { ForTest: true } ? "This stand only goes between Massey's and the Gigabay: use the buttons on the right."
                 : $"Click a blue place on the map to send {(gs == null ? gr!.Name : gs.Load.Length > 0 ? GroundOps.NameOf(gs.Load) : gs.Name)} there. More places: {(_gView == 0 ? "Factory" : "Launch site")}, above the map." : "Click a tower, a vehicle, a stand or a transporter on the map.";
         Rect(dl, V(a.X, yy), V(a.X + mw, yy + 30), Card);
         Txt(dl, V(a.X + 12, yy + 8), note || Busy ? White : Grey, Fit(say, mw - 24, 13), 13);
@@ -164,13 +166,13 @@ internal static partial class MissionMenu
         _tags.Add((ia, ib));                                 // the small map, the compass, the pilot's pin
         _tags.Add((V(b.X - 40, a.Y), V(b.X, a.Y + 48)));
         if (you is { } pin && Inside(At(pin))) _tags.Add((At(pin) + V(-10, -31), At(pin) + V(10, 2)));
-        float big = _gView == 0 ? 1.4f : 1.15f;                  // a little larger than they are, to be seen
+        float big = _gView is 0 or 3 ? 1.4f : 1.15f;                  // a little larger than they are, to be seen
         string? want = null;
         double wantE = 0;
         void Take(string id, double e, bool over) { if (over && _clicked) { want = id; wantE = e; } }
         dl.PushClipRect(a, b, true);
-        void Word(double e, double n, string t) { float2 p = At(new Pt(e, n)) - V(W(t, 12) / 2, 6); Txt(dl, p + V(1, 1), new Col(0, 0, 0, 200), t, 12); Txt(dl, p, White, t, 12); }
-        if (_gView == 0) { Word(268, 86, "TANK FARM"); Word(-84, 118, "< TO THE FACTORY"); } else Word(-2888, -1322, "TO THE PADS >");
+        void Word(double e, double n, string t) { float2 p = At(new Pt(e, n)) - V(W(t, 12) / 2, 6); if (_gView == 3) Rect(dl, p - V(4, 2), p + V(W(t, 12) + 4, 15), new Col(9, 11, 14, 130)); Txt(dl, p + V(1, 1), new Col(0, 0, 0, 200), t, 12); Txt(dl, p, White, t, 12); }
+        if (_gView == 0) { Word(268, 86, "TANK FARM"); Word(-84, 118, "< TO THE FACTORY"); } else if (_gView == 1) Word(-2888, -1322, "TO THE PADS >"); else { Word(MasseyAt.E0 + 95, MasseyAt.N0 + 252, "TO THE FACTORY ^"); Word(MasseyAt.Mount.E + 6, MasseyAt.Mount.N - 34, "FLAME TRENCH"); Word(MasseyAt.E0 + 62, MasseyAt.N0 + 78, "TANK FARM"); }
         var (sel, alone) = Goes(y);
         // the ways they go
         foreach (Rig r in y.Rigs)
@@ -181,7 +183,7 @@ internal static partial class MissionMenu
             foreach (Spot s in GroundOps.Net!.Spots)
             {
                 float2 c = At(s.At), h = V(8.5f, 8.5f) * k;
-                if (!Inside(c) || !y.FreeSpot(s, alone ?? y.Carrier(sel!) ?? y.Doing(sel!) ?? y.Under(sel!)) || (s.At - (alone?.At ?? sel!.At)).Len < 1) continue;
+                if (!Inside(c) || !y.FreeSpot(s, alone ?? y.Carrier(sel!) ?? y.Doing(sel!) ?? y.Under(sel!)) || (s.At - (alone?.At ?? sel!.At)).Len < 1 || alone == null && GroundYard.WrongPlace(sel!, s).Length > 0) continue;
                 bool over = In(c - h, c + h) && In(a, b);
                 Rect(dl, c - h, c + h, new Col(78, 160, 255, (byte)(over ? 170 : 90)));
                 Hair(dl, c - h, c + h, over ? White : Blue);
@@ -199,7 +201,7 @@ internal static partial class MissionMenu
         {
             float2 c = At(s.At);
             if (!Inside(c, 30)) continue;
-            Turned(dl, s.Kind switch { StandKind.Low => "low", StandKind.Tall => "tall", _ => "boost" }, c, s.H, 15 * k * big);
+            Turned(dl, s.Kind switch { StandKind.Low => "low", StandKind.Tall => "tall", StandKind.Fire => "fire", StandKind.ShipCryo => "scryo", StandKind.BoostCryo => "bcryo", _ => "boost" }, c, s.H, 15 * k * big);
             if (s.Load.Length > 0) Turned(dl, s.ForShip ? "ship" : "booster", c, s.H + s.Turn, 15 * k * big);
         }
         void Ring(float2 c, float r, Col col) => dl.AddCircle(c, r, col, 40, 2);
@@ -269,8 +271,16 @@ internal static partial class MissionMenu
             Txt(dl, V(Math.Clamp(c.X - W(t, 12) / 2, ia.X + 4, ib.X - W(t, 12) - 4), c.Y + 15), _gView == v ? White : new Col(200, 206, 214, 255), t, 12);
             if (In(ia, ib) && Hit(c - V(26, 18), c + V(26, 32))) _gView = v;
         }
-        foreach (Rig r in y.Rigs) dl.AddCircleFilled(Rt(r.At), 3, r.Job != null ? Blue : White, 12);
-        if (you is { } yo) { dl.AddCircleFilled(Rt(yo), 4.5f, Dark, 14); dl.AddCircleFilled(Rt(yo), 3.5f, YouCol, 14); }
+        if (HasMassey)                                       // seven kilometres off the small map's corner
+        {
+            float2 p = V(ia.X + 68, ib.Y - 22), q = p + V(W("< MASSEY'S", 12) + 10, 17);
+            Rect(dl, p, q, Dark);
+            Hair(dl, p, q, _gView == 3 ? Blue : In(p, q) ? White : LineHi);
+            Txt(dl, p + V(5, 2), _gView == 3 ? White : new Col(200, 206, 214, 255), "< MASSEY'S", 12);
+            if (Hit(p, q)) _gView = 3;
+        }
+        foreach (Rig r in y.Rigs) if (r.E > re0) dl.AddCircleFilled(Rt(r.At), 3, r.Job != null ? Blue : White, 12);
+        if (you is { } yo && yo.E > re0 && yo.N > rn0) { dl.AddCircleFilled(Rt(yo), 4.5f, Dark, 14); dl.AddCircleFilled(Rt(yo), 3.5f, YouCol, 14); }
         // north
         float2 nn = V(b.X - 22, a.Y + 30);
         dl.AddCircleFilled(nn, 15, Dark, 24);
@@ -306,11 +316,11 @@ internal static partial class MissionMenu
         Pt at = alone?.At ?? s!.At;
         float half = (w - 8) / 2, p = x;
         string full = "";
-        foreach (var (kind, t) in new[] { ("factory", "To the factory"), ("yard", "To the yard") })
+        foreach (var (kind, t) in s is { ForTest: true } ? new[] { ("bay", "To the Gigabay"), ("test", "Back to Massey's") } : new[] { ("factory", "To the factory"), ("yard", "To the yard") })
         {
-            Spot? to = GroundOps.FreeFor(r, at, kind);
-            if (to == null) full = $"No place is free {(kind == "yard" ? "in the yard" : "at the factory")}.";
-            BigButton(dl, V(p, yy), V(p + half, yy + 34), t, no.Length == 0 && to != null, true, () => { SendTo(y, s, alone, to!); _gView = kind == "factory" ? 1 : 0; });
+            Spot? to = kind == "test" ? s!.Spot != s.Home ? GroundOps.Net!.Find(s.Home) : null : GroundOps.FreeFor(r, at, kind);
+            if (to == null) full = kind == "test" ? "It stands in its place at Massey's." : $"No place is free {(kind == "yard" ? "in the yard" : kind == "bay" ? "in the Gigabay" : "at the factory")}.";
+            BigButton(dl, V(p, yy), V(p + half, yy + 34), t, no.Length == 0 && to != null, true, () => { SendTo(y, s, alone, to!); _gView = kind == "test" ? 3 : kind is "factory" or "bay" ? 1 : 0; });
             p += half + 8;
         }
         yy += 40;
@@ -362,6 +372,7 @@ internal static partial class MissionMenu
     // ------------------------------------------------------------------ a tower: its stack as it stands, what can be done beside each stage
     private static void PadBox(ImDrawListPtr dl, int pad, float2 a, float2 b, GroundYard y)
     {
+        if (CrewBox(dl, pad, a, b)) return;
         GroundOps.Pad p = GroundOps.Look(pad);
         ArmJob? j = GroundOps.JobAt(pad);
         StackOrder? o = GroundOps.S.Orders.Find(q => q.Pad == pad && q.Stand >= 0);
@@ -400,7 +411,7 @@ internal static partial class MissionMenu
             }
             // what waits on a stand for this place
             yy += 18;
-            var wait = y.Stands.Where(s => s.Load.Length > 0 && s.ForShip == !booster).Take(3).ToList();
+            var wait = y.Stands.Where(s => s.Load.Length > 0 && !s.ForTest && s.ForShip == !booster).Take(3).ToList();
             string no = "";
             foreach (Stand s in wait)
             {
@@ -414,6 +425,21 @@ internal static partial class MissionMenu
         }
         dl.AddLine(V(a.X, b.Y - 88), V(b.X, b.Y - 88), Line, 1);
         if (o != null) { BigButton(dl, V(a.X + 14, b.Y - 76), V(b.X - 14, b.Y - 42), "Cancel the order", true, false, () => GroundOps.S.Orders.Remove(o)); return; }
+        if (TestOps.OnPad(pad) is { } hot)
+        {
+            Txt(dl, V(a.X + 14, b.Y - 78), hot.Leaks ? Warn : White, Fit($"Static fire {TestLogic.Clock(hot)}  {TestOps.Says(hot)}".Replace("  ", ", "), b.X - a.X - 28, 13), 13);
+            Gauge(dl, V(a.X + 14, b.Y - 56), b.X - a.X - 28, Far(hot), Tone(hot));
+            if (hot.Stage != TestStage.Drain) BigButton(dl, V(a.X + 14, b.Y - 44), V(b.X - 14, b.Y - 12), "Stop the static fire", true, false, () => hot.Ask = "abort");
+            return;
+        }
+        if (p.Booster.Length > 0 && p.Ship.Length == 0 && p.Caught.Length == 0)
+        {
+            string cold = TestOps.WhyNotPad(pad);
+            BigButton(dl, V(a.X + 14, b.Y - 76), V(b.X - 14, b.Y - 42), "Static fire, all 33", cold.Length == 0, true, () => TestOps.StartPad(pad));
+            Txt(dl, V(a.X + 14, b.Y - 30), Grey, Fit(cold.Length > 0 ? Cap(cold) : $"Filled, lit for {TestLogic.BurnS(new TestJob()):0} s, emptied. {Money.Str(TestOps.PadFireUsd)}.", b.X - a.X - 28, 12), 12);
+            return;
+        }
+        if (CrewFoot(dl, pad, a, b)) return;
         string nof = GroundOps.WhyNoFuel(pad);
         BigButton(dl, V(a.X + 14, b.Y - 76), V(b.X - 14, b.Y - 42), "Refuel", nof.Length == 0, true, () => GroundOps.Refuel(pad));
         Txt(dl, V(a.X + 14, b.Y - 30), Grey, Fit(filling ? "Time acceleration works while it fills." : nof.Length > 0 ? Cap(nof) : $"Fills ship and booster, {Money.Str(Fleet.Propellant)}.", b.X - a.X - 28, 12), 12);
@@ -437,7 +463,13 @@ internal static partial class MissionMenu
             Fleet.Upper kind = s.ForShip ? Fleet.In(s.Load).FirstOrDefault(c => !c.Booster)?.Kind ?? Fleet.Upper.Ship : Fleet.Upper.None;
             Rocket(dl, pa, pb, Aim(s.ForShip ? 1 : 2, kind, pb.Y - pa.Y), kind, !s.ForShip, false, 1, 0);
         }
-        else Turned(dl, s.Kind switch { StandKind.Low => "low", StandKind.Tall => "tall", _ => "boost" }, (pa + pb) * 0.5f, Math.PI / 2, 200);
+        else Turned(dl, s.Kind switch { StandKind.Low => "low", StandKind.Tall => "tall", StandKind.Fire => "fire", StandKind.ShipCryo => "scryo", StandKind.BoostCryo => "bcryo", _ => "boost" }, (pa + pb) * 0.5f, Math.PI / 2, 200);
+        if (full && TestOps.For(s.Load) is { } test)
+        {
+            yy = TestPanel(dl, test, x, pb.Y + 14, w);
+            BigButton(dl, V(x, yy), V(x + w, yy + 34), "Go and look", GroundCam.WhyNot.Length == 0, false, () => { GroundCam.Open(s.E, s.N); _mini = true; });
+            return;
+        }
         yy = Away(dl, y, x, pb.Y + 14, w);
         if (full && Starfactory.PlantOps.Works is not null)
         {
@@ -447,7 +479,7 @@ internal static partial class MissionMenu
             if (why.Length > 0) yy = Lines(dl, V(x, yy), Grey, Cap(why), w, 1, 12);
             yy += 6;
         }
-        if (full)
+        if (full && !s.ForTest)
             for (int p = 0; p < 2; p++)
             {
                 int q = p;
@@ -459,7 +491,7 @@ internal static partial class MissionMenu
             }
         if (r is { Job: not null } && r.Job.Stage is not (JobStage.Lift or JobStage.Lower)) { BigButton(dl, V(x, yy), V(x + w, yy + 34), "Stop it", true, false, () => { GroundOps.S.Orders.RemoveAll(o => o.Stand == s.Id); y.Halt(r); }); yy += 42; }
         BigButton(dl, V(x, yy), V(x + w, yy + 34), "Go and look", GroundCam.WhyNot.Length == 0, false, () => { GroundCam.Open(s.E, s.N); _mini = true; });
-        Lines(dl, V(x, yy + 46), Grey, "Or click one of the blue places on the map.", w, 2, 12);
+        if (!s.ForTest) Lines(dl, V(x, yy + 46), Grey, "Or click one of the blue places on the map.", w, 2, 12);
     }
 
     private static void RigBox(ImDrawListPtr dl, Rig r, float2 a, float2 b, GroundYard y)
@@ -471,7 +503,7 @@ internal static partial class MissionMenu
         Rect(dl, pa, pb, new Col(0, 0, 0, 70));
         dl.PushClipRect(pa, pb, true);
         Turned(dl, "spmt", (pa + pb) * 0.5f, 0, 170);
-        if (y.Get(r.Stand) is { } s) Turned(dl, s.Kind switch { StandKind.Low => "low", StandKind.Tall => "tall", _ => "boost" }, (pa + pb) * 0.5f, s.H - r.H, 170);
+        if (y.Get(r.Stand) is { } s) Turned(dl, s.Kind switch { StandKind.Low => "low", StandKind.Tall => "tall", StandKind.Fire => "fire", StandKind.ShipCryo => "scryo", StandKind.BoostCryo => "bcryo", _ => "boost" }, (pa + pb) * 0.5f, s.H - r.H, 170);
         dl.PopClipRect();
         float yy = Away(dl, y, x, pb.Y + 14, w);
         string no = GroundCam.WhyNot.Length > 0 ? GroundCam.WhyNot : r.Job != null ? "it is at work" : "";
@@ -501,7 +533,7 @@ internal static partial class MissionMenu
         float x = a.X + 14, w = b.X - a.X - 28;
         bool plant = Starfactory.PlantOps.Works != null;
         Txt(dl, a + V(16, 12), White, plant ? "Order a vehicle" : "Roll out", 19);
-        Txt(dl, a + V(16, 38), Grey, plant ? "Built in the Starfactory, ring by ring." : "Onto a stand at the factory, tanks empty.", 13);
+        Txt(dl, a + V(16, 38), Grey, plant ? "Built ring by ring. You mount its engines in the Gigabay." : "Onto a stand at the factory, tanks empty.", 13);
         _rollBuilds.Clear();
         _rollBuilds.Add(new Build("", "Super Heavy booster", false, 0, new Fleet.Made(true, Fleet.Upper.None, 0)));
         foreach (Build q in _builds) if (Known.ContainsKey(q.Craft) && q.Craft != "FULLSTACKPASIVE" && q.Craft != "FULLSTACK") _rollBuilds.Add(q);
@@ -544,7 +576,7 @@ internal static partial class MissionMenu
         double own = plant ? EnginesPaid(boost ? Fleet.Upper.None : sel.Made.Upper) : 0;
         if (plant) Row($"Build {next}", $"{Money.Str(usd + hard - own)}, about {Dur.Of(Starfactory.PlantOps.Whole(boost, sats) / Starfactory.PlantOps.Works!.Pace)}", Money.CanPay(usd + hard - own), () => { Order(sel, sats); _gWorks = 1; }, "Build");
         Row(plant ? $"{next} at once" : $"New {next}", plant ? $"{Money.Str(usd + hard)}, without watching" : Money.Str(usd + hard), no.Length == 0 && Money.CanPay(usd + hard), () => RollOut(sel, null, sats));
-        foreach (Craft c in Fleet.Ready(boost ? Fleet.Upper.None : sel.Made.Upper, false).Take(5)) { Craft q = c; Row($"{c.Name}, {(c.Flights == 0 ? "never flown" : Flights(c.Flights))}", usd > 0 ? Money.Str(usd) : "in the hangar, free", no.Length == 0 && Money.CanPay(usd), () => RollOut(sel, q, sats)); }
+        foreach (Craft c in Fleet.Ready(boost ? Fleet.Upper.None : sel.Made.Upper, false, true).Take(5)) { Craft q = c; Row($"{c.Name}, {(c.Flights == 0 ? "never flown" : Flights(c.Flights))}", usd > 0 ? Money.Str(usd) : "in the hangar, free", no.Length == 0 && Money.CanPay(usd), () => RollOut(sel, q, sats)); }
         Txt(dl, V(x, b.Y - 24), no.Length > 0 ? Warn : Dim, Fit(no.Length > 0 ? Cap(no) : $"At once: on {on!.Name.ToLowerInvariant()}, {GroundOps.Yard!.PlaceName(on.Spot.Length > 0 ? on.Spot : "Y0")}", w, 12), 12);
     }
 
@@ -571,7 +603,7 @@ internal static partial class MissionMenu
                 bool on = _gPlace == i, over = In(p, q), booster = id.Length > 0 ? Starfactory.PlantOps.KindOf(id) == 0 : job?.Booster ?? move?.Kind == 0;
                 bool any = id.Length > 0 || job != null || move != null;
                 Rect(dl, p, q, on ? new Col(78, 160, 255, 60) : over ? CardHi : Card);
-                if (id.Length > 0 && Fleet.In(id).Exists(k => k.Out is { Count: > 0 })) dl.AddCircleFilled(V(q.X - 9, p.Y + 11), 4, Warn, 14);
+                if (id.Length > 0 && Fleet.In(id).Exists(k => k.Out is { Count: > 0 } || Poll.Flaws.Suspects(k) > 0)) dl.AddCircleFilled(V(q.X - 9, p.Y + 11), 4, Warn, 14);
                 Hair(dl, p, q, on ? Blue : over ? White : Line);
                 if (any) Rect(dl, p, V(p.X + 3, q.Y), booster ? BoostCol : ShipCol);
                 Txt(dl, p + V(8, 5), Dim, $"{i + 1}", 12);
@@ -601,16 +633,25 @@ internal static partial class MissionMenu
         string doing = mv != null ? Cap(Starfactory.PlantWorks.Says(mv)) : jb != null ? Cap(w.Says(jb)) : "";
         if (doing.Length > 0) yy = Lines(dl, V(x, yy), mv is { Why.Length: > 0, Stage: "wait" } || jb is { Why.Length: > 0 } ? Warn : Grey, doing, wd, 2) + 4;
         float half = (wd - 8) / 2;
+        if (here.Length > 0 && TestOps.For(here) is { } test)
+        {
+            yy = TestPanel(dl, test, x, yy, wd);
+            BigButton(dl, V(x, yy), V(x + wd, yy + 34), "Go and look", GroundCam.WhyNot.Length == 0, false, () => { if (jb != null) Starfactory.PlantOps.SeeEngines(at); else Starfactory.PlantOps.SeePlace(at); _mini = true; });
+            return;
+        }
         if (here.Length > 0 && mv == null && jb == null)
         {
-            for (int p = 0; p < 2; p++) { string to = p.ToString(); BigButton(dl, V(x + p * (half + 8), yy), V(x + p * (half + 8) + half, yy + 34), "To " + GroundOps.PadName(p), true, true, () => Starfactory.PlantOps.Fetch(at, to)); }
+            // no pad without engines: in place of the two pads, what is missing (user 12-28: they only go in when asked for)
+            if (Starfactory.EngineBook.In(at) is { Gone.Count: > 0 } bare) MountButton(dl, w, at, bare, x, yy, wd);
+            else for (int p = 0; p < 2; p++) { string to = p.ToString(); BigButton(dl, V(x + p * (half + 8), yy), V(x + p * (half + 8) + half, yy + 34), "To " + GroundOps.PadName(p), true, true, () => Starfactory.PlantOps.Fetch(at, to)); }
             yy += 40;
             BigButton(dl, V(x, yy), V(x + half, yy + 34), "Take it outside", true, true, () => Starfactory.PlantOps.Fetch(at, ""));
             BigButton(dl, V(x + half + 8, yy), V(x + wd, yy + 34), "Go and look", GroundCam.WhyNot.Length == 0, false, () => { Starfactory.PlantOps.SeePlace(at); _mini = true; });
             yy += 40;
-            int sick = Fleet.In(here).Sum(k => k.Out?.Count ?? 0);
-            BigButton(dl, V(x, yy), V(x + wd, yy + 34), sick > 0 ? $"Engines, {sick} out" : "Engines", true, sick > 0, () => { _gEngines = true; _pick.Clear(); });
-            yy += 44;
+            int sick = Fleet.In(here).Sum(k => k.Out?.Count ?? 0), odd = Fleet.In(here).Sum(Poll.Flaws.Suspects);
+            BigButton(dl, V(x, yy), V(x + wd, yy + 34), sick > 0 ? $"Engines, {sick} out" + (odd > 0 ? $", {odd} to look at" : "") : odd > 0 ? $"Engines, {odd} to look at" : "Engines", true, sick + odd > 0, () => { _gEngines = true; _pick.Clear(); });
+            yy += 42;
+            yy = TestButtons(dl, at, x, yy, wd);
             if (kind != (int)Fleet.Upper.Ship) return;
             int room = Starfactory.PlantOps.MaxSats - sats;
             if (room <= 0) { Txt(dl, V(x, yy), Grey, "Its dispenser is full.", 13); return; }
@@ -625,6 +666,12 @@ internal static partial class MissionMenu
         BigButton(dl, V(x, yy), V(x + half, yy + 34), "Go and look", GroundCam.WhyNot.Length == 0, false, () => { Starfactory.PlantOps.SeePlace(at); _mini = true; });
         if (jb is { Swap.Count: > 0 }) BigButton(dl, V(x + half + 8, yy), V(x + wd, yy + 34), "Engines", true, false, () => { _gEngines = true; _pick.Clear(); });
         if (mv is { Stage: "wait" }) BigButton(dl, V(x + half + 8, yy), V(x + wd, yy + 34), "Leave it where it is", true, false, () => Starfactory.PlantOps.Cancel(mv));
+    }
+
+    private static void MountButton(ImDrawListPtr dl, Starfactory.PlantWorks w, int at, Craft c, float x, float yy, float wd)
+    {
+        double usd = Starfactory.EngineBook.Price(w, c, c.Gone);
+        BigButton(dl, V(x, yy), V(x + wd, yy + 34), $"Mount {(c.Gone.Count == 1 ? "the engine" : $"the {c.Gone.Count} engines")}{(usd > 0 ? ", " + Money.Str(usd) : "")}", Money.CanPay(usd), true, () => Starfactory.EngineBook.Change(at, c.Gone.OrderBy(i => i).ToArray()));
     }
 
     private static bool _gEngines;
@@ -653,25 +700,26 @@ internal static partial class MissionMenu
         {
             float2 p = mid + V((float)lay[i].Z * k, (float)lay[i].Y * k);
             float er = (float)(lay[i].Vac ? 1.13 : 0.6) * k;
-            bool sick = c.Out.Contains(i), chosen = _pick.Contains(i) || job != null && job.Swap.IndexOf(i) > job.K, on = _hover && Math.Sqrt((_m.X - p.X) * (_m.X - p.X) + (_m.Y - p.Y) * (_m.Y - p.Y)) < er;
+            bool sick = c.Out.Contains(i), odd = Poll.Flaws.Suspect(c, i), chosen = _pick.Contains(i) || job != null && job.Swap.IndexOf(i) > job.K, on = _hover && Math.Sqrt((_m.X - p.X) * (_m.X - p.X) + (_m.Y - p.Y) * (_m.Y - p.Y)) < er;
             if (on) over = i;
-            dl.AddCircleFilled(p, er, i == now ? new Col(255, 190, 70, 90) : sick ? new Col(230, 70, 60, 120) : chosen ? new Col(78, 160, 255, 110) : new Col(255, 255, 255, on ? (byte)56 : (byte)26), 32);
-            dl.AddCircle(p, er, chosen ? Blue : sick || i == now ? Warn : on ? White : Line, 32, chosen ? 2.5f : 1.5f);
-            string t = i == now && Starfactory.PlantWorks.Bare(job!) == i ? "" : no[i].ToString();
+            dl.AddCircleFilled(p, er, i == now ? new Col(255, 190, 70, 90) : sick ? new Col(230, 70, 60, 120) : odd && !chosen ? new Col(250, 192, 64, 80) : chosen ? new Col(78, 160, 255, 110) : new Col(255, 255, 255, on ? (byte)56 : (byte)26), 32);
+            dl.AddCircle(p, er, chosen ? Blue : sick || odd || i == now ? Warn : on ? White : Line, 32, chosen ? 2.5f : 1.5f);
+            string t = i == now && Starfactory.PlantWorks.Bare(job!) == i || c.Gone.Contains(i) ? "" : no[i].ToString();
             Txt(dl, V(p.X - W(t, 12) / 2, p.Y - 7), White, t, 12);
             if (on && _clicked && job == null && !_pick.Remove(i)) _pick.Add(i);
         }
         yy += d + 8;
-        string tell = over >= 0 ? $"Raptor {no[over]}, {(lay[over].Vac ? "vacuum" : "sea level")}: {(c.Out.Contains(over) ? "broken" : "works")}" : job != null ? Cap(w.Says(job)) : c.Out.Count > 0 ? Starfactory.EngineBook.State(c, w) : "Every engine works. Click those you want to change.";
+        string tell = over >= 0 && c.Gone.Contains(over) ? $"No {(lay[over].Vac ? "vacuum" : "sea-level")} engine is in here." : over >= 0 ? $"Raptor {no[over]}, {(lay[over].Vac ? "vacuum" : "sea level")}: {(c.Out.Contains(over) ? "broken" : Poll.Flaws.Suspect(c, over) ? "the checks before the launch found it bad" : "works")}" : job != null ? Cap(w.Says(job)) : c.Out.Count + c.Gone.Count > 0 ? Starfactory.EngineBook.State(c, w) : "Every engine works. Click those you want to change.";
         yy = Lines(dl, V(x, yy), over >= 0 ? White : c.Out.Count > 0 || job is { Why.Length: > 0 } ? Warn : Grey, tell, wd, 2) + 6;
         float half = (wd - 8) / 2;
         BigButton(dl, V(x, yy), V(x + half, yy + 34), "Go and look", GroundCam.WhyNot.Length == 0, false, () => { Starfactory.PlantOps.SeeEngines(at); _mini = true; });
         if (job != null) return;
         if (_pick.Count > 0) BigButton(dl, V(x + half + 8, yy), V(x + wd, yy + 34), "Choose none", true, false, () => _pick.Clear());
-        else BigButton(dl, V(x + half + 8, yy), V(x + wd, yy + 34), "Choose the broken", c.Out.Count > 0, false, () => { foreach (int i in c.Out) _pick.Add(i); });
+        else BigButton(dl, V(x + half + 8, yy), V(x + wd, yy + 34), "Choose the bad ones", c.Out.Count + Poll.Flaws.Suspects(c) > 0, false, () => { for (int i = 0; i < lay.Length; i++) if (c.Out.Contains(i) || Poll.Flaws.Suspect(c, i)) _pick.Add(i); });
         yy += 40;
-        double usd = Starfactory.EngineBook.Price(w, (int)c.Kind, _pick);
-        BigButton(dl, V(x, yy), V(x + wd, yy + 34), _pick.Count == 0 ? "Choose engines to change" : $"Change {_pick.Count} engine{(_pick.Count == 1 ? "" : "s")}, {Money.Str(usd)}", _pick.Count > 0 && Money.CanPay(usd), true, () => { Starfactory.EngineBook.Change(at, _pick.ToArray()); _pick.Clear(); });
+        double usd = Starfactory.EngineBook.Price(w, c, _pick);
+        if (_pick.Count == 0 && c.Gone.Count > 0) MountButton(dl, w, at, c, x, yy, wd);
+        else BigButton(dl, V(x, yy), V(x + wd, yy + 34), _pick.Count == 0 ? "Choose engines to change" : $"{(_pick.All(c.Gone.Contains) ? "Mount" : "Change")} {_pick.Count} engine{(_pick.Count == 1 ? "" : "s")}{(usd > 0 ? ", " + Money.Str(usd) : "")}", _pick.Count > 0 && Money.CanPay(usd), true, () => { Starfactory.EngineBook.Change(at, _pick.ToArray()); _pick.Clear(); });
         yy += 42;
         Lines(dl, V(x, yy), Dim, "New ones come from the store, or are ordered. A good old one goes back there, a broken one is scrapped.", wd, 3, 12);
     }
@@ -692,7 +740,7 @@ internal static partial class MissionMenu
             int q = i;
             float2 p = V(x + (i % 2) * (vw + 6), yy);
             Pick(dl, p, p + V(vw, 24), Starfactory.PlantOps.Views[i].name, false, () => { if (GroundCam.WhyNot.Length > 0) { Note(GroundCam.WhyNot); return; } Starfactory.PlantOps.See(q); _mini = true; });
-            if (i % 2 == 1) yy += 28;
+            if (i % 2 == 1 || i == Starfactory.PlantOps.Views.Length - 1) yy += 28;
         }
         yy += 8;
         if (w.Jobs.Count == 0) { Txt(dl, V(x, yy + 4), Grey, "Nothing is being built. Order a vehicle.", 13); return; }
@@ -702,7 +750,7 @@ internal static partial class MissionMenu
             double d = w.Done(j);
             Rect(dl, V(x, yy), V(x + wd, yy + 66), Card);
             Txt(dl, V(x + 10, yy + 6), White, j.Name, 15);
-            Txt(dl, V(x + 66, yy + 8), Grey, Fit(j.Swap.Count > 0 ? "engines changed in the Gigabay" : j.Booster ? "Booster, 33 engines" : ((Fleet.Upper)j.Kind) switch { Fleet.Upper.Hls => "Moon lander", Fleet.Upper.Cargo => "Cargo ship", Fleet.Upper.Depot => "Depot", _ => j.Sats > 0 ? $"Ship, {j.Sats} satellites" : "Ship" }, wd - 150, 12), 12);
+            Txt(dl, V(x + 66, yy + 8), Grey, Fit(j.Swap.Count > 0 ? "engines, in the Gigabay" : j.Booster ? "Booster" : ((Fleet.Upper)j.Kind) switch { Fleet.Upper.Hls => "Moon lander", Fleet.Upper.Cargo => "Cargo ship", Fleet.Upper.Depot => "Depot", _ => j.Sats > 0 ? $"Ship, {j.Sats} satellites" : "Ship" }, wd - 150, 12), 12);
             string pc = $"{d * 100:0} %";
             Txt(dl, V(x + wd - 10 - W(pc, 13), yy + 7), White, pc, 13);
             Rect(dl, V(x + 10, yy + 28), V(x + wd - 10, yy + 32), Line);
@@ -792,6 +840,13 @@ internal static partial class MissionMenu
             string no = Make(booster ? "HLS_FULL_STACK" : b.Craft, booster, kind, name, old, sats, kind == Fleet.Upper.Cargo ? Cargo.Plan.Copy() : null, stand);
             if (no.Length > 0) { _status = no; Todo.Clear(); return false; }
             Money.Pay(usd, $"{name}: {(old != null ? "made ready" : "built")}");
+            // with a Starfactory a new one has no engines yet, however it was made: they are in the store
+            if (old == null && Starfactory.PlantOps.Works is { } w && Fleet.Named(name) is { } made)
+            {
+                for (int i = 0; i < Starfactory.PlantWorks.EnginesOf(booster); i++) w.Store.Add(new Starfactory.PEngine { No = w.NextEngine++, Vac = w.VacAt((int)kind, i) });
+                Starfactory.EngineBook.Unfitted(made);
+                Money.Say($"{name} has no engines yet: they are in the store. Mount them in the Gigabay.");
+            }
             return true;
         }));
         _stepAt = 0;
@@ -1010,7 +1065,7 @@ internal static partial class MissionMenu
             if (GroundOps.Find(ship.Vehicle) is not { } v) return true;
             if (load != null) Money.S.Loads[v.Id] = load;
             GroundOps.S.Dry.Add(v.Id);
-            PropTransfer.Fill(v, v.Parts.Modules.Get<Tank>().ToArray(), 0, 1e8);
+            PropTransfer.Fill(v, PropTransfer.Propellant(v), 0, 1e8);
             return true;
         }
         _stepAt = 0;
@@ -1021,6 +1076,7 @@ internal static partial class MissionMenu
     private static void GroundBar(IGameViewport vp)
     {
         if (!GroundCam.On) return;
+        if (Control.ControlRoom.On) { RoomBar(vp); return; }
         if (GroundOps.Yard is not { } y) { GroundCam.Hands(false); return; }
         Names(vp, y);
         const float w = 940, h = 92;
@@ -1056,6 +1112,7 @@ internal static partial class MissionMenu
                 x += 160;
                 BigButton(dl, V(x, a.Y + 8), V(x + 110, a.Y + 36), "Hands off", true, false, GroundCam.Leave);
             }
+            BigButton(dl, V(a.X + w - 346, a.Y + 8), V(a.X + w - 228, a.Y + 36), "Mission control", Control.ControlRoom.WhyNot.Length == 0, false, () => { GroundCam.Leave(); Control.ControlRoom.Enter(); });
             BigButton(dl, V(a.X + w - 220, a.Y + 8), V(a.X + w - 112, a.Y + 36), "Ground page", true, false, () => { _tab = GroundTab; Open(); });
             BigButton(dl, V(a.X + w - 104, a.Y + 8), V(a.X + w - 12, a.Y + 36), "Leave", true, false, GroundCam.Close);
             string keys = mine != null ? "W S drive   A D turn   Q E sideways   F take or set down   right button turns the view   wheel nearer" : "W A S D move   Q E turn   right button turns the view   wheel nearer   click an SPMT to drive it";

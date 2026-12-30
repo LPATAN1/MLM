@@ -116,11 +116,11 @@ internal sealed class PJob
     /// <summary>Sections already in the stack.</summary>
     public int Stacked { get; set; }
     /// <summary>What the bay does with it. In the cell: wait, take (the nose into the hook), in, lower, weld, raise; free (its hoist rolls aside), hook, lift, carry,
-    /// down (the bridge crane sets it on a fixed stand). On the stand: fins (fins, flaps or legs), engines, then for a ship with satellites sbox (the loader drives in),
+    /// down (the bridge crane sets it on a fixed stand). On the stand: fins (fins, flaps or legs), then for a ship with satellites sbox (the loader drives in),
     /// slift (its box goes up beside the ship), sload, sdown, sout; out (the real one is made), gone.</summary>
     public string Bay { get; set; } = "wait";
     public double P { get; set; }
-    /// <summary>Serial numbers of the engines that are in, or just going in, in that order.</summary>
+    /// <summary>Only in games from before 374, when engines went in on the line: Mend gives them back to the store.</summary>
     public List<int> Engines { get; set; } = new();
     public bool Out { get; set; }
     /// <summary>The fixed stand it goes to, -1 not known yet; the cell it was stacked in.</summary>
@@ -135,6 +135,8 @@ internal sealed class PJob
     /// <summary>Engines of the real vehicle in the place that are changed (their places), how many are done, the number on the lift, and those it gave back to the store (PlantSwap).</summary>
     public List<int> Swap { get; set; } = new();
     public int K { get; set; }
+    /// <summary>They only come out: nothing goes in for them (a cryo test).</summary>
+    public bool Strip { get; set; }
     public int New { get; set; }
     public List<int> Olds { get; set; } = new();
     [JsonIgnore] public int Hall => PlantWorks.HallOf(Slot);
@@ -184,6 +186,7 @@ internal sealed partial class PlantWorks
     private int Needs(PJob j, bool vac)
     {
         int n = 0;
+        if (j.Strip) return 0;
         for (int i = j.K; i < j.Swap.Count; i++) if (VacAt(j.Kind, j.Swap[i]) == vac && !(i == j.K && j.New > 0)) n++;
         if (j.Real.Length > 0) return n;
         for (int i = j.Engines.Count; i < EnginesOf(j.Booster); i++) if (VacAt(j.Kind, i) == vac) n++;
@@ -241,16 +244,6 @@ internal sealed partial class PlantWorks
     private static int _onTrailer(bool vac) => vac ? 3 : Trailer;
     /// <summary>Metres of its 1 way done: 1 at the store.</summary>
     [JsonIgnore] public double TugAt => TugT < 0 ? 0 : TugT < TugGo ? TugT / TugGo : TugT < TugGo + TugPut ? 1 : Math.Max(0, 1 - (TugT - TugGo - TugPut) / TugBack);
-
-    /// <summary>The next engine for a vehicle, out of the store. Null: none is there.</summary>
-    private PEngine? Take(bool vac)
-    {
-        int i = Store.FindIndex(e => e.Vac == vac);
-        if (i < 0) return null;
-        PEngine e = Store[i];
-        Store.RemoveAt(i);
-        return e;
-    }
 
     [JsonIgnore] public PlantMap Map = null!;
     /// <summary>Why the nose cannot come in by the Gigabay's aisle now (a transporter in it, a finished vehicle before its cell), "" it can.</summary>
@@ -334,11 +327,11 @@ internal sealed partial class PlantWorks
             j.Stacked = Math.Clamp(j.Stacked, 0, j.Secs.Count);
             j.Engines ??= new(); j.Swap ??= new(); j.Olds ??= new();
             j.K = Math.Clamp(j.K, 0, j.Swap.Count);
-            // begun before there was a store: its engines had their numbers from the start, now they wait there
+            // begun when the line still put engines in (or gave them their numbers from the start): they wait in the store
             if (j.Real.Length > 0) continue;
-            int in_ = j.Slot >= 0 || j.Aboard ? j.Engines.Count : j.Bay is "wait" or "take" or "in" or "lower" or "weld" or "raise" or "free" ? 0 : j.Bay == "engines" ? Math.Min(j.Engines.Count, 1 + (int)(j.P * EnginesOf(j.Booster) + 1e-9)) : j.Engines.Count;
-            for (int i = in_; i < j.Engines.Count; i++) Store.Add(new PEngine { No = j.Engines[i], Vac = VacAt(j.Kind, i) });
-            j.Engines.RemoveRange(in_, j.Engines.Count - in_);
+            for (int i = 0; i < j.Engines.Count; i++) Store.Add(new PEngine { No = j.Engines[i], Vac = VacAt(j.Kind, i) });
+            j.Engines.Clear();
+            if (j.Bay == "engines") Next(j, Then(j));
             if (j.Cell >= 0) j.Came = j.Cell; else if (j.Came >= Map.Cells.Length) j.Came = -1;
             foreach (PSection s in j.Secs) { s.At = Math.Clamp(s.At, -1, LastStop(s)); if (!double.IsFinite(s.P)) s.P = 0; if (!double.IsFinite(s.S)) s.S = -1; }
         }
@@ -503,16 +496,16 @@ internal sealed partial class PlantWorks
     /// <summary>A nose is in the Gigabay's aisle, or on its way there: transporters wait at the door.</summary>
     [JsonIgnore] public bool NoseInAisle => Jobs.Exists(j => j.Secs[0] is { Nose: true, Where: "way" });
 
-    /// <summary>Seconds for one engine, for one satellite.</summary>
-    public const double EngineS = 12, SatS = 5;
+    /// <summary>Seconds for one satellite.</summary>
+    public const double SatS = 5;
     /// <summary>Seconds each thing takes in the bay.</summary>
     public double BayTime(PJob j) => TimeOf(j, j.Bay);
     /// <summary>What is still done with a stack after its last weld.</summary>
-    private static readonly string[] Last = { "free", "hook", "lift", "carry", "down", "fins", "engines", "sbox", "slift", "sload", "sdown", "sout" };
+    private static readonly string[] Last = { "free", "hook", "lift", "carry", "down", "fins", "sbox", "slift", "sload", "sdown", "sout" };
     private double TimeOf(PJob j, string bay) => bay switch
     {
         "take" => 45, "in" => 4, "lower" => 14, "weld" => 60, "raise" => 16, "free" => 22, "hook" => 18, "lift" => 24, "carry" => j.Slot >= 0 && j.Home >= 0 ? CarryS(WayOf(j), Math.PI / 2) : 90, "down" => 24,
-        "fins" => Pieces(j.Kind) * (j.Booster ? 110 : j.Kind == 1 ? 80 : 50), "engines" => EngineS * EnginesOf(j.Booster),
+        "fins" => Pieces(j.Kind) * (j.Booster ? 110 : j.Kind == 1 ? 80 : 50),
         "sbox" or "sout" or "slift" or "sload" or "sdown" when j.Sats <= 0 || j.Booster || j.Aboard => 0, "sbox" or "sout" => 70, "slift" or "sdown" => 50 + (j.Slot >= 0 ? 1.9 * Math.Abs(Map.Slots[j.Slot].L - LoaderL) : 20), "sload" => SatS * Math.Max(1, j.Sats), _ => 1,
     };
 
@@ -530,25 +523,6 @@ internal sealed partial class PlantWorks
         if (j.Bay == "sbox") Go(Bridges[j.Hall], AisleOf(j.Hall), LoaderL, BoxHook(0.10 + BoxDeck), dt);
         if (j.Bay == "slift" && j.P <= 0 && !Go(Bridges[j.Hall], AisleOf(j.Hall), LoaderL, BoxHook(0.10 + BoxDeck), dt)) return;
         if (Finishing(j, dt)) return;
-        if (j.Bay == "engines")
-        {
-            int n = EnginesOf(j.Booster), k = Math.Min(n - 1, (int)(j.P * n + 1e-6));
-            j.Why = "";
-            if (j.Engines.Count <= k)
-            {
-                bool vac = VacAt(j.Kind, k);
-                if (Take(vac) is not { } e)
-                {
-                    if (Free(vac) < 0) Buy(-Free(vac), vac);
-                    j.Why = $"waits for {(vac ? "a vacuum Raptor" : "Raptors")}: {Road.Count(q => q.Vac == vac) + Tug.Count(q => q.Vac == vac)} on their way";
-                    return;
-                }
-                j.Engines.Add(e.No);
-            }
-            j.P = Math.Min((k + 1.0) / n, j.P + dt / BayTime(j));
-            if (k < n - 1 || j.P < 1 - 1e-9) return;
-            j.P = 1;
-        }
         if (j.P < 1) { j.P = Math.Min(1, j.P + dt / Math.Max(0.1, BayTime(j))); if (j.P < 1) return; }
         switch (j.Bay)
         {
@@ -560,15 +534,13 @@ internal sealed partial class PlantWorks
             case "hook": Next(j, "lift"); break;
             case "lift": foreach (PSection s in j.Secs) if (s.Where == "bay") s.P = 2; j.High = false; Next(j, "carry"); break;
             case "carry": Next(j, "down"); break;
-            case "down": Tell($"{j.Name} stands in {PlaceName(j.Slot)}"); Next(j, Pieces(j.Kind) > 0 ? "fins" : "engines"); break;
-            case "fins": Next(j, "engines"); j.P = Math.Min(1, j.Engines.Count / (double)EnginesOf(j.Booster)); break;
+            case "down": Tell($"{j.Name} stands in {PlaceName(j.Slot)}"); Next(j, Pieces(j.Kind) > 0 ? "fins" : Then(j)); break;
+            case "fins": Next(j, Then(j)); break;
             case "raise":
                 j.Secs[j.Stacked - 1].P = 2;                               // its cart may go
                 Tell($"{j.Name}: {j.Secs[j.Stacked - 1].Code} is in the stack, {j.Up} of {j.Rings} rings");
                 Next(j, "wait");
                 break;
-            case "engines":
-                Tell($"{j.Name}: {j.Engines.Count} engines in"); Next(j, j.Sats > 0 && !j.Booster && !j.Aboard ? "sbox" : "out"); break;
             case "sbox": Next(j, "slift"); break;
             case "slift": Next(j, "sload"); break;
             case "sload": Tell($"{j.Name}: {j.Sats} satellites in the dispenser"); Next(j, "sdown"); break;
@@ -578,6 +550,8 @@ internal sealed partial class PlantWorks
         }
     }
 
+    /// <summary>After its fins: the satellites, or it is finished. Engines only go in when the player says so, in its place (user 12-28).</summary>
+    private static string Then(PJob j) => j.Sats > 0 && !j.Booster && !j.Aboard ? "sbox" : "out";
     private static void Next(PJob j, string bay) { j.Bay = bay; j.P = 0; }
 
     // ------------------------------------------------------------------ told in words
@@ -618,7 +592,6 @@ internal sealed partial class PlantWorks
             case "in": case "lower": return $"{Named(j.Secs[n])} goes under the stack";
             case "weld": return $"{Named(j.Secs[Math.Max(0, j.Stacked - 1)])} is welded on";
             case "raise": return "the stack is lifted";
-            case "engines": return j.Why.Length > 0 ? j.Why : j.Engines.Count == 0 ? "ready for its engines" : $"engine {j.Engines.Count} of {EnginesOf(j.Booster)} goes in, number {j.Engines[^1]}";
             case "free": return j.Why.Length > 0 ? "stacked, waits: " + j.Why : "stacked: its hoist makes way for the big crane";
             case "hook": return "the big crane comes for it";
             case "lift": return "lifted off its cart";

@@ -93,6 +93,9 @@ internal static class KsaBridge
         return c.GetTerrainHeightFromDirCci(D(dirCci), accurate: true);
     }
 
+    /// <summary>The ground itself, below the sea too (m over the mean radius).</summary>
+    public static double Ground(IParentBody body, Vec3 dirCci, bool accurate) => body is Celestial c ? c.GetTerrainHeightFromDirCci(D(dirCci.Normalized()), accurate) : 0;
+
     /// <summary>Surface point (CCI, now) of a latitude/longitude on a body, at terrain height.</summary>
     public static Vec3 SiteFromLatLon(IParentBody body, double latDeg, double lonDeg)
     {

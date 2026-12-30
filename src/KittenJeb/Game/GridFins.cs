@@ -93,6 +93,8 @@ internal static class GridFins
         /// <summary>Pilot's explicit deploy/stow choice; null = automatic (deployed while descending in air).</summary>
         public bool? DeployOverride;
         public double[] Deflections = Array.Empty<double>();
+        /// <summary>Fins that are stuck, and where (Poll.Flaws).</summary>
+        public readonly System.Collections.Concurrent.ConcurrentDictionary<int, double> Held = new();
         public volatile bool Deployed;
         public int PartCount = -1;
         public double LastBuild = double.NegativeInfinity;
@@ -211,7 +213,7 @@ internal static class GridFins
     {
         try
         {
-            if (FinGimbals.IsEmpty) return;
+            if (FinGimbals.IsEmpty && Poll.GimbalTest.Asked.IsEmpty) return;
             // every gimbal of the vehicle: since KSA 6067 the computer's own list (VehicleConfig.Gimbals) holds only the ones with
             // a burning engine, so the fins stood still on screen while their forces flew the booster (user 12-17)
             bool any = false;
@@ -219,6 +221,17 @@ internal static class GridFins
             while (all.MoveNext())
             {
                 GimbalController g = all.Current.Module;
+                if (Poll.GimbalTest.Asked.TryGetValue(g, out var ask))          // an engine swung in the checks before a launch
+                {
+                    var es = outputs.Gimbals.GetModuleAndNewState(g);
+                    es.State.CommandY = ask.y;
+                    es.State.CommandZ = ask.z;
+                    es.State.NaturalFrequencyLimit = float.PositiveInfinity;
+                    float to = es.State.Angles.Length();
+                    Poll.GimbalTest.Seen.AddOrUpdate(g, to, (_, was) => System.Math.Max(was, to));
+                    any = true;
+                    continue;
+                }
                 if (!FinGimbals.TryGetValue(g, out var e)) continue;
                 double[] defl = e.st.Deflections;
                 if (e.index >= defl.Length) continue;
@@ -486,6 +499,7 @@ internal static class GridFins
         {
             double d = MathUtil.Clamp(target[i] - st.Deflections[i], -step, step);
             st.Deflections[i] = MathUtil.Clamp(st.Deflections[i] + d, -st.Fins[i].MaxDeflection, st.Fins[i].MaxDeflection);
+            if (st.Held.TryGetValue(i, out double stuck)) st.Deflections[i] = stuck;
         }
         Publish(st);
     }

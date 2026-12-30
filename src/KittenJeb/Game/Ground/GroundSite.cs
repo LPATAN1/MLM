@@ -86,7 +86,7 @@ internal static class GroundSite
         if (v.Orbit?.Parent is not Celestial { Id: "Earth" } || !Ready(out _)) return null;
         PhysicsStates st = v.GetPhysicsStatesMutable();
         PhysicsStates.GetStatesCcf(in st.Origin, in st.Kinematic, out double3 pos, out double3 _, out doubleQuat _);
-        if ((pos - _up * _r).Length() > 9000) return null;
+        if ((pos - _up * _r).Length() > 13000) return null;
         GPose p = Read(pos, _east);
         return p.Z < 1500 ? new Pt(p.E, p.N) : null;
     }
@@ -145,9 +145,11 @@ internal static class GroundSite
         _c2e = c.GetCcf2Cce();
         _body = cam.EclToEgo(c.GetPositionEclFromCce(double3.Zero));
         if (_road != null) Put(viewport, frame, _road, _up * _r, _up, _east, _north);
+        if (MasseySite.Road is { } road2) Put(viewport, frame, road2, _up * _r, _up, _east, _north);
+        MasseySite.Draw(viewport, frame, Near, (o, e, n, z, h) => { Axes(e, n, h, out double3 u, out double3 f, out double3 l); Put(viewport, frame, o, Point(e, n, z), u, f, l); });
         foreach (Stand s in y.Stands)
         {
-            StaticObject? o = s.Kind switch { StandKind.Low => _low, StandKind.Tall => _tall, _ => _boost };
+            StaticObject? o = s.Kind switch { StandKind.Low => _low, StandKind.Tall => _tall, StandKind.Fire => MasseySite.FireStand, StandKind.ShipCryo => MasseySite.ShipStand, StandKind.BoostCryo => MasseySite.BoostStand, _ => _boost };
             if (o == null || !Near(s.E, s.N, 12000)) continue;
             GPose d = shift(s.Id);
             Axes(s.E + d.E, s.N + d.N, s.H + d.H, out double3 u, out double3 f, out double3 l);

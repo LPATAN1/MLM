@@ -46,6 +46,7 @@ internal static class PlantOps
         PlantSite.NumberAt = EngineBook.NumberAt;
         w.Pulled = EngineBook.Pulled;
         w.Fitted = EngineBook.Fitted;
+        w.Empty = (j, i) => Fleet.Named(j.Name)?.Gone?.Contains(i) == true;
         _leave.Clear(); _ask.Clear(); _swap = "";
         _bound = w;
         _last = double.NaN;
@@ -89,7 +90,7 @@ internal static class PlantOps
         return new double3(d.E * c + d.N * s, -d.E * s + d.N * c, d.Z);
     }
 
-    public static void Draw(IViewport viewport, Celestial c, int frame) { _cam = viewport.GetCamera(); PlantSite.Draw(viewport, c, frame, Works); NightLights.Draw(viewport, c, frame); }
+    public static void Draw(IViewport viewport, Celestial c, int frame) { _cam = viewport.GetCamera(); PlantSite.Draw(viewport, c, frame, Works); Tycoon.Draw(viewport, c, frame, Works); Control.ControlSite.Draw(viewport, c, frame); NightLights.Draw(viewport, c, frame); }
 
     // ------------------------------------------------------------------ the transporters' stands in the two aisles
     public static string DockOf(int hall) => hall == 0 ? Dock : Dock2;
@@ -97,7 +98,7 @@ internal static class PlantOps
     private static readonly Dictionary<string, (double at, string said)> _ask = new();
 
     /// <summary>Asked by each at most every second and a half: moving things is for the ground crew.</summary>
-    private static string Ask(string who, Func<string> what)
+    internal static string Ask(string who, Func<string> what)
     {
         if (_ask.TryGetValue(who, out var q) && Wall < q.at) return q.said;
         string said = what();
@@ -112,19 +113,23 @@ internal static class PlantOps
         if (Works!.Moves.Find(m => m.Hall == hall && m.Stage != "wait") is { } busy) return $"the crane is busy with {busy.Name}";
         if (there.Load.Length > 0 && MoveOf(there.Load) is { } own && own.Hall == hall || Reserved(there)) return $"{there.Name} goes first";
         if (y.Doing(there) is { Job: not null } r) return $"{r.Name} takes {there.Name} away";
-        Spot? to = y.Free("factory", there.At) ?? y.Free("yard", there.At);
+        Spot? to = there.ForTest ? y.Net.Find(there.Home) : y.Free("factory", there.At) ?? y.Free("yard", there.At);
         if (to == null) return $"{there.Name} is in the way, no place is free for it";
         string no = y.Send(there, to.Id);                                 // an order to a pad stays: it goes on from there
         return no.Length > 0 ? $"{there.Name} is in the way ({no})" : $"{there.Name} makes way";
     }
 
-    private static PMove? MoveOf(string vehicle) => Works?.Moves.Find(m => m.Vehicle == vehicle);
+    /// <summary>The test stand it is wanted on: "C" for the cryo tests, "F" for the static fire. Null: an ordinary one.</summary>
+    private static StandKind? TestKind(PMove m) => m.Then == "F" ? StandKind.Fire : m.Then == "C" ? m.Kind == 0 ? StandKind.BoostCryo : StandKind.ShipCryo : null;
+    private static bool Fits(PMove m, Stand s) => TestKind(m) is { } k ? s.Kind == k : !s.ForTest && s.ForShip == (m.Kind != 0);
+
+    internal static PMove? MoveOf(string vehicle) => Works?.Moves.Find(m => m.Vehicle == vehicle);
 
     /// <summary>A stand kept for something that is fetched out of its place.</summary>
     public static bool Reserved(Stand s)
     {
         if (Works is not { } w || GroundOps.Yard is not { } y) return false;
-        for (int h = 0; h < 2; h++) if (s.Spot == DockOf(h) && w.Moves.Exists(m => m.Hall == h && m.Stage != "wait") || (s.Spot == DockOf(h) || y.Doing(s)?.Job?.To == DockOf(h)) && w.Moves.Exists(m => m.Hall == h && !m.In && m.Kind == 0 == !s.ForShip)) return true;
+        for (int h = 0; h < 2; h++) if (s.Spot == DockOf(h) && w.Moves.Exists(m => m.Hall == h && m.Stage != "wait") || (s.Spot == DockOf(h) || y.Doing(s)?.Job?.To == DockOf(h)) && w.Moves.Exists(m => m.Hall == h && !m.In && Fits(m, s))) return true;
         return false;
     }
 
@@ -149,11 +154,19 @@ internal static class PlantOps
             }), default);
         }
         bool booster = m.Kind == 0;
-        if (here is { Load: "" } e && e.ForShip == !booster) return ("", OnStand(e, m.Kind, TurnOn(e, m.Kind)));
+        if (here is { Load: "" } e && Fits(m, e)) return ("", OnStand(e, m.Kind, TurnOn(e, m.Kind)));
         return (Ask(m.Vehicle, () =>
         {
             if (y.In(dock) != null) return Clear(y, m.Hall);
             if (y.Bound(dock) is { } b) return $"{b.Name} brings a stand";
+            if (TestKind(m) is { } test)
+            {
+                if (y.Stands.Find(q => q.Kind == test) is not { } t) return "Massey's stand is not there";
+                if (t.Load.Length > 0) return $"{GroundOps.NameOf(t.Load)} is on the {t.Name.ToLowerInvariant()}";
+                if (y.Doing(t) is { Job: { } } d && !GroundYard.NotOff(d.Job)) return $"{d.Name} {d.Say}";
+                string not = GroundOps.Move(t, dock);
+                return not.Length > 0 ? $"{t.Name}: {not}" : $"{t.Name} is on its way from Massey's";
+            }
             if (GroundOps.StandForNew(booster) is not { } s) return $"no {(booster ? "booster" : "ship")} stand is empty";
             string no = GroundOps.Move(s, dock);
             return no.Length > 0 ? $"{s.Name}: {no}" : $"{s.Name} is on its way";
@@ -201,7 +214,9 @@ internal static class PlantOps
     /// <summary>The turn a stand has under it: as the arms would have set it down, the way round that needs no turning in the aisle.</summary>
     private static double TurnOn(Stand s, int kind)
     {
-        double a = ShapeOf(kind).OnStand, head = s.H + a + Math.PI / 2 - PlantSite.Turned;
+        double a = ShapeOf(kind).OnStand;
+        if (s.ForTest) a = Math.Round(a / (Math.PI / 2)) * (Math.PI / 2);          // square with it: its tiles to the north, its steel to the quick disconnect
+        double head = s.H + a + Math.PI / 2 - PlantSite.Turned;
         return Math.Cos(head - PlantWorks.Facing) >= 0 ? a : GroundYard.Wrap(a + Math.PI);
     }
     public static GPose Real(PHung q, int kind) { Pt p = PlantSite.ToSite(q.F, q.L); return new(p.E, p.N, q.Z + Edge(kind), GroundYard.Wrap(q.Head - Math.PI / 2 + PlantSite.Turned)); }
@@ -231,6 +246,7 @@ internal static class PlantOps
         if (s.Load.Length == 0) return "the stand is empty";
         if (Fleet.In(s.Load).Count > 1) return "it is a whole stack";
         if (w.Moves.Exists(m => m.Vehicle == s.Load)) return "it is on its way there";
+        if (TestOps.For(s.Load) != null) return "it is being tested";
         return w.PlaceFor() < 0 ? "no place is free in the Gigabay" : GroundOps.WhyNotMove(s);
     }
     public static void Store(Stand s)
@@ -241,10 +257,12 @@ internal static class PlantOps
         GroundOps.S.Orders.RemoveAll(o => o.Stand == s.Id);
         int to = w.PlaceFor();
         w.TakeIn(s.Load, GroundOps.NameOf(s.Load), KindOf(s.Load), to);
-        Money.Say($"{GroundOps.NameOf(s.Load)} goes to the Gigabay, place {to + 1}.");
+        Money.Note($"{GroundOps.NameOf(s.Load)} goes to the Gigabay, place {to + 1}.");
     }
 
-    public static string WhyNotFetch(int place)
+    public static string WhyNotFetch(int place) => Works is { } w && w.Berths[place].Length > 0 && TestOps.For(w.Berths[place]) != null ? "it is being tested" : Taken(place);
+    /// <summary>What is done with it there, "" nothing.</summary>
+    internal static string Taken(int place)
     {
         if (Works is not { } w || w.Berths[place].Length == 0) return "the place is empty";
         if (w.Moves.Exists(m => m.Place == place)) return "it is on its way out";
@@ -256,8 +274,9 @@ internal static class PlantOps
         string no = WhyNotFetch(place);
         if (no.Length > 0) { Money.Say($"Place {place + 1}: {no}.", false); return; }
         string id = Works!.Berths[place], name = GroundOps.NameOf(id);
+        if (then is "0" or "1" && EngineBook.In(place) is { Gone.Count: > 0 }) { Money.Say($"{name}: mount its engines first.", false); return; }
         Works.Fetch(place, name, KindOf(id), then);
-        Money.Say($"{name} leaves the Gigabay{(then.Length > 0 ? " for " + GroundOps.PadName(then[0] - '0') : "")}.");
+        Money.Note($"{name} leaves the Gigabay{(then.Length > 0 ? " for " + GroundOps.PadName(then[0] - '0') : "")}.");
     }
     public static void Cancel(PMove m) { if (m.Stage == "wait") Works?.Moves.Remove(m); }
 
@@ -270,6 +289,7 @@ internal static class PlantOps
         if (GroundOps.Yard?.In(DockOf(m.Hall)) is not { Load: "" } s) { Log.Warn($"plant: {m.Name} set down, but no stand is there"); return; }
         s.Load = m.Vehicle;
         s.Turn = TurnOn(s, m.Kind);
+        if (TestKind(m) != null) return;                                  // TestOps takes it from here
         if (m.Then.Length > 0)
         {
             int pad = m.Then[0] - '0';
@@ -280,8 +300,10 @@ internal static class PlantOps
 
     private static void Leave()
     {
-        if (_leave.Count == 0 || Wall < _leaveAt || GroundOps.Yard is not { } y) return;
+        if (Wall < _leaveAt || GroundOps.Yard is not { } y) return;
         _leaveAt = Wall + 3;
+        // a test stand that nobody waits for goes home
+        foreach (Stand t in y.Stands) if (t.ForTest && t.Load.Length == 0 && t.Spot is Dock or Dock2 && y.Doing(t) == null && !Reserved(t)) y.Send(t, t.Home);
         foreach (int id in _leave.ToArray())
         {
             if (y.Get(id) is not { Load.Length: > 0 } s || s.Spot is not (Dock or Dock2) || y.Doing(s) != null || MoveOf(s.Load) != null) { _leave.Remove(id); continue; }
@@ -316,9 +338,10 @@ internal static class PlantOps
     private static string _swap = "";
     private static string? HandOver(PJob j)
     {
+        if (j.Strip) return j.Real;
         if (j.Swap.Count > 0)
         {
-            Money.Say($"{j.Name}: {j.Swap.Count} engine{(j.Swap.Count == 1 ? "" : "s")} changed. {(Fleet.Named(j.Name) is { } c ? EngineBook.State(c, Works!) : "")}");
+            Money.Say($"{j.Name}: {j.Swap.Count} engine{(j.Swap.Count == 1 ? " is" : "s are")} in. {(Fleet.Named(j.Name) is { } c ? EngineBook.State(c, Works!) : "")}");
             return j.Real;
         }
         if (j.Real.Length > 0) return Filled(j);
@@ -326,8 +349,8 @@ internal static class PlantOps
         _handAt = Wall + 3;
         string no = MissionMenu.FromWorks(j, Real(w_(j), j.Kind), out string id);
         if (no.Length > 0) { Log.Warn($"plant: {j.Name} is not handed over: {no}"); _handAt = Wall + 20; return null; }
-        if (Fleet.Crafts.Find(c => c.Name == j.Name) is { } made) made.Engines = j.Engines.ToList();
-        Money.Say($"{j.Name} is finished: it stands in place {j.Slot + 1} of the Gigabay, engines {PlantWorks.Runs(j.Engines)}.");
+        if (Fleet.Crafts.Find(c => c.Name == j.Name) is { } made) EngineBook.Unfitted(made);
+        Money.Say($"{j.Name} is finished: it stands in place {j.Slot + 1} of the Gigabay, without engines. Mount them there when you want.");
         return id;
     }
     private static PHung w_(PJob j) => Works!.PoseOf(j);
@@ -354,14 +377,16 @@ internal static class PlantOps
 
     // ------------------------------------------------------------------ told in the menu
     /// <summary>Minutes a vehicle has still to go at this pace, roughly.</summary>
-    public static double Left(PlantWorks w, PJob j) => (1 - w.Done(j)) * (j.Swap.Count > 0 ? j.Swap.Count * (PlantWorks.OutS + PlantWorks.InS) : Whole(j.Booster, j.Sats)) / w.Pace;
+    public static double Left(PlantWorks w, PJob j) => (1 - w.Done(j)) * (j.Swap.Count > 0 ? Trips(j) : Whole(j.Booster, j.Sats)) / w.Pace;
+    private static double Trips(PJob j) { var gone = Fleet.Named(j.Name)?.Gone; return j.Swap.Sum(i => j.Strip ? PlantWorks.OutS : gone?.Contains(i) == true ? PlantWorks.InS : PlantWorks.OutS + PlantWorks.InS); }
     /// <summary>Seconds from the order to the stand at x1, nothing in its way (LineBench part 1).</summary>
-    public static double Whole(bool booster, int sats) => booster ? 5550 : 3950 + (sats > 0 ? 230 + PlantWorks.SatS * sats : 0);
+    public static double Whole(bool booster, int sats) => booster ? 5154 : 3878 + (sats > 0 ? 230 + PlantWorks.SatS * sats : 0);
 
+    private const string Boss = "The boss";
     /// <summary>Views into the works: name, where one looks at (f, l, height), how far off, from which side (deg in the site's frame), how steeply.</summary>
     public static readonly (string name, double f, double l, double z, double dist, double head, double pitch)[] Views =
     {
-        ("Noses", 199, -158, 4, 24, 180, .10), ("Ship rings", 262, -122, 3, 13, 205, .16), ("Booster rings", 255, -16, 2.6, 10, 200, .20), ("Domes", 251.95, -62, 2.2, 13, 200, .16), ("Engine store", 115, -56, 1.8, 13, 118, .16), ("Stacking bay", 17, -96, 13, 20, 20, .02), ("Fins and flaps", -13, -96, 14, 26, 235, .05), ("Engines", -17, -96, 4, 14, 215, .04), ("Satellite loader", -9, -96, 45, 22, 290, .12), ("Second hall", -53, -120, 14, 34, 30, .06), ("Mega Bay", -30, -8, 8, 17, 180, -.06), ("The site", 60, -40, 20, 420, 60, .50),
+        ("Noses", 199, -158, 4, 24, 180, .10), ("Ship rings", 262, -122, 3, 13, 205, .16), ("Booster rings", 255, -16, 2.6, 10, 200, .20), ("Domes", 251.95, -62, 2.2, 13, 200, .16), ("Engine store", 115, -56, 1.8, 13, 118, .16), ("Stacking bay", 17, -96, 13, 20, 20, .02), ("Fins and flaps", -13, -96, 14, 26, 235, .05), ("Engines", -17, -96, 4, 14, 215, .04), ("Satellite loader", -9, -96, 45, 22, 290, .12), ("Second hall", -53, -120, 14, 34, 30, .06), ("Mega Bay", -30, -8, 8, 17, 180, -.06), ("The site", 60, -40, 20, 420, 60, .50), (Boss, 90, -10, .62, 3.4, 0, .10),
     };
     /// <summary>One of the Gigabay's places.</summary>
     public static void SeePlace(int place)
@@ -384,12 +409,20 @@ internal static class PlantOps
         var v = Views[i];
         double l = v.l;
         double f = v.f;
+        if (v.name == Boss)
+        {
+            // from before him, and along with him (Tycoon): he is found once the view is near enough
+            Pt b = Tycoon.Where?.at ?? PlantSite.ToSite(f, l);
+            GroundCam.OpenAt(b.E, b.N, v.z, v.dist, (Tycoon.Where?.head ?? PlantSite.Turned) + 2.7, v.pitch);
+            GroundCam.With = () => Tycoon.Where?.at;
+            return;
+        }
         // the bay's views go to where something is done
         if (Works is { } w && w.Map is { } map)
         {
             PJob? job = v.name switch
             {
-                "Engines" => w.Jobs.Find(j => j.Bay == "engines") ?? w.Jobs.Find(j => j.Slot >= 0 && j.Real.Length == 0), "Fins and flaps" => w.Jobs.Find(j => j.Bay == "fins") ?? w.Jobs.Find(j => j.Slot >= 0 && j.Real.Length == 0),
+                "Engines" => w.Jobs.Find(j => j.Swap.Count > 0) ?? w.Jobs.Find(j => j.Slot >= 0 && j.Real.Length == 0), "Fins and flaps" => w.Jobs.Find(j => j.Bay == "fins") ?? w.Jobs.Find(j => j.Slot >= 0 && j.Real.Length == 0),
                 "Satellite loader" => w.Jobs.Find(PlantWorks.Loading), "Stacking bay" => w.Jobs.Find(j => j.Cell >= 0 && j.Stacked > 0 && j.Slot < 0) ?? w.Jobs.Find(j => j.Cell >= 0), _ => null,
             };
             if (job is { Slot: >= 0 } && v.name != "Stacking bay") { l = map.Slots[job.Slot].L; f += map.Slots[job.Slot].F - map.Slots[0].F; }

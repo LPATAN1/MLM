@@ -24,7 +24,7 @@ internal static class FlightHud
 {
     internal const float BarH = 40, CardW = 300;
     private static readonly Col Ink = new(9, 11, 14, 226), Line = new(255, 255, 255, 34), LineHi = new(255, 255, 255, 90), Hover = new(255, 255, 255, 22),
-        White = new(236, 239, 242, 255), Grey = new(150, 157, 166, 255), Dim = new(112, 119, 128, 255), Blue = new(78, 160, 255, 255);
+        White = new(236, 239, 242, 255), Grey = new(150, 157, 166, 255), Dim = new(112, 119, 128, 255), Blue = new(78, 160, 255, 255), Orange = new(255, 150, 40, 255);
 
     public static bool On => Config.Current.OwnHud;
 
@@ -38,7 +38,7 @@ internal static class FlightHud
     internal sealed class Info
     {
         public Vehicle? V;
-        public string Name = "", With = "", Situation = "", Status = "", Clock = "";
+        public string Name = "", With = "", Situation = "", Status = "", Clock = "", Doubt = "";
         public double Speed, Alt, Vertical, Ap, Pe, Incl, ToAp;
         public bool Orbital, Bound, Ground, CanLaunch, Counting, CanRecover, EnginesOn;
         public int Lit, Engines;
@@ -55,7 +55,7 @@ internal static class FlightHud
     internal static List<Other> Fly = new();
     private static double _readAt, _listAt;
 
-    private static readonly (string label, FlightComputerAttitudeTrackTarget to)[] Holds =
+    internal static readonly (string label, FlightComputerAttitudeTrackTarget to)[] Holds =
     {
         ("PRO", FlightComputerAttitudeTrackTarget.Prograde), ("RETRO", FlightComputerAttitudeTrackTarget.Retrograde), ("NORM", FlightComputerAttitudeTrackTarget.Normal),
         ("ANTI", FlightComputerAttitudeTrackTarget.AntiNormal), ("OUT", FlightComputerAttitudeTrackTarget.RadialOut), ("IN", FlightComputerAttitudeTrackTarget.RadialIn),
@@ -63,7 +63,10 @@ internal static class FlightHud
 
     private static string Short(double m) => Math.Abs(m) < 10000 ? $"{m:#,0} m" : Math.Abs(m) < 1e7 ? $"{m / 1000:#,0.0} km" : $"{m / 1000:#,0} km";
 
-    private static void Read(Vehicle v)
+    private static void Read(Vehicle v) => Now = Of(v);
+
+    /// <summary>All its numbers now (mission control reads them too).</summary>
+    internal static Info Of(Vehicle v)
     {
         var i = new Info { V = v, Name = v.Id };
         Orbit o = v.Orbit;
@@ -89,25 +92,29 @@ internal static class FlightHud
             EngineModes.Dots(v, i.EnginesOn, i.Dots);
             if (i.Dots.Count > 0) { i.Engines = i.Dots.Count; i.Lit = i.Dots.Count(d => d.State == 2); }
         }
+        i.Doubt = Poll.Flaws.Doubts(v);
+        if (i.Ground && i.Doubt.Length > 0) EngineModes.Dots(v, i.EnginesOn, i.Dots);          // on the pad only when there is something to point at
         i.Throttle = v.GetManualThrottle();
         Propellant(v, i);
         var crafts = Fleet.In(v.Id);
         i.With = string.Join(" + ", crafts.OrderBy(c => c.Booster).Select(c => $"{c.Name}, {(c.Flights == 0 ? "first flight" : c.Flights == 1 ? "1 flight" : $"{c.Flights} flights")}"));
         i.CanRecover = crafts.Any(c => c.State == "arms") && MissionMenu.WhyNotIn(v).Length == 0;
         bool pad = PadLaunch.Detect(v);
-        i.Counting = pad && PadLaunch.Running(v);
+        bool asked = pad && Poll.LaunchPoll.Running(v);
+        i.Counting = pad && PadLaunch.Running(v) || asked;
         i.CanLaunch = pad && !i.Counting && PadLaunch.Enabled(v);
         double tm = PadLaunch.TMinus(v);
         i.Clock = i.Counting && tm > 0 ? $"T-{Math.Ceiling(tm):0} s" : crafts.SelectMany(c => c.Story).Where(l => l.What.StartsWith("flight", StringComparison.Ordinal)).Select(l => l.T).DefaultIfEmpty(double.NaN).Max() is var t0
             && !double.IsNaN(t0) && !i.Ground && Money.Now >= t0 ? "T+ " + Dur.Of(Money.Now - t0) : "";
-        string? s = i.Counting ? PadLaunch.Status(v) : Autopilots.TryGet(v, out var ap) && ap?.Driver is { } d ? d.Status : HlsTrip.Active && StarshipControl.IsHls(v) ? HlsTrip.Status : null;
+        if (asked) i.Clock = "GO / NO GO";
+        string? s = asked ? Poll.LaunchPoll.Status(v) : i.Counting ? PadLaunch.Status(v) : Autopilots.TryGet(v, out var ap) && ap?.Driver is { } d ? d.Status : HlsTrip.Active && StarshipControl.IsHls(v) ? HlsTrip.Status : Vent.Active(v) ? Vent.Status(v) : null;
         i.Status = string.IsNullOrWhiteSpace(s) ? "" : s;
         if (v.FlightComputer.AttitudeMode == FlightComputerAttitudeMode.Auto)
             for (int k = 0; k < Holds.Length; k++) if (v.FlightComputer.AttitudeTrackTarget == Holds[k].to) i.Hold = k;
-        Now = i;
+        return i;
     }
 
-    private static void Propellant(Vehicle v, Info i)
+    internal static void Propellant(Vehicle v, Info i)
     {
         PartTree tree = v.Parts;
         var moles = tree.Moles.States;
@@ -234,6 +241,7 @@ internal static class FlightHud
         void Page(string s, float w, int tab) { if (Tab(s, w, MissionMenu.Showing(tab))) MissionMenu.Toggle(tab); }
         if (Money.On) { Page("COMPANY", 84, 3); Page("CONTRACTS", 96, 2); }
         Page("CARGO", 66, 1); Page("FLEET", 66, 4); Page("LAUNCH", 72, 0);
+        if (Control.ControlRoom.Plan != null && Tab("MISSION CONTROL", 132, Control.ControlRoom.On)) { if (Control.ControlRoom.On) GroundCrew.GroundCam.Close(); else Control.ControlRoom.Enter(); }
         // the clock and its speed
         x -= 10;
         double speed = Universe.GetSimulationSpeed();
@@ -296,12 +304,14 @@ internal static class FlightHud
             if (ship) r = d.Ring == 4 ? 10.5f : 6;          // the vacuum ones have the big bells
             if (d.State == 2) { dl.AddCircleFilled(p, r + 1.6f, new Col(255, 255, 255, 60), 14); dl.AddCircleFilled(p, r, White, 14); }
             else if (d.State == 1) dl.AddCircleFilled(p, r, new Col(255, 255, 255, 46), 14);
-            else { dl.AddLine(p - V(r, r), p + V(r, r), Warn, 1.6f); dl.AddLine(p + V(-r, r), p + V(r, -r), Warn, 1.6f); }
+            if (d.Doubt && d.State > 0) { dl.AddCircleFilled(p, r, d.State == 2 ? Orange : new Col(255, 150, 40, 150), 14); dl.AddCircle(p, r + 2.6f, Orange, 18, 1.6f); }
+            if (d.State == 0) { dl.AddLine(p - V(r, r), p + V(r, r), Warn, 1.6f); dl.AddLine(p + V(-r, r), p + V(r, -r), Warn, 1.6f); }
         }
         int dead = i.Dots.Count(d => d.State == 0);
         Txt(dl, a + V(0, 14), Dim, "BURNING", 12);
         Txt(dl, a + V(0, 28), i.Lit > 0 ? White : Grey, i.Lit > 0 ? $"{i.Lit} of {i.Dots.Count}" : "none", 20);
         if (dead > 0) Txt(dl, a + V(0, 56), Warn, $"{dead} out", 13);
+        if (i.Doubt.Length > 0) Txt(dl, a + V(0, 74), Orange, Fit(i.Doubt, w - 92, 12), 12);
     }
 
     private static int Bars(Info i) => (double.IsNaN(i.Booster) ? 0 : 1) + (double.IsNaN(i.Ship) ? 0 : 1);
@@ -356,8 +366,8 @@ internal static class FlightHud
         }
         float2 p = V(l, b.Y - 42), q = V(r, b.Y - 12);
         if (i.V is not { } v) { if (i.CanLaunch) Button(dl, p, q, "START THE COUNTDOWN", strong: true); return; }
-        if (i.Counting) { if (Button(dl, p, q, "ABORT THE LAUNCH")) { PadLaunch.Abort(v); _readAt = 0; } }
-        else if (i.CanLaunch) { if (Button(dl, p, q, "START THE COUNTDOWN", strong: true)) { PadLaunch.Start(v); _readAt = 0; } }
+        if (i.Counting) { if (Button(dl, p, q, "ABORT THE LAUNCH")) { if (Poll.LaunchPoll.Running(v)) Poll.LaunchPoll.CallOff(v, false); else PadLaunch.Abort(v); _readAt = 0; } }
+        else if (i.CanLaunch) { if (Button(dl, p, q, "START THE COUNTDOWN", strong: true)) { Poll.LaunchPoll.Start(v); _readAt = 0; } }
         else if (i.CanRecover) { if (Button(dl, p, q, "RECOVER TO THE HANGAR", strong: true)) MissionMenu.Recover(v); }
     }
 

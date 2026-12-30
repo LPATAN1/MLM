@@ -16,6 +16,8 @@ internal sealed partial class PlantWorks
 
     /// <summary>The old engine of this place is out: its number if it still works and goes back to the store, 0 if it is broken.</summary>
     public Func<PJob, int, int> Pulled = (_, _) => 0;
+    /// <summary>There is no engine in this place: nothing to take out.</summary>
+    public Func<PJob, int, bool> Empty = (_, _) => false;
     /// <summary>The new one is in: the place, its number.</summary>
     public Action<PJob, int, int> Fitted = (_, _, _) => { };
 
@@ -23,16 +25,16 @@ internal sealed partial class PlantWorks
     public int Short(int n, bool vac) => Math.Max(0, n - Math.Max(0, Free(vac)));
 
     /// <summary>Engines of the vehicle in this place to be changed. Null: something else is done there.</summary>
-    public PJob? Change(int place, string name, int kind, IEnumerable<int> which, double paid)
+    public PJob? Change(int place, string name, int kind, IEnumerable<int> which, double paid, bool strip = false)
     {
         var l = which.Distinct().Where(i => i >= 0 && i < EnginesOf(kind == 0)).ToList();
         if (l.Count == 0 || Berths[place].Length == 0 || Moves.Exists(m => m.Place == place) || Jobs.Exists(j => j.Slot == place)) return null;
-        foreach (bool vac in new[] { false, true }) if (Short(l.Count(i => VacAt(kind, i) == vac), vac) is > 0 and var n) Buy(n, vac);
-        var j = new PJob { Id = NextJob++, Name = name, Kind = kind, Paid = paid, Slot = place, Bay = "eout", Real = Berths[place], Secs = SectionsOf(kind == 0), Swap = l };
+        if (!strip) foreach (bool vac in new[] { false, true }) if (Short(l.Count(i => VacAt(kind, i) == vac), vac) is > 0 and var n) Buy(n, vac);
+        var j = new PJob { Id = NextJob++, Name = name, Kind = kind, Paid = paid, Slot = place, Bay = "eout", Real = Berths[place], Secs = SectionsOf(kind == 0), Swap = l, Strip = strip };
         foreach (PSection s in j.Secs) { s.Where = "done"; s.At = LastStop(s); s.P = 1; }
         j.Stacked = j.Secs.Count;
         Jobs.Add(j);
-        Tell($"{name}: {l.Count} engine(s) to be changed in {PlaceName(place)}");
+        Tell($"{name}: {l.Count} engine(s) to {(strip ? "come out" : "be changed")} in {PlaceName(place)}");
         return j;
     }
 
@@ -47,10 +49,12 @@ internal sealed partial class PlantWorks
         if (i < 0) { if (HandOver(j) is { Length: > 0 }) { j.Slot = -1; j.Out = true; Next(j, "gone"); } return; }
         if (j.Bay == "eout")
         {
+            if (!j.Strip && j.P <= 0 && Empty(j, i)) { j.New = 0; Next(j, "ein"); return; }
             j.P = Math.Min(1, j.P + dt / OutS);
             if (j.P < 1) return;
             if (Pulled(j, i) is > 0 and var old) { Store.Add(new PEngine { No = old, Vac = VacAt(j.Kind, i) }); j.Olds.Add(old); }
             j.New = 0;
+            if (j.Strip) { j.K++; Next(j, j.K < j.Swap.Count ? "eout" : "out"); return; }
             Next(j, "ein");
             return;
         }
@@ -77,11 +81,11 @@ internal sealed partial class PlantWorks
         Next(j, j.K < j.Swap.Count ? "eout" : "out");
     }
 
-    private static double Changed(PJob j) => j.Swap.Count == 0 ? 0 : Math.Min(1, (j.K + (j.Bay == "eout" ? j.P * OutS / (OutS + InS) : j.Bay == "ein" ? (OutS + j.P * InS) / (OutS + InS) : 0)) / j.Swap.Count);
+    private static double Changed(PJob j) => j.Swap.Count == 0 ? 0 : j.Strip ? Math.Min(1, (j.K + (j.Bay == "eout" ? j.P : 0)) / j.Swap.Count) : Math.Min(1, (j.K + (j.Bay == "eout" ? j.P * OutS / (OutS + InS) : j.Bay == "ein" ? (OutS + j.P * InS) / (OutS + InS) : 0)) / j.Swap.Count);
 
     private static string SaysChange(PJob j)
     {
         string of = j.Swap.Count > 1 ? $", {Math.Min(j.K + 1, j.Swap.Count)} of {j.Swap.Count}" : "";
-        return j.Bay == "eout" ? "an old engine comes out" + of : j.Bay == "ein" ? j.New == 0 ? j.Why.Length > 0 ? j.Why : "a new engine is fetched" + of : $"Raptor {j.New} goes in" + of : "the engines are in";
+        return j.Bay == "eout" ? (j.Strip ? "an engine comes out" : "an old engine comes out") + of : j.Bay == "ein" ? j.New == 0 ? j.Why.Length > 0 ? j.Why : "a new engine is fetched" + of : $"Raptor {j.New} goes in" + of : j.Strip ? "the engines are out" : "the engines are in";
     }
 }
