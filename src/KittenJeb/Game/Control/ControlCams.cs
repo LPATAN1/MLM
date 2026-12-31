@@ -44,6 +44,7 @@ internal static class ControlCams
         l.Add(new("s:wide", "THE DUNES"));
         if (GroundOps.TowerAt(1 - Pad) != null) { l.Add(new("s:tower" + (1 - Pad), "TOWER, " + Up(1 - Pad))); l.Add(new("s:pad" + (1 - Pad), Up(1 - Pad) + ", GROUND")); }
         l.Add(new(Globe.Id, "EARTH, ORBITS"));
+        if (ControlRoom.Data.Globe.Lunar) l.Add(new(Globe.MoonId, "THE MOON"));
         foreach (Out o in Crafts)
         {
             char g = o.Name == ShipName ? 'S' : o.Name == BoostName ? 'B' : 'O';

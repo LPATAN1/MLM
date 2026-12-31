@@ -127,8 +127,8 @@ internal static partial class Pages
     private static void Picture(int i, float w, float h, RoomData d, Director dir, ImTextureRef? tex, string why, float size)
     {
         Fill(0, 0, w, h, Bg);
-        bool globe = dir.Now[i] == Globe.Id;
-        if (globe) Globe.Bare(d, w, h);
+        bool globe = dir.Now[i] is Globe.Id or Globe.MoonId;
+        if (globe) Globe.Bare(d, w, h, dir.Now[i] == Globe.MoonId ? 'M' : 'E');
         else if (tex is { } t) Image(t, 0, 0, w, h, i == 0 ? 10 : 6, i == 0 ? 6 : 4);
         else
         {
@@ -145,9 +145,11 @@ internal static partial class Pages
     /// <summary>The wall's right screen shows the old chart, height over distance, not the globe.</summary>
     internal static bool _profile;
 
+    private static string _mainWas = "";
     private static void Main(RoomData d, Director dir, ImTextureRef? tex, string why)
     {
-        if (dir.Now[0] == Globe.Id) { Globe.Page(d, "main", 1600, 900, true, () => Ends(dir)); return; }
+        if (dir.Now[0] != _mainWas) { _mainWas = dir.Now[0]; if (_mainWas == Globe.MoonId) Globe.World = 'M'; else if (_mainWas == Globe.Id) Globe.World = 'E'; }
+        if (dir.Now[0] is Globe.Id or Globe.MoonId) { Globe.Page(d, "main", 1600, 900, true, () => Ends(dir)); return; }
         Picture(0, 1600, 900, d, dir, tex, why, 34);
         Ends(dir);
         // the band below, as in a broadcast: the booster at the left, the ship at the right, the clock between them

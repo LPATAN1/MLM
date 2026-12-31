@@ -43,6 +43,7 @@ internal static class Patches
             prefix: nameof(SplitNamePrefix), postfix: nameof(SplitPostfix));
 
         // our own flight screen: KSA's gauges are not drawn meanwhile (Game/Hud/FlightHud.cs)
+        TryPatch("PartModelRenderer.DepthData.AddCommandsCSM", AccessTools.Method(typeof(PartModelRenderer.DepthData), "AddCommandsCSM"), prefix: nameof(ShadowLayerPrefix), postfix: nameof(ShadowLayerPostfix));
         TryPatch("GaugeCanvas.OnDrawUi", AccessTools.Method(typeof(GaugeCanvas), "OnDrawUi"), prefix: nameof(GaugePrefix));
         TryPatch("GaugeCanvas.Render", AccessTools.Method(typeof(GaugeCanvas), "Render"), prefix: nameof(GaugePrefix));
 
@@ -278,6 +279,10 @@ internal static class Patches
         try { Autopilots.OnVehicleDisposed(__instance); } catch { }
         try { PlumeGround.OnVehicleDisposed(__instance); } catch { }
     }
+
+    /// <summary>Only a stopwatch round the vehicles' part of each layer of the sun's shadow (GpuMeter).</summary>
+    private static void ShadowLayerPrefix(Brutal.VulkanApi.CommandBuffer inCmdBuffer) => GpuMeter.Begin(inCmdBuffer);
+    private static void ShadowLayerPostfix(Brutal.VulkanApi.CommandBuffer inCmdBuffer) => GpuMeter.End(inCmdBuffer);
 
     /// <summary>Stage separation: upper stage keeps ASCENT, booster released to the pilot (or to LAND when armed).</summary>
     private static bool GaugePrefix(GaugeCanvas __instance) => Hud.FlightHud.Lets(__instance);

@@ -157,9 +157,10 @@ internal static class FlightHud
         float2 a = vp.Position + V(0, top);
         if (!On)
         {
-            // over the base there are no tabs at the left (MissionMenu.Launcher): the way back is where the bar's own button was
+            // always, whatever is on the screen (user 12-30: "siempre visible, siempre que no se muestre ya nuestra UI claramente"): where the bar's own button was. Not in mission control, that is a screen of ours
+            if (Control.ControlRoom.On) return float.NaN;
             float2 k = a + V(vp.Size.X - 82 - (ShowsFps() ? 84 : 0), 7);
-            if (StarAntRts.On) Window("##kj_hud_back", k, V(72, 26), dl => { Rect(dl, k, k + V(72, 26), Ink); if (Button(dl, k, k + V(72, 26), "OUR UI")) Switch(true); });
+            Window("##kj_hud_back", k, V(72, 26), dl => { Rect(dl, k, k + V(72, 26), Ink); if (Button(dl, k, k + V(72, 26), "OUR UI", true)) Switch(true); });
             return float.NaN;
         }
         Window("##kj_hud_bar", a, V(vp.Size.X, BarH), dl => Bar(dl, a, vp.Size.X));

@@ -121,6 +121,7 @@ internal static partial class MainWindow
     public static void Draw()
     {
         Gui.SaveIfDirty();
+        Game.GpuMeter.Step();
         HlsPoll.DrawWindow();
         Game.Poll.PollDraw.All();
         Game.Base.BaseUi.DrawWindow();

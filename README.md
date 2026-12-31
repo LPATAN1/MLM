@@ -17,6 +17,7 @@ deploy Starlink, refuel in orbit and fly the HLS to the Moon and back. Every fli
 - **Starbase builds its own rockets.** A working factory makes boosters and ships piece by piece. Transporters take them to the pad, the tower
   arms stack them, and what comes back is lowered, repaired and flown again.
 - **Mission control.** Run the flight from a control room at Starbase, with working desks, live cameras and a globe that tracks every vehicle.
+- **Radio calls.** With the optional [MLMVoices](https://github.com/LPATAN1/MLM/releases/tag/MLMVoices-1.0.0) mod, you hear the calls of the flight as they happen.
 - **GO / NO GO.** Checks before every launch and every catch. Sometimes something is wrong, and you make the call.
 - **A test site.** Take vehicles to Massey's for cryo tests and static fires, and their engines fail less.
 - **Engines that can fail.** Every Raptor has its own number and a small chance of failing. The others make up for it, and you change it by hand.

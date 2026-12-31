@@ -193,7 +193,7 @@ internal static class ControlRoom
         string id = Dir.Now[i], key = "ksc_wall" + i;
         _why[i] = "";
         if (id.Length == 0) { _why[i] = "NO CAMERA"; return null; }
-        if (id == Globe.Id) return null;          // drawn, not seen by a camera
+        if (id is Globe.Id or Globe.MoonId) return null;          // drawn, not seen by a camera
         if (!HlsScreens.LiveFeeds.Available) { _why[i] = "THE CAMERAS NEED KITTENCAM"; return null; }
         if (ControlCams.With(id) is not { } v) { _why[i] = id[0] == 's' && !id.StartsWith("s:test", StringComparison.Ordinal) ? "NO SIGNAL" : "CAMERA OFF"; return null; }
         if (i == 0) HlsScreens.LiveFeeds.Shape(key, 1280, 720);

@@ -35,7 +35,14 @@ internal static class RadioOps
     private static double _last = double.NaN, _sim = double.NaN, _pace = 1, _duck = 1, _under = 1, _touchAt = double.NaN;
     private static int _bad;
 
-    internal static string Dir => Path.Combine(Path.GetDirectoryName(typeof(RadioOps).Assembly.Location) ?? ".", "Radio");
+    /// <summary>The player's own folder first; else the separate MLMVoices mod beside this one (voices only).</summary>
+    internal static string Dir => _dir ??= Pick(Path.GetDirectoryName(typeof(RadioOps).Assembly.Location) ?? ".");
+    private static string? _dir;
+    internal static string Pick(string mod)
+    {
+        string own = Path.Combine(mod, "Radio"), apart = Path.Combine(Path.GetDirectoryName(mod) ?? ".", "MLMVoices", "Radio");
+        return !File.Exists(Path.Combine(own, "lines.tsv")) && File.Exists(Path.Combine(apart, "lines.tsv")) ? apart : own;
+    }
     private static bool? _here;
     /// <summary>The files are there.</summary>
     public static bool Installed => _here ??= RadioSound.Read(Dir).Count > 0;
