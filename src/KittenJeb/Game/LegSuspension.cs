@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Numerics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -22,7 +23,7 @@ internal static class LegSuspension
 
     internal sealed record LegDef(double3 Foot, double3 Axis, string RefSub, double3 RefUp, double Travel,
         double SpringRatio, double DamperRatio, double BoostRatio, string[] Moving, RotatorDef[] Rotators,
-        double3 Host, double3 HostUp, double Radius, double Offset, double Anchor, double3? SuspDefault, bool CreepHold = true);
+        double3 Host, double3 HostUp, double Radius, double Offset, double Anchor, double3? SuspDefault, bool CreepHold = true, string[]? Pad = null, bool Slant = false);
 
     private static Dictionary<string, LegDef[]>? _defs;
 
@@ -68,7 +69,9 @@ internal static class LegSuspension
                                 f.TryGetProperty("suspDefault", out var sd) && sd.ValueKind == JsonValueKind.Array ? V(f, "suspDefault") : null,
                                 // creepHold false: friction only stops the foot sliding, no pull back to where it planted
                                 // (the HLS's four anchors pulled against each other and tipped it over, 10-25)
-                                !f.TryGetProperty("creepHold", out var ch) || ch.ValueKind != JsonValueKind.False));
+                                !f.TryGetProperty("creepHold", out var ch) || ch.ValueKind != JsonValueKind.False,
+                                f.TryGetProperty("pad", out var pa) ? pa.EnumerateArray().Select(x => x.GetString() ?? "").ToArray() : null,
+                                f.TryGetProperty("slant", out var sl) && sl.ValueKind == JsonValueKind.True));
                         }
                         if (list.Count > 0) map[part.Name] = list.ToArray();
                     }
@@ -117,6 +120,9 @@ internal static class LegSuspension
         public required Part Ref;
         public required LegDef Def;
         public Driven[] Moving = Array.Empty<Driven>();
+        /// <summary>The sole and what hangs from it: lies on the ground as the ground is (its first piece is the joint).</summary>
+        public Driven[] Pad = Array.Empty<Driven>();
+        public Vector3 GroundBody; public volatile bool GroundSeen; public double3 PadUp;
         public Rotator[] Rotators = Array.Empty<Rotator>();
         public Dictionary<Part, Driven> DrivenBySub = new();
         public KeyframeAnimationModule? Anim;
@@ -270,16 +276,17 @@ internal static class LegSuspension
 
     private static void Build(Vehicle vehicle, State st)
     {
-        var old = new Dictionary<Part, Foot>();
-        foreach (var f in st.Feet) old[f.Leg] = f;
+        var old = new Dictionary<(Part, LegDef), Foot>();
+        foreach (var f in st.Feet) old[(f.Leg, f.Def)] = f;
         var feet = new List<Foot>();
         try
         {
             foreach (Part part in vehicle.Parts.Parts)
             {
                 if (!Defs.TryGetValue(part.Template.Id, out var defs)) continue;
-                if (old.TryGetValue(part, out var keep)) { feet.Add(keep); continue; }
-                var d = defs[0];
+                foreach (LegDef d in defs)          // one part may be several legs (the six of the Mars landing legs)
+                {
+                if (old.TryGetValue((part, d), out var keep)) { feet.Add(keep); continue; }
                 Part? refSub = SubById(part, d.RefSub);
                 if (refSub == null) continue;
                 var foot = new Foot { Leg = part, Ref = refSub, Def = d };
@@ -314,8 +321,10 @@ internal static class LegSuspension
                     rots.Add(new Rotator { Driven = Drive(sp), Def = r, Target = SubById(part, r.TargetSub), Kids = kidsD.ToArray() });
                 }
                 foot.Moving = moving.ToArray();
+                if (d.Pad != null) foot.Pad = d.Pad.Select(id => SubById(part, id)).Where(x => x != null).Select(x => Drive(x!)).ToArray();
                 foot.Rotators = rots.ToArray();
                 feet.Add(foot);
+                }
             }
         }
         catch (Exception ex)
@@ -454,7 +463,7 @@ internal static class LegSuspension
                 }
                 double shownA = f.Shown / (f.Scale > 1e-6 ? f.Scale : 1);   // physical metres -> authored part units
                 double3 lift = f.Def.Axis * shownA;
-                if (f.Def.SuspDefault == null && f.Leg.Template.Id.StartsWith("KJHLS_LEG", StringComparison.Ordinal))
+                if (f.Def.SuspDefault == null && (f.Def.Slant || f.Leg.Template.Id.StartsWith("KJHLS_LEG", StringComparison.Ordinal)))
                 {
                     // the physics foot hangs Travel x (TravelScale - 1) under the drawn one (pos = host - up x (travel +
                     // radius) with the scaled travel) and the spring is vertical while the rod slides along the strut:
@@ -472,6 +481,7 @@ internal static class LegSuspension
                     lift = susp - sd0;
                 }
                 foreach (var dr in f.Moving) dr.NewPos = dr.BasePos + lift;
+                LayPad(f);
                 for (int pass = 0; pass < 2; pass++)
                 {
                     foreach (var r in f.Rotators)
@@ -524,6 +534,24 @@ internal static class LegSuspension
                 Log.Debug($"leg suspension: animate failed: {ex.Message}");
             }
         }
+    }
+
+    internal const double PadMostDeg = 12;
+    /// <summary>The sole turns on its joint until it lies on the ground under it, slowly, never more than the joint gives.</summary>
+    private static void LayPad(Foot f)
+    {
+        if (f.Pad.Length == 0) return;
+        double3 up = double3.Normalize(f.Def.HostUp), want = up;
+        if (f.Active && f.GroundSeen && f.Compression > 0)
+        {
+            doubleQuat inv = f.Leg.Asmb2VehicleAsmb.Inverse(); double3 n = D(f.GroundBody).Transform(inv); double l = n.Length();
+            if (l > 0.5) { n /= l; double a = System.Math.Acos(System.Math.Clamp(double3.Dot(n, up), -1, 1)), most = PadMostDeg * System.Math.PI / 180; want = a <= most ? n : double3.Normalize(up + (n - up * double3.Dot(n, up)) / System.Math.Sin(a) * System.Math.Tan(most)); }
+        }
+        if (!(f.PadUp.LengthSquared() > 0.5)) f.PadUp = up;
+        f.PadUp = double3.Normalize(f.PadUp + (want - f.PadUp) * 0.15);
+        if (!WorldRotation(up, f.PadUp, out doubleQuat q)) return;
+        double3 pivot = f.Pad[0].NewPos;
+        foreach (var dr in f.Pad) { dr.NewPos = pivot + (dr.NewPos - pivot).Transform(q); dr.NewRot = ApplyWorld(dr.NewRot, q); }
     }
 
     /// <summary>Smallest rotation q (as used by double3.Transform) taking unit vector 'from' onto 'to'.</summary>
@@ -792,7 +820,7 @@ internal static class LegSuspension
         }
     }
 
-    private static int StepLegs(Simulation sim, BodyReference body, Snapshot snap, State st, double h, double g, double3 omegaPlanet, double3 originBub)
+    internal static int StepLegs(Simulation sim, BodyReference body, Snapshot snap, State st, double h, double g, double3 omegaPlanet, double3 originBub)
     {
         _pool ??= new BufferPool();
         double gee = g / 9.80665;
@@ -833,6 +861,7 @@ internal static class LegSuspension
             if (double3.Dot(n, up) < 0) n = -n;
             double nl = n.Length();
             n = nl > 1e-6 ? n / nl : up;
+            f.Owner.GroundBody = Vector3.Transform(F(n), Quaternion.Conjugate(q)); f.Owner.GroundSeen = true;
 
             double3 vFoot = vel + double3.Cross(omega, r);
             if (!omegaPlanet.IsExactlyZero()) vFoot -= double3.Cross(omegaPlanet, originBub + foot);

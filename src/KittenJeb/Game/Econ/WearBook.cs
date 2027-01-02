@@ -62,7 +62,7 @@ internal static class WearBook
     private static Craft? Of(string vehicle, Part hull, List<Part> hulls)
     {
         List<Craft> l = Fleet.In(vehicle);
-        l.RemoveAll(c => c.Kind != Fleet.Upper.Ship);
+        l.RemoveAll(c => Fleet.HullOf(c.Kind) != Fleet.Upper.Ship);
         if (l.Count == 0) return null;
         if (Whose.TryGetValue(hull, out string? name) && l.FirstOrDefault(c => c.Name == name) is { } known) return known;
         foreach (Part o in hulls) if (o != hull && Whose.TryGetValue(o, out string? n)) l.RemoveAll(c => c.Name == n);

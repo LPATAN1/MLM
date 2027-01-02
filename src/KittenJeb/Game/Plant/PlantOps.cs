@@ -46,6 +46,9 @@ internal static class PlantOps
         PlantSite.NumberAt = EngineBook.NumberAt;
         w.Pulled = EngineBook.Pulled;
         w.Fitted = EngineBook.Fitted;
+        w.HoldOf = LiftOps.HoldOf;
+        w.DoorNow = LiftOps.DoorNow;
+        w.Exchange = LiftOps.Exchange;
         w.Empty = (j, i) => Fleet.Named(j.Name)?.Gone?.Contains(i) == true;
         _leave.Clear(); _ask.Clear(); _swap = "";
         _bound = w;
@@ -64,6 +67,8 @@ internal static class PlantOps
             double now = KsaBridge.Now, dt = double.IsNaN(_last) ? 0 : now - _last;
             _last = now;
             if (dt is > 0 and < 1e7) _bound!.Step(Math.Min(dt, 7200));
+            if (_swap.Length > 0 && !MissionMenu.Busy && !_bound!.Jobs.Exists(j => j.Real == _swap)) _swap = "";
+            LiftOps.Tick(_bound!);
             Leave();
             Doors(_bound!);
             EngineBook.Tick(_bound!, Wall);
@@ -207,7 +212,7 @@ internal static class PlantOps
     public static bool Gate(string spot) => spot is not (Dock or Dock2) || Works is not { } w || !w.Shut(spot == Dock ? 0 : 1);
 
     // ------------------------------------------------------------------ exactly where the real one stands
-    private static double Edge(int kind) => kind == 0 ? 33.754 : kind == (int)Fleet.Upper.Ship ? 19.737 : 19.721;
+    internal static double Edge(int kind) => kind == 0 ? 33.754 : kind == (int)Fleet.Upper.Ship ? 19.737 : 19.721;
     private static Shape ShapeOf(int kind) => new() { Booster = kind == 0, Base = kind == 0 ? 33.5 : 19.77, OnMount = Shape.Turn + (kind is 0 or (int)Fleet.Upper.Ship ? -1 : 1) * Math.PI / 2 };
     /// <summary>As the ground crew holds it (GroundOps.PoseOn): the hull's tiled side is 90 deg left of the reference part's Y axis.</summary>
     private static PHung OnStand(Stand s, int kind, double turn) { FL p = PlantSite.FromSite(s.E, s.N); return new(p.F, p.L, GroundSite.Paving(s.E) + s.Seat + ShapeOf(kind).Base - Edge(kind), s.H + turn + Math.PI / 2 - PlantSite.Turned); }
@@ -219,6 +224,8 @@ internal static class PlantOps
         double head = s.H + a + Math.PI / 2 - PlantSite.Turned;
         return Math.Cos(head - PlantWorks.Facing) >= 0 ? a : GroundYard.Wrap(a + Math.PI);
     }
+    /// <summary>Where a ship stands in one of the places, for real.</summary>
+    public static GPose PoseIn(int place) => Real(PlantWorks.PlacePose(PlantSite.Map!, place), 1);
     public static GPose Real(PHung q, int kind) { Pt p = PlantSite.ToSite(q.F, q.L); return new(p.E, p.N, q.Z + Edge(kind), GroundYard.Wrap(q.Head - Math.PI / 2 + PlantSite.Turned)); }
 
     /// <summary>Everything the Gigabay holds of the real vehicles: where each is to be, and where in so many seconds.</summary>
@@ -236,7 +243,7 @@ internal static class PlantOps
     }
     public static IEnumerable<string> Ids() => Works is { } w ? w.Berths.Where(b => b.Length > 0).Concat(w.Moves.Where(m => m.Hangs).Select(m => m.Vehicle)).ToList() : Array.Empty<string>();
     public static bool Swaps(string id) => id.Length > 0 && id == _swap;
-    public static int KindOf(string vehicle) => Fleet.In(vehicle).FirstOrDefault() is { } c ? (int)c.Kind : GroundOps.Find(vehicle) is { } v && Body.Of(v) is { } b ? b.Booster ? 0 : b.OnMount < 0 ? (int)Fleet.Upper.Ship : (int)Fleet.Upper.Hls : 0;
+    public static int KindOf(string vehicle) => Fleet.In(vehicle).FirstOrDefault() is { } c ? c.Hull : GroundOps.Find(vehicle) is { } v && Body.Of(v) is { } b ? b.Booster ? 0 : b.OnMount < 0 ? (int)Fleet.Upper.Ship : (int)Fleet.Upper.Hls : 0;
 
     // ------------------------------------------------------------------ orders of the player
     /// <summary>Why what is on this stand cannot be put in the Gigabay, "" when it can.</summary>
@@ -266,7 +273,8 @@ internal static class PlantOps
     {
         if (Works is not { } w || w.Berths[place].Length == 0) return "the place is empty";
         if (w.Moves.Exists(m => m.Place == place)) return "it is on its way out";
-        return w.Jobs.Find(j => j.Slot == place) is { } at ? at.Swap.Count > 0 ? "its engines are being changed" : "it is being loaded" : "";
+        if (w.Jobs.Find(j => j.Slot == place) is { } at) return at.Swap.Count > 0 ? "its engines are being changed" : at is { Lift: true, Take: true } ? "its payload is being taken out" : "it is being loaded";
+        return w.Wants.ContainsKey(w.Berths[place]) ? "it waits for its payload" : "";
     }
     /// <summary>A vehicle out of its place. then: "" to stand outside, "0" or "1" to be stacked on that pad.</summary>
     public static void Fetch(int place, string then)
@@ -319,6 +327,7 @@ internal static class PlantOps
     {
         if (WhyNotFetch(place) is { Length: > 0 } no) return no;
         if (KindOf(Works!.Berths[place]) != (int)Fleet.Upper.Ship) return "only a Starship has the dispenser";
+        if (Fleet.In(Works!.Berths[place]).Any(c => c.Kind == Fleet.Upper.Bay)) return "a ship V3 Cargo has a payload bay, not the dispenser";
         return SatsIn(place) >= MaxSats ? "its dispenser is full" : "";
     }
     public static void Fill(int place, int sats)
@@ -336,8 +345,11 @@ internal static class PlantOps
 
     // ------------------------------------------------------------------ finished
     private static string _swap = "";
+    /// <summary>The ship that is being made again now.</summary>
+    internal static string Swapping { get => _swap; set => _swap = value; }
     private static string? HandOver(PJob j)
     {
+        if (j.Lift) return LiftOps.Left(j);
         if (j.Strip) return j.Real;
         if (j.Swap.Count > 0)
         {
@@ -350,6 +362,7 @@ internal static class PlantOps
         string no = MissionMenu.FromWorks(j, Real(w_(j), j.Kind), out string id);
         if (no.Length > 0) { Log.Warn($"plant: {j.Name} is not handed over: {no}"); _handAt = Wall + 20; return null; }
         if (Fleet.Crafts.Find(c => c.Name == j.Name) is { } made) EngineBook.Unfitted(made);
+        if (MissionMenu.PayloadFor(j) is { Length: > 0 } pay) Works!.Wants[id] = pay;             // the lift brings it
         Money.Say($"{j.Name} is finished: it stands in place {j.Slot + 1} of the Gigabay, without engines. Mount them there when you want.");
         return id;
     }
@@ -360,7 +373,7 @@ internal static class PlantOps
     {
         if (_swap != j.Real)
         {
-            if (Wall < _handAt || MissionMenu.Busy) return null;
+            if (Wall < _handAt || MissionMenu.Busy || _swap.Length > 0) return null;
             _handAt = Wall + 5;
             string no = MissionMenu.Refit(j.Real, j.Sats + SatsIn(j.Slot), Real(w_(j), j.Kind));
             if (no.Length > 0) { j.Why = no; Log.Warn($"plant: {j.Name}: {no}"); return null; }
@@ -377,7 +390,7 @@ internal static class PlantOps
 
     // ------------------------------------------------------------------ told in the menu
     /// <summary>Minutes a vehicle has still to go at this pace, roughly.</summary>
-    public static double Left(PlantWorks w, PJob j) => (1 - w.Done(j)) * (j.Swap.Count > 0 ? Trips(j) : Whole(j.Booster, j.Sats)) / w.Pace;
+    public static double Left(PlantWorks w, PJob j) => (1 - w.Done(j)) * (j.Swap.Count > 0 ? Trips(j) : j.Lift ? w.LiftWhole(j) : Whole(j.Booster, j.Sats)) / w.Pace;
     private static double Trips(PJob j) { var gone = Fleet.Named(j.Name)?.Gone; return j.Swap.Sum(i => j.Strip ? PlantWorks.OutS : gone?.Contains(i) == true ? PlantWorks.InS : PlantWorks.OutS + PlantWorks.InS); }
     /// <summary>Seconds from the order to the stand at x1, nothing in its way (LineBench part 1).</summary>
     public static double Whole(bool booster, int sats) => booster ? 5154 : 3878 + (sats > 0 ? 230 + PlantWorks.SatS * sats : 0);
@@ -395,6 +408,15 @@ internal static class PlantOps
         FL a = m.Slots[place];
         Pt p = PlantSite.ToSite(a.F, a.L);
         GroundCam.OpenAt(p.E, p.N, 22, 46, (place / PlantWorks.First == 1 ? 25 : 205) * Math.PI / 180 + PlantSite.Turned, .08);
+    }
+    /// <summary>The payload lift at the doors of the ship in a place, from one side.</summary>
+    public static void SeeLift(int place)
+    {
+        if (PlantSite.Map is not { } m) return;
+        FL a = m.Slots[place];
+        int side = PlantWorks.Side(m, place);
+        Pt p = PlantSite.ToSite(a.F + 8 * side, a.L);
+        GroundCam.OpenAt(p.E, p.N, 46.5, 24, ((side < 0 ? 25 : 205) + 30) * Math.PI / 180 + PlantSite.Turned, .12);
     }
     /// <summary>Up at the engines of what stands in a place.</summary>
     public static void SeeEngines(int place)

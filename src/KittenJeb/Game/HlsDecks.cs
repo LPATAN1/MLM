@@ -705,7 +705,7 @@ internal static class HlsDecks
     /// kitten that got up from its seat was pushed out through the hull in 3 s, user 10-30). KSA's own way, as for a
     /// kitten on a ladder (ConstraintSim.RefreshLadderContactSuppression): a collision-avoidance pair with every contact
     /// suppressed, kept alive each step.</summary>
-    private static void SuppressHullContacts(VehicleUpdateState kitten, VehicleUpdateState host)
+    internal static void SuppressHullContacts(VehicleUpdateState kitten, VehicleUpdateState host)
     {
         foreach (CollisionAvoidancePair p in kitten.CollisionAvoidancePairs)
             if (p.Other(kitten) == host && !p.Exonerated)

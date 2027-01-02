@@ -624,7 +624,7 @@ internal static unsafe class FxRenderer
         double3 U = m.U.Transform(q), V = m.V.Transform(q), F = m.F.Transform(q);
         // thin air: a deep, soft layer; thick air: pressed onto the wall
         double D = rb * (0.15 + 0.20 * (1 - I)) * Math.Clamp(s.GasThickness, 0.2f, 3f), wake = rb * (4 + 14 * I) * Math.Max(s.WakeLength, 0.1f);
-        double fast = Math.Clamp((pv.Airspeed - 3200) / 3600, 0, 1);
+        double slow = s.PlanetColors ? Palette.Ease(pv.Parent).colour : 1, fast = Math.Clamp((pv.Airspeed - 3200 * slow) / (3600 * slow), 0, 1);
         if (s.ForceIntensity >= 0) fast = 1;
         fast = fast * fast * (3 - 2 * fast);
         a[at] = new float4((float)c.X, (float)c.Y, (float)c.Z, (float)I);

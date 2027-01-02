@@ -52,6 +52,11 @@ internal static class Money
         public GroundCrew.GroundSaved? Ground { get; set; }
         /// <summary>What is being built in the Starfactory (Plant/PlantOps).</summary>
         public Starfactory.PlantWorks? Works { get; set; }
+        /// <summary>The rideshare missions: the next number, when the next offer comes, the satellites that are out.</summary>
+        public Rideshare.RideBook.Saved? Rides { get; set; }
+        /// <summary>The big satellites: how many of each have been given out, those that are out.</summary>
+        public BigSats.BigBook.Saved? Big { get; set; }
+        public double RideAt { get; set; }
     }
 
     public static Saved S = new();
@@ -72,6 +77,8 @@ internal static class Money
         if (s == null) return;
         S = s;
         S.Contracts.RemoveAll(c => c == null || !Contracts.Known(c));
+        if (S.Big is { } big) BigSats.BigBook.Mend(big);
+        if (S.Rides is { } rides) { rides.Flown ??= new(); rides.Flown.RemoveAll(f => f == null || f.Sats == null || f.N < 1); foreach (var f in rides.Flown) f.Sats.RemoveAll(q => q == null || q.Length < 12 || q.Any(x => !double.IsFinite(x))); }
         if (!double.IsFinite(S.Usd)) S.Usd = StartUsd;
         S.Crafts.RemoveAll(c => c == null || c.Name.Length == 0);
         foreach (Craft c in S.Crafts) { c.Flaws ??= new(); c.Flaws.RemoveAll(f => f == null || f.At < 0); }

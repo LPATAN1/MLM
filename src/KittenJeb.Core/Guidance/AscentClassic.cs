@@ -146,7 +146,7 @@ public sealed partial class AscentGuidance
             {
                 Events.Add(s.Time, Inv($"classic path handed to closed-loop insertion at {alt / 1000:0.0} km (Ap {ap / 1000:0.0} km)"));
                 Phase = AscentPhase.Insertion;
-                return StepInsertion(s, planet, r, v, vSurf, frame, el, planet.Radius + Settings.TargetAltitude, q, dt);
+                return StepInsertion(s, planet, r, v, vSurf, frame, el, planet.Radius + GoalAltitude, q, dt);
             }
         }
         // gravity turn: pitch straight from the path, AoA limited, heading for the target plane

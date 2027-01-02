@@ -118,6 +118,10 @@ public sealed class LandingSettings
     /// <summary>Starship: no flip / landing burn above this airspeed (m/s) - the belly flop brings it down to ~50-100 m/s.</summary>
     public double BellyIgnitionMaxSpeed { get; set; } = 300.0;
 
+    /// <summary>Thin air (Mars; set by ThinAir.Tune): the landing burn starts fast and shallow, so the glide aims beyond the landing place by
+    /// what the burn will stop short, and the burn starts as soon as a straight brake only just stops above the gate.</summary>
+    public bool BurnAhead { get; set; }
+
     /// <summary>Time the flip from belly to engines-down takes; the landing burn is started this much earlier (s).</summary>
     public double FlipLeadTime { get; set; } = 12.0;
 
@@ -308,10 +312,32 @@ public sealed class LandingSettings
     /// rolls it about the air velocity, and a higher angle of attack (towards 90) gives less of it when less is needed.</summary>
     public bool BankSteering { get; set; } = true;
 
+    /// <summary>Thin air: most thrust (share) the landing burn's flip may turn the ship over with; what it takes grows with the air's pressure. 0 = the engines at their least.</summary>
+    public double ThinFlipThrottle { get; set; } = 0.5;
+    /// <summary>Thin air, a free landing: this near the place (m) and low, it only takes the sideways speed away. Chasing the last 4 m on Mars
+    /// it swung from side to side and touched at 2.2 m/s across, then slid 12 m on its legs (S93, 01-01-2027). 0 = to the metre.</summary>
+    public double ThinStillWithin { get; set; } = 10;
+    /// <summary>1/s: how hard the sideways speed is taken away there; the ship takes more than a second to lean.</summary>
+    public double ThinStillGain { get; set; } = 0.35;
+    /// <summary>How far ahead (times the time it takes to lean) it looks at its own sideways speed.</summary>
+    public double ThinLead { get; set; } = 0.4;
+    /// <summary>The same in the landing burn, for the place, the speed and the time left together.</summary>
+    public double ThinAhead { get; set; } = 0.4;
+
+    /// <summary>Thin air, on its own legs: from this height (m) it comes down slowly, SoftSpeed there and SoftTouch at the ground, engines on until a foot feels it (user 01-01-2027:
+    /// "muchisimo más lento y controlado al menos en los ultimos segundos": it passed 10 m at 9 m/s, shut down 0.7 m up and hit at 2.8). 0 = a last stop straight to the ground.</summary>
+    public double SoftHeight { get; set; } = 10;
+    public double SoftSpeed { get; set; } = 2.5;
+    public double SoftTouch { get; set; } = 0.5;
+    /// <summary>The least throttle of those seconds: with one Raptor's 40 % (0.13 of the three) a ship with its tanks nearly empty weighs less on Mars than it is pushed, and cannot come down slowly.</summary>
+    public double SoftFloor { get; set; } = 0.04;
+
     /// <summary>Range of the up share of the lift the entry may use: 1 = all up (longest), below 0 = partly down
     /// (shortest). The plan takes the middle, for margin both ways.</summary>
     public double BankCosMin { get; set; } = -0.3;
     public double BankCosMax { get; set; } = 1.0;
+    /// <summary>The up share the entry is planned with; 0 = the middle of the two. Straight in from another planet: 0.7, what is left over brings a long arrival down and the ship stops higher.</summary>
+    public double BankCosPlan { get; set; }
 
     /// <summary>Highest angle of attack (deg) the lift steering may fly to shed lift it does not need.</summary>
     public double LiftSteerMaxAoADeg { get; set; } = 85;

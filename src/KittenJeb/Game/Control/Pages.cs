@@ -10,8 +10,12 @@ using Col = Brutal.ImGuiApi.ImColor8;
 namespace KittenJeb.Game.Control;
 
 /// <summary>One of the two crafts of a flight, as the screens show it.</summary>
+/// <summary>A rideshare mission for the screens: what is still on its column (by face and level), which face looks out, what it is worth.</summary>
+internal sealed record RideView(string Name, string Client, string Orbit, int Kind, bool[] There, int Face, double Turned, double Pay, bool Taken, bool Held, bool Going, int Out, int Home, string Last);
+
 internal sealed class Side
 {
+    public RideView? Ride;
     public string Name = "";
     public bool Booster, There, Ground, Burns, Caught;
     public double Speed, Alt, Vert, Prop = double.NaN, PropT, Down, Ap, Pe, Throttle;
@@ -43,6 +47,10 @@ internal sealed class RoomData
     /// <summary>Seconds from the lift-off, NaN: none is set.</summary>
     public double T = double.NaN;
     public bool Apart, CanLaunch, Counting;
+    /// <summary>The flight chosen goes to a depot.</summary>
+    public bool ToDepot;
+    /// <summary>What can be called off of the flight that is followed: always at hand on the flight director's page.</summary>
+    public Order? Stop;
     /// <summary>Why the stack on its mount cannot be launched yet, "" when it can (or none stands there).</summary>
     public string NoLaunch = "";
     public readonly Side Ship = new(), Boost = new() { Booster = true, Kind = "booster" };
@@ -91,6 +99,7 @@ internal static partial class Pages
     public static void Draw(string id, RoomData d, Director dir, Func<int, ImTextureRef?> picture, Func<int, string> why, string duty)
     {
         _pane = id;
+        if (TestTab.Length > 0) _view[id] = "ship";
         switch (id)
         {
             case "main": Main(d, dir, picture(0), why(0)); break;
@@ -374,7 +383,7 @@ internal static partial class Pages
             for (int i = 0; i < d.Buttons.Count; i++) if (Button(16 + i * (w + 10), y, w, 66, d.Buttons[i].label, d.Buttons[i].style, false, d.Buttons.Count > 3 ? 20 : 26)) Pressed = "poll " + d.Buttons[i].key;
         }
         else if (d.Counting) { if (Button(16, y, 928, 66, "STOP THE COUNT", 2, false, 28)) Pressed = "abort"; }
-        else if (d.CanLaunch) { if (Button(16, y, 928, 66, "START THE CHECKS AND THE LAUNCH", 1, false, 28)) Pressed = "launch"; }
+        else if (d.CanLaunch) { if (Button(16, y, 928, 66, d.ToDepot ? "START THE CHECKS, THEN TO THE DEPOT" : "START THE CHECKS AND THE LAUNCH", 1, false, 28)) Pressed = "launch"; }
         else if (!NotYet(d, y)) Say(480, y + 18, 900, 24, d.Status, Grey, 0, 2);
     }
 
@@ -406,7 +415,7 @@ internal static partial class Pages
             for (int i = from; i < d.Events.Count; i++) { Text(20, 178 + (i - from) * 36, 24, Clock(d.Events[i].t), Dim); Text(230, 178 + (i - from) * 36, 24, d.Events[i].what, d.Events[i].level == 0 ? White : Of(d.Events[i].level)); }
             if (d.Events.Count == 0) Text(20, 178, 24, "Nothing yet.", Dim);
         }
-        if (!Foot(d, 485)) Verdict(d, 485);
+        if (!Foot(d, 485)) { if (d.Stop is { } stop) Ask(16, 485, 928, 62, stop, "ship"); else Verdict(d, 485); }
     }
 
     private static void Value(float x, float y, string label, string value, Col? c = null) { Text(x, y, 20, label, Dim); Text(x, y + 22, 38, value, c ?? White); }

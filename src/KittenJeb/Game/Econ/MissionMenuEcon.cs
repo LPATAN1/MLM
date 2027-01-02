@@ -19,8 +19,8 @@ namespace KittenJeb.Game;
 internal static partial class MissionMenu
 {
     private static int _tab;
-    private static readonly string[] TabNames = { "Launch", "Cargo", "Contracts", "Company", "Fleet", "Ground" };
-    private static readonly int[] TabOrder = { 0, 5, 4, 1, 2, 3 };
+    private static readonly string[] TabNames = { "Launch", "Cargo", "Contracts", "Company", "Fleet", "Ground", "Telescopes" };
+    private static readonly int[] TabOrder = { 0, 5, 4, 1, 2, 3, 6 };
 
     public static void OpenAt(int tab) { _tab = tab; Open(); }
 
@@ -57,6 +57,8 @@ internal static partial class MissionMenu
 
     private static void CargoPage(ImDrawListPtr dl, float2 a, float2 b)
     {
+        if (CargoKinds(dl, a, b)) return;
+        a.Y += 34;
         float w = b.X - a.X;
         Txt(dl, V(a.X, a.Y + 14), Grey, "What the next cargo ship carries: two crates, each with robots or with a container you fill.", 13);
         Cargo.Load plan = Cargo.Plan;
@@ -71,7 +73,7 @@ internal static partial class MissionMenu
             Txt(dl, V(p.X + 14, p.Y + 10), White, $"Crate {i + 1}", 15);
             // what it is
             float bx = q.X - 14;
-            var kinds = i == 0 ? new[] { (Cargo.Bay.Supplies, "Supplies"), (Cargo.Bay.Optimus, "14 Optimus") } : new[] { (Cargo.Bay.Empty, "Empty"), (Cargo.Bay.Supplies, "Supplies"), (Cargo.Bay.Optimus, "14 Optimus") };
+            var kinds = i == 0 ? new[] { (Cargo.Bay.Rover, "Rover"), (Cargo.Bay.Supplies, "Supplies"), (Cargo.Bay.Optimus, "14 Optimus") } : new[] { (Cargo.Bay.Empty, "Empty"), (Cargo.Bay.Supplies, "Supplies"), (Cargo.Bay.Optimus, "14 Optimus") };
             foreach (var (k, label) in kinds)
             {
                 float lw = W(label, 12) + 16;
@@ -80,11 +82,11 @@ internal static partial class MissionMenu
                 Rect(dl, ka, kb, on ? Blue : over ? CardHi : Card);
                 Hair(dl, ka, kb, on ? Blue : Line);
                 Txt(dl, V(ka.X + 8, ka.Y + 4), on ? new Col(6, 12, 22, 255) : White, label, 12);
-                if (Hit(ka, kb)) { box.Kind = k; _bay = i; if (k == Cargo.Bay.Supplies && box.Goods.Count == 0) box.Goods = Cargo.FirstBase().Goods; }
+                if (Hit(ka, kb)) { _bay = i; Cargo.Choose(box, k); }
                 bx -= lw + 6;
             }
             var (s, kg, usd) = Cargo.Sum(box);
-            string sum = box.Kind == Cargo.Bay.Empty ? "nothing" : box.Kind == Cargo.Bay.Optimus ? "14 robots with their tools, charger and solar tower" : $"{s} of {Cargo.Slots} slots,  {kg / 1000:0.0} t";
+            string sum = box.Kind == Cargo.Bay.Empty ? "nothing" : box.Kind == Cargo.Bay.Optimus ? "14 robots with their tools, charger and solar tower" : box.Kind == Cargo.Bay.Rover ? $"the Nomad, a house on wheels (EXPERIMENTAL),  {kg / 1000:0.0} t" : $"{s} of {Cargo.Slots} slots,  {kg / 1000:0.0} t";
             Txt(dl, V(p.X + 14, p.Y + 38), new Col(170, 196, 228, 255), sum, 13);
             Txt(dl, V(p.X + 14, p.Y + 56), Grey, Money.On ? Money.Str(usd) : "", 12);
             if (box.Kind != Cargo.Bay.Empty) { Rect(dl, V(p.X, q.Y - 3), V(q.X, q.Y), Card); Rect(dl, V(p.X, q.Y - 3), V(p.X + cw * Math.Min(1, s / (float)Cargo.Slots), q.Y), Blue); }
@@ -93,7 +95,7 @@ internal static partial class MissionMenu
         y += 94;
         Cargo.Box cur = plan[_bay];
         if (cur.Kind != Cargo.Bay.Supplies)
-            Txt(dl, V(a.X, y + 6), Dim, cur.Kind == Cargo.Bay.Optimus ? "The Optimus crate takes the whole place. Two of them give 28 robots." : "This place flies empty.", 13);
+            Txt(dl, V(a.X, y + 6), Dim, cur.Kind == Cargo.Bay.Optimus ? "The Optimus crate takes the whole place. Two of them give 28 robots." : cur.Kind == Cargo.Bay.Rover ? "EXPERIMENTAL. Pressurised rover, for the Moon and for now for Mars too: 2 seats in front, a table, a science bench, 4 bunks. It rolls off the lift by itself." : "This place flies empty.", 13);
         else
         {
             // ready loads
@@ -189,7 +191,7 @@ internal static partial class MissionMenu
         var list = new List<(string? head, Contract? c)>();
         void Sec(string h, IEnumerable<Contract> cs) { var l = cs.ToList(); if (l.Count == 0) return; list.Add((h, null)); foreach (var c in l) list.Add((null, c)); }
         Sec("PROGRAMMES", Contracts.Active.Where(Contracts.Programme));
-        Sec($"TAKEN  {Contracts.Active.Count(c => !Contracts.Programme(c))} OF {Contracts.MaxTaken}", Contracts.Active.Where(c => !Contracts.Programme(c)));
+        Sec($"TAKEN  {Contracts.Active.Count(Contracts.Counts)} OF {Contracts.MaxTaken}", Contracts.Active.Where(c => !Contracts.Programme(c)));
         Sec("OFFERS", Contracts.Offers.OrderBy(c => c.OfferUntil));
         Sec("ENDED", Money.S.Contracts.Where(c => c.State is "done" or "failed").OrderByDescending(c => c.EndedAt).Take(6));
         Contract? sel = Money.S.Contracts.FirstOrDefault(c => c.Id == _picked) ?? Contracts.Tracked ?? list.FirstOrDefault(x => x.c != null).c;
@@ -259,7 +261,7 @@ internal static partial class MissionMenu
                 foreach (string l in GameHud.Wrap(s.Hint, w - 26)) { Txt(dl, V(a.X + 26, y), new Col(170, 196, 228, 255), l, 14); y += 19; }
                 if (s.Act.Length > 0)
                 {
-                    BigButton(dl, V(a.X + 26, y + 4), V(a.X + 226, y + 36), s.Act == "site" ? "Set as landing site" : "Hand it over", true, false, () => { _said = Contracts.Act(c); _saidAt = Environment.TickCount64 / 1000.0; });
+                    BigButton(dl, V(a.X + 26, y + 4), V(a.X + 226, y + 36), s.Act == "site" ? "Set as landing site" : s.Act == "ride" ? "Choose its ship" : "Hand it over", true, false, () => { _said = Contracts.Act(c); _saidAt = Environment.TickCount64 / 1000.0; });
                     y += 42;
                 }
                 y += 8;

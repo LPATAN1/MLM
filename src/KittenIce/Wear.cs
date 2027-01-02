@@ -28,14 +28,16 @@ public static class Wear
     internal static int KindOf(string id) => id switch
     {
         "KJV3_SHIP_CORE" => 0,
-        "KJV3_SHIP_PEZ" => 1,
+        "KJV3_SHIP_PEZ" or "KJV3_SHIP_CARGO" => 1,
         "KJV3_SHIP_FWD_LEFT_FLAP" or "KJV3_SHIP_FWD_RIGHT_FLAP" => 2,
         "KJV3_SHIP_AFT_LEFT_FLAP" or "KJV3_SHIP_AFT_RIGHT_FLAP" => 3,
         _ => -1,
     };
 
     /// <summary>The nose section's moving door has a frame of its own.</summary>
-    internal static int Piece(Part p, int kind) => kind == 1 && (p.Template?.Id ?? "").Contains("_Anim", StringComparison.Ordinal) ? 4 : kind;
+    internal static int Piece(Part p, int kind) => kind == 1 ? PieceOf(p.Template?.Id ?? "") : kind;
+    /// <summary>... and each of the V3 Cargo's two big doors has its hinge's: drawn as the nose section, a whole door took the colours of the shield's edge (user 01-01-2027).</summary>
+    internal static int PieceOf(string id) => id.StartsWith("KJV3_SHIP_CARGO_DoorR", StringComparison.Ordinal) ? 5 : id.StartsWith("KJV3_SHIP_CARGO_DoorL", StringComparison.Ordinal) ? 6 : id.Contains("_Anim", StringComparison.Ordinal) ? 4 : 1;
 
     private static readonly ConditionalWeakTable<PartModelDynamic, StrongBox<int>> Surfaces = new();
 

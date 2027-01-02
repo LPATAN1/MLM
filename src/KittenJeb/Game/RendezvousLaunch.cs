@@ -71,12 +71,14 @@ internal static class RendezvousLaunch
     /// out what the day leaves. Best = earliest docking, each m/s of plane change or transfer costing PlanSecPerMs s.</summary>
     public static List<Option> Options(Vehicle pad, Vehicle target, int days = 4)
     {
+        days = Reach(days, KsaBridge.Now, Cfg.RdvPreparedT0);
         string craft = CraftKey(pad.Id);
         // the craft on the launch mount is the one that flies to the tanker (12-13: the HLS stack's port was not seen as active
         // hardware, "active craft ''": the tanker was phased for another craft's ascent, 11.4 deg / 493 s for the HLS's 10.7 / 461)
         bool onMount = false;
         try { onMount = PadLaunch.Detect(pad); } catch { }
         if ((onMount || HasActivePort(pad)) && Cfg.RdvActiveCraft != craft) { Cfg.RdvActiveCraft = craft; Config.Save(); Log.Info($"RDVLAUNCH: '{craft}' is the active craft (its own ascent plans the meeting)"); }
+        if (craft == Cfg.RdvActiveCraft) Cfg.RdvActiveLoadT = LoadOf(pad, craft);
         return Options(target.Orbit.Parent, pad.Orbit.StateVectors.PositionCci.Transform(target.Orbit.Parent.GetCcf2Cci(Universe.GetElapsedTime()).Inverse()), target, days, craft);
     }
 
@@ -94,14 +96,19 @@ internal static class RendezvousLaunch
     /// craft's measurement nearest that height (within AltTolKm), else its last one, else the last of any craft.</summary>
     /// <summary>... and for that plane: each orbit's own ascent ("craft@km@S27.0": a polar one to 500 km is another path than
     /// the 27 deg one to 269 km) - the nearest within AltTolKm and IncTolDeg, the right way (north / south) when given.</summary>
+    /// <summary>It has met somebody before: by its name alone, or with a height behind it.</summary>
+    private static bool Learnt(string craft) { foreach (string k in Cfg.RdvAscents.Keys) if (k == craft || k.StartsWith(craft + "@", StringComparison.Ordinal)) return true; return false; }
     public static (double Deg, double S, bool Own, double DR) AscentOf(string craft, double km = double.NaN, double incl = double.NaN, bool? north = null)
     {
+        double load = craft == Cfg.RdvActiveCraft ? Cfg.RdvActiveLoadT : LoadOf(null, craft);
         // the cargo ship not flown from a pad yet: the HLS's ascent, the same tanks and engines on the same booster (12-25)
         if (craft == "KJ_CARGO_STACK" && !Cfg.RdvAscents.ContainsKey(craft)) craft = "HLS_FULL_STACK";
+        // the ship V3 with the bay: the same ship as the tanker, on the same booster (12-31)
+        if ((craft == MissionMenu.BayStack || craft.StartsWith("STARLINK ", StringComparison.Ordinal)) && !Learnt(craft)) craft = "FULLSTACKACTIVE";
         if (craft.Length > 0 && double.IsFinite(km) && double.IsFinite(incl))
         {
             double[]? m = null;
-            double score = double.PositiveInfinity;
+            double score = double.PositiveInfinity, from = incl;
             foreach (var kv in Cfg.RdvAscents)
             {
                 var parts = kv.Key.Split('@');
@@ -110,11 +117,15 @@ internal static class RendezvousLaunch
                 if (north is { } want && want != n) continue;
                 if (!double.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double k)
                     || !double.TryParse(parts[2].Substring(1), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double i)) continue;
-                if (Math.Abs(k - km) > AltTolKm || Math.Abs(i - incl) > IncTolDeg) continue;
-                double sc = Math.Abs(k - km) + 5 * Math.Abs(i - incl);
-                if (sc < score) { score = sc; m = kv.Value; }
+                if (Math.Abs(k - km) > AltTolKm) continue;
+                double sc = Math.Abs(k - km) + 5 * Math.Abs(i - incl);          // another plane's too, moved to this one
+                if (sc < score) { score = sc; m = kv.Value; from = i; }
             }
-            if (m != null) return (m[0], m[1], true, m.Length >= 3 ? m[2] : 0);
+            if (m != null)
+            {
+                var (d, s) = Moved(m[0], m[1], from, m.Length >= 5 ? m[4] : craft == "FULLSTACKACTIVE" ? 0 : load, incl, load);
+                return (d, s, true, m.Length >= 3 ? m[2] : 0);
+            }
         }
         double[]? a = null;
         if (craft.Length > 0 && double.IsFinite(km))
@@ -133,6 +144,19 @@ internal static class RendezvousLaunch
         return Cfg.RdvLastAscent.Length >= 3 ? (Cfg.RdvLastAscent[0], Cfg.RdvLastAscent[1], false, Cfg.RdvLastAscent[2])
             : (Cfg.RdvDownrangeDeg, Cfg.RdvAscentToOrbitS, false, 0);
     }
+
+    /// <summary>A climb measured in one plane with one load, in another plane with another load. The planet's turn gives 465 cos(i) m/s along the
+    /// orbit: 126 m/s more to 28.3 deg than to 52.4 (HLS, both measured: +0.262 deg, -3.35 s). 116 t of Starlinks: +0.657 deg, +27.9 s.
+    /// The first V3 Cargo to a depot was planned with its climb to 52.4 deg and 14 t more: 75 km too early (01-01-2027); this gives 73 of them.</summary>
+    internal static (double deg, double s) Moved(double deg, double s, double incl, double load, double toIncl, double toLoad)
+    {
+        double ms = 465.1 * (Math.Cos(toIncl * Math.PI / 180) - Math.Cos(incl * Math.PI / 180)), t = toLoad - load;
+        return (deg + 0.262 / 125.7 * ms + 0.657 / 116 * t, s - 3.35 / 125.7 * ms + 27.9 / 116 * t);
+    }
+
+    /// <summary>What a craft carries (t): the Starlinks by its name, two tonnes each; the V3 Cargo by what is in its bay.</summary>
+    internal static double LoadOf(Vehicle? v, string craft) =>
+        craft.StartsWith("STARLINK ", StringComparison.Ordinal) ? int.TryParse(craft.Split(' ')[1], out int n) ? 2 * n : 0 : Payload.PayloadBay.Payload(v) is { } p ? Payload.PayloadBay.MassOf(p).Kg / 1000 : 0;
 
     /// <summary>A measurement counts for an insertion within this (km) of the height it was made at.</summary>
     public const double AltTolKm = 15;
@@ -380,6 +404,7 @@ internal static class RendezvousLaunch
             }
         }
         State = Stage.Warping;
+        NoteOthers(pad);
         WarpPilot.Reset();
         _insertAt = double.NaN;
         _siteCcf = pad.Orbit.StateVectors.PositionCci.Transform(pad.Orbit.Parent.GetCcf2Cci(Universe.GetElapsedTime()).Inverse());
@@ -408,6 +433,37 @@ internal static class RendezvousLaunch
     }
 
     private static bool _asked;          // its GO / NO GO is open
+    /// <summary>This one waits for its second on the mount, or counts down.</summary>
+    public static bool LaunchOf(Vehicle v) => ReferenceEquals(Pad, v) && State is (Stage.Warping or Stage.Countdown);
+
+    private static HashSet<string> _toDepot = new();
+    /// <summary>The player chose the depot as this one's goal: LAUNCH then takes it there.</summary>
+    public static bool ToDepot(Vehicle v) => _toDepot.Contains(v.Id);
+    public static void SetToDepot(Vehicle v, bool on) { if (on) _toDepot.Add(v.Id); else _toDepot.Remove(v.Id); Log.Info($"'{v.Id}': goes to {(on ? "the depot" : "its own orbit")}"); }
+
+    /// <summary>LAUNCH, whichever button it was: false, it is an ordinary flight.</summary>
+    public static bool Takes(Vehicle v)
+    {
+        if (LaunchOf(v)) { Econ.Money.Say($"'{v.Id}' is already on its way to the depot: {Status}"); return true; }
+        if (!ToDepot(v)) return false;
+        string said = HlsDockFlow.Selected(v) is { } t ? HlsDockFlow.AlignAndLaunch(v, t) : "no depot is in orbit";
+        if (!LaunchOf(v)) Econ.Money.Say($"'{v.Id}' does not launch to the depot: {said}", false);
+        return true;
+    }
+
+    /// <summary>Those with active hardware that were up before this launch: not the one that climbs (since 404 any ship V3 may have it).</summary>
+    private static HashSet<string> _before = new();
+    /// <summary>It can be the ship that was launched: up after the liftoff, and not one that was up before it (01-01-2027: at T-10 a ship V3 of another flight took the meeting, and the ascent lost its plane).</summary>
+    internal static bool MayMeet(double now, double t0, bool wasUp) => !wasUp && now > t0 + 120;
+    /// <summary>Days to look for windows in: as far as the one the depot was aligned with.</summary>
+    internal static int Reach(int days, double now, double prepared) => prepared > now ? Math.Max(days, Math.Min(20, (int)Math.Ceiling((prepared - now) / 86400) + 1)) : days;
+    private static void NoteOthers(Vehicle pad)
+    {
+        _before.Clear();
+        foreach (Vehicle v in Universe.CurrentSystem!.All.OfType<Vehicle>()) if (v != pad && !v.IsDisposed && v is not KittenEva && !KsaBridge.OnGround(v) && HasActivePort(v)) _before.Add(v.Id);
+        if (_before.Count > 0) Log.Info($"RDVLAUNCH: {_before.Count} other ship(s) up with the port: {string.Join(", ", _before)}");
+    }
+
     public static void Cancel(string why)
     {
         if (State == Stage.Off) return;
@@ -472,6 +528,7 @@ internal static class RendezvousLaunch
                     return;
                 }
                 PadLaunch.Start(Pad);
+                _toDepot.Remove(Pad.Id);
                 State = Stage.Countdown;
                 Log.Info(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"RDVLAUNCH: T-10, countdown started ({-left:0.00} s after its second)"));
                 return;
@@ -492,14 +549,14 @@ internal static class RendezvousLaunch
                         {
                             var g = aap.Ascent.Guidance;
                             double rT = Target.Orbit.SemiMajorAxis;
-                            if (g.Meet == null) { g.MeetTailM = Cfg.RdvMeetTailM; Log.Info($"RDVLAUNCH '{v.Id}': the climb's throttle aims at {DirectLeadM:0} m behind '{Target.Id}'"); }
+                            if (g.Meet == null) { g.MeetTailM = Cfg.RdvMeetTailM; g.MeetTrimM = Cfg.RdvMeetTrimM; Log.Info($"RDVLAUNCH '{v.Id}': the climb's throttle aims at {DirectLeadM:0} m behind '{Target.Id}'"); }
                             g.Meet = new KittenJeb.Core.Guidance.AscentGuidance.MeetTarget(KsaBridge.V(Target.GetPositionCci()), now, plane, Math.Sqrt(Target.Orbit.Parent.Mu / (rT * rT * rT)), DirectLeadM);
                         }
                     }
                 // the ship: free active hardware, in orbit, its ascent finished
                 foreach (Vehicle v in Universe.CurrentSystem!.All.OfType<Vehicle>())
                 {
-                    if (v.IsDisposed || v == Target || v is KittenEva || !HasActivePort(v)) continue;
+                    if (v.IsDisposed || v == Target || v is KittenEva || !MayMeet(now, Plan.T0, _before.Contains(v.Id)) || !HasActivePort(v)) continue;
                     double pe = v.Orbit.Periapsis - v.Orbit.Parent.MeanRadius;
                     if (pe < 150_000) continue;
                     if (Autopilots.TryGet(v, out var ap) && ap != null && ap.DriverKind == DriverKind.Ascent) continue;
@@ -547,16 +604,18 @@ internal static class RendezvousLaunch
             double secs = now - L.T0;
             // a climb whose throttle was trimmed to the target: what a full-throttle one does is kept instead - the plan's own, moved by
             // what it was off by; and the little the target gained after the last estimate, for the next aim
-            if (Autopilots.TryGet(ship, out var lap) && lap?.Ascent.Guidance is { } mg && double.IsFinite(mg.MeetFullM) && Plan != null && Target != null)
+            if (Autopilots.TryGet(ship, out var lap) && lap?.Ascent.Guidance is { } mg && double.IsFinite(mg.MeetFullM))
             {
+                if (Plan == null || Target == null) return;          // throttled, and nothing to know a full one by
                 double rt = Target.Orbit.SemiMajorAxis, vt = Math.Sqrt(parent.Mu / rt);
                 double inclT = Math.Acos(Math.Clamp(double3.Dot(H(Target), ConstellationPlanner.North(parent)), -1, 1)) * 180 / Math.PI;
                 var (pd, ps, _, _) = AscentOf(L.Craft, (rt - parent.MeanRadius) / 1000, inclT, Plan.Northbound);
                 double3 rp = double3.Normalize(ship.GetPositionCci()), tp = double3.Normalize(Target.GetPositionCci()), hn = H(Target);
                 double lead = Math.Atan2(double3.Dot(double3.Cross(rp, tp), hn), double3.Dot(rp, tp)) * rt, off = mg.MeetFullM - PlanLeadM;
                 Log.Info(FormattableString.Invariant($"RDVLAUNCH meet: {lead:0} m behind the target ({DirectLeadM:0} asked), at full throttle {mg.MeetFullM / 1000:+0.0;-0.0} km ({PlanLeadM / 1000:+0.0;-0.0} planned), last throttle {mg.MeetThrottle:0.000}{(mg.MeetInReach ? "" : " - OUT OF ITS REACH")}"));
-                if (Math.Abs(off) < 60_000) { down = pd; secs = ps + off / vt; }
-                if (mg.MeetInReach && Math.Abs(lead - DirectLeadM) < 2_000) Cfg.RdvMeetTailM = Math.Clamp(Cfg.RdvMeetTailM + 0.6 * (lead - DirectLeadM), 0, 2_500);
+                if (Math.Abs(off) > 300_000) return;
+                down = pd; secs = ps + off / vt;          // always: a throttled climb kept as a full one puts the next launch off as much (S92, 75 km)
+                if (mg.MeetInReach && Math.Abs(lead - DirectLeadM) < 2_000) Cfg.RdvMeetTrimM = Math.Clamp(Cfg.RdvMeetTrimM + 0.6 * (lead - DirectLeadM), -800, 800);
             }
             Cfg.RdvDownrangeDeg = down;
             Cfg.RdvAscentToOrbitS = secs;
@@ -570,9 +629,10 @@ internal static class RendezvousLaunch
             double asked = Config.Current.Ascent.TargetInclination;
             double di = incl - asked;
             // (the asked one carries the correction already: the reached minus the asked is the whole correction)
+            double load = LoadOf(ship, L.Craft);
             if (L.Craft.Length > 0)
             {
-                Cfg.RdvAscents[L.Craft] = new[] { down, secs, dr, di };
+                Cfg.RdvAscents[L.Craft] = new[] { down, secs, dr, di, load };
                 // and at its height (the apoapsis it was sent to, rounded to the km)
                 double km = Math.Round((ship.Orbit.Apoapsis - parent.MeanRadius) / 1000);
                 // the new one replaces this craft's older ones near that height: a 270 km one from before the RVac Isp
@@ -585,7 +645,7 @@ internal static class RendezvousLaunch
                         && Math.Abs(k - km) <= AltMergeKm)
                         Cfg.RdvAscents.Remove(key);
                 }
-                Cfg.RdvAscents[string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{L.Craft}@{km:0}")] = new[] { down, secs, dr, di };
+                Cfg.RdvAscents[string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{L.Craft}@{km:0}")] = new[] { down, secs, dr, di, load };
                 // and for this plane, the way it went (replacing its own near that height and plane)
                 string way = Config.Current.Ascent.Northbound ? "N" : "S";
                 foreach (var key in System.Linq.Enumerable.ToList(Cfg.RdvAscents.Keys))
@@ -596,7 +656,7 @@ internal static class RendezvousLaunch
                         && double.TryParse(ps[2].Substring(1), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double i2) && Math.Abs(i2 - incl) < 1)
                         Cfg.RdvAscents.Remove(key);
                 }
-                Cfg.RdvAscents[string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{L.Craft}@{km:0}@{way}{incl:0.0}")] = new[] { down, secs, dr, di };
+                Cfg.RdvAscents[string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{L.Craft}@{km:0}@{way}{incl:0.0}")] = new[] { down, secs, dr, di, load };
             }
             Cfg.RdvLastAscent = new[] { down, secs, dr, di };
             Log.Info(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"RDVLAUNCH learn: its node {dr:+0.000;-0.000} deg from the plane through the pad at T-0 ({(Config.Current.Ascent.Northbound ? "north" : "south")}bound, {incl:0.000} deg for {asked:0.000} asked)"));
@@ -818,6 +878,14 @@ internal static class RendezvousLaunch
     /// <summary>The highest time warp the tanker's burns allow this frame (the launch warp keeps under it).</summary>
     private static double _prepWarpCap = double.PositiveInfinity;
 
+    /// <summary>The time warp with this many seconds left to a burn of the depot: it comes down by steps and is x1 for the last ten (x10 for the last ten minutes and x1 for the last one held the whole wait for the launch, 01-01-2027).</summary>
+    internal static double PrepCap(double left)
+    {
+        double pick = 1;
+        foreach (double l in new double[] { 2, 5, 10, 25, 50, 100, 250, 1000, 10000 }) if (l <= (left - 10) / 4) pick = l;
+        return pick;
+    }
+
     private static void UpdatePrep()
     {
         _prepWarpCap = double.PositiveInfinity;
@@ -850,11 +918,8 @@ internal static class RendezvousLaunch
                 double acc = Math.Max(0.6 * p.Jets.AccelAlong(dv), 0.02);
                 double start = at - 0.5 * dv.Length() / acc;
                 p.Status = string.Create(inv, $"{(first ? "phasing burn" : "return burn")} {dv.Length():0.0} m/s in {KittenJeb.Util.Dur.Of((start - now))} (stay on the tanker)");
-                if (start - now < 600) _prepWarpCap = 10;
-                if (start - now < 600 && Universe.GetSimulationSpeed() > 10) Universe.SetSimulationSpeed(10, false);  // not jumped over
-                if (start - now > 60) return;
-                _prepWarpCap = 1;
-                if (Universe.GetSimulationSpeed() > 1) Universe.SetSimulationSpeed(1, false);   // its jets work only at x1
+                _prepWarpCap = PrepCap(start - now);                                            // not jumped over; its jets work only at x1
+                if (Universe.GetSimulationSpeed() > _prepWarpCap) Universe.SetSimulationSpeed(_prepWarpCap, false);
                 if (now < start) return;
                 p.Stage = first ? 1 : 3;
                 p.Done = double3.Zero;

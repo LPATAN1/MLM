@@ -119,6 +119,8 @@ internal static class WarpPilot
     /// <summary>Every frame: the automatic's choice and the most allowed.</summary>
     public static void Apply(double want, double cap)
     {
+        // another flight's meeting warped through a countdown and fought the ascent (01-01-2027: x50 asked again every frame from T-10 on): while one of ours counts or climbs the warp is the pilot's and the ascent's alone
+        if (Launching()) return;
         bool booster = BoosterFlying();
         if (booster) { want = Math.Min(want, 1); cap = Math.Min(cap, 1); }
         double speed = Universe.GetSimulationSpeed();
@@ -132,6 +134,17 @@ internal static class WarpPilot
 
     /// <summary>A hard limit that is not the pilot's doing (the RCS firing, a burn).</summary>
     public static void Set(double x) => Universe.SetSimulationSpeed(x, false);
+
+    /// <summary>One of ours is in its last seconds on the mount, or climbs.</summary>
+    public static bool Launching()
+    {
+        foreach (Vehicle o in Program.VehiclesInFrame)
+        {
+            if (o.IsDisposed || o is KittenEva || o.Parts == null) continue;
+            if (PadLaunch.Running(o) || Autopilots.TryGet(o, out var ap) && ap is { DriverKind: DriverKind.Ascent }) return true;
+        }
+        return false;
+    }
 
     /// <summary>A booster of ours on its way back, and BoosterTailS after it stops being one.</summary>
     public static bool BoosterFlying()

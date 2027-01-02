@@ -21,6 +21,11 @@ internal static class BaseDraw
     private static PartModelDynamic[]? _models;
     private static bool _failed;
     private const double CullM = 700;
+    /// <summary>A lens brings what is far near: how many times as far the same thing can be and look as large, next to an eye of 50 deg (a telescope's picture of the base, 410).</summary>
+    internal static double Lens(Camera cam) { double f = cam.GetFieldOfView(); return f is > 1e-4 and < .8 ? Math.Max(1, .4663 / Math.Tan(f / 2)) : 1; }
+    /// <summary>Through a long lens the base is drawn from much farther still: a speck that turns into houses, not houses out of nothing.</summary>
+    internal static double Reach(Camera cam, double m) => Lens(cam) is var k && k > 2 ? m * k * 4 : m * k;
+    private static double _lens = 1;
     private const double SlotFarM = 220, SlotMidM = 90;
 
     public static void Apply(Harmony h)
@@ -56,6 +61,7 @@ internal static class BaseDraw
                 L(new double3(0, BaseCatalog.AlY + BaseCatalog.AlL / 2 + 0.45, 2.25), 5f, 4f);             // over the outer door
             }
             Sci.SciLamp.Lights(camera, viewport);                                                        // the kittens' work lights (12-16)
+            MarsBase.FuelFarmFx.Lights(camera, viewport);                                                    // the fuel farm's flare and hot cells (431)
             PlantFx.Lights(camera, viewport);                                                            // the plant's and the chargers' lights
             BaseLights.Draw(camera, viewport);                                                         // the light masts and the machines' work lights (12-24)
         }
@@ -81,6 +87,7 @@ internal static class BaseDraw
                 if (!byId.TryGetValue(id, out PartModelDynamic? pm) && !byId.TryGetValue(id[..^1], out pm)) { _failed = true; Log.Warn($"Base: model {id} missing"); return null; }
                 arr[i] = pm;
             }
+            arr = AddMars(arr);
             _models = arr;
             Log.Info($"Base: {arr.Length} models ready");
         }
@@ -88,10 +95,62 @@ internal static class BaseDraw
         return _models;
     }
 
+    /// <summary>Mars' models after the base's own (MarsSite: their numbers go on from BaseGeo's); without that pack they are empty places.</summary>
+    private static PartModelDynamic[] AddMars(PartModelDynamic[] own)
+    {
+        var all = new PartModelDynamic[own.Length + MarsBase.MarsSite.Names.Length];
+        own.CopyTo(all, 0);
+        try
+        {
+            PartTemplate? tpl = ModLibrary.Get<PartTemplate>(MarsBase.MarsSite.Vis);
+            if (tpl == null) { Log.Warn($"Base: {MarsBase.MarsSite.Vis} not installed (tools/mars/install.py): nothing of Mars is drawn"); return all; }
+            PartTree tree = new Part(tpl.Id, tpl).CreateOwnTree();
+            tree.ReinitializeDerivedValues();
+            var byId = new Dictionary<string, PartModelDynamic>();
+            foreach (ref PartModelDynamicModule m in tree.Modules.Get<PartModelDynamicModule>()) byId.TryAdd(m.Parent.Id ?? "", m.PartModelDynamic);
+            int n = 0;
+            // those that only shine are static models: KSA gives a colour of their own to no others
+            _glows = new PartModel?[MarsBase.MarsSite.First + MarsBase.MarsSite.Names.Length - MarsBase.MarsSite.FirstGlow];
+            foreach (ref PartModelModule m in tree.Modules.Get<PartModelModule>())
+                for (int i = 0; i < _glows.Length; i++) { string id = MarsBase.MarsSite.SubpartOf(MarsBase.MarsSite.FirstGlow + i); if (m.Parent.Id == id || m.Parent.Id == id[..^1]) { _glows[i] = m.PartModel; n++; } }
+            for (int i = own.Length; i < MarsBase.MarsSite.FirstGlow; i++)
+            {
+                string id = MarsBase.MarsSite.SubpartOf(i);
+                if (byId.TryGetValue(id, out var pm) || byId.TryGetValue(id[..^1], out pm)) { all[i] = pm; n++; } else Log.Warn($"Base: model {id} missing");
+            }
+            Log.Info($"Base: {n} models of Mars");
+        }
+        catch (Exception ex) { Log.Error("Base: models of Mars", ex); }
+        return all;
+    }
+
     /// <summary>For the mining's drawing (MiningDraw): a model, a local transform, a frame on the ground.</summary>
     /// <summary>The benches look at what would be drawn (tools/StoreCheck FXDUMP=1); null in the game.</summary>
     internal static Action<int, double4x4>? Tap;
-    internal static void PutModel(int model, double4x4 m, IViewport vp, int frame) { if (Tap != null) Tap(model, m); else Put(model, m, vp, frame); }
+    internal static void PutModel(int model, double4x4 m, IViewport vp, int frame) { if (Tap != null && !(_onMars && Twin(model, m, vp, frame))) Tap(model, m); else if (Tap == null) Put(model, m, vp, frame); }
+
+    /// <summary>What is being drawn stands on Mars (SiteToEgo, FrameToEgo). The user, 01-01-2027: "las tuberias se ven grises porque pilla algo de la luna".</summary>
+    internal static bool _onMars;
+    private static Dictionary<int, (int soil, int rest)>? _twins;
+    /// <summary>A model that carries ground, on Mars: with the ground of there. False: it carries none.</summary>
+    private static bool Twin(int model, double4x4 m, IViewport vp, int frame)
+    {
+        _twins ??= MarsBase.MarsSite.Twins.ToDictionary(t => t.model, t => (t.soil, t.rest));
+        if (!_twins.TryGetValue(model, out var t) || Tap == null && (_models == null || t.soil >= _models.Length || _models[t.soil] == null)) return false;
+        if (Tap != null) { Tap(t.soil, m); if (t.rest >= 0) Tap(t.rest, m); return true; }
+        Put(t.soil, m, vp, frame); if (t.rest >= 0) Put(t.rest, m, vp, frame);
+        return true;
+    }
+    private static PartModel?[] _glows = Array.Empty<PartModel?>();
+    /// <summary>A lamp, a hot thing: a model that shines in this colour, k of 0..1 (0: it is there, dark).</summary>
+    internal static void PutGlow(int model, double4x4 m, float3 col, double k, IViewport vp, int frame)
+    {
+        if (Tap != null) { Tap(model, m); return; }
+        int i = model - MarsBase.MarsSite.FirstGlow;
+        if (i < 0 || i >= _glows.Length || _glows[i] is not { } pm) return;
+        k = Math.Clamp(k, 0, 1);
+        pm.AddInstance(new PartModel.PerInstanceData { ModelMatrix = float4x4.Pack(in m), StateBitFlag = _flags | (k > 0.01 ? 1 << 7 : 1 << 6), EmissiveColor = Rover.RoverLamps.Pack(col, k) }, vp, frame);
+    }
     internal static double4x4 Local(double3 at, doubleQuat rot, double3 scale) => M(at, rot, scale);
 
     /// <summary>Any frame on the ground (its CCF origin, its local-to-CCF turn) to the camera's ego frame; null: too far (SiteToEgo's rule).</summary>
@@ -99,15 +158,17 @@ internal static class BaseDraw
     {
         if (_ref == null || _ref.IsDisposed || _ref.Parent != body) _ref = BaseWorld.Vehicles().FirstOrDefault(v => !v.IsDisposed && v.Parent == body);
         if (_ref == null) return null;
+        _onMars = body.Id == "Mars";
         doubleQuat ccf2Cce = body.GetCcf2Cce();
         double3 ego = cam.GetPositionEgo(_ref) + (originCcf - Optimus.CcfOf(_ref)).Transform(ccf2Cce);
-        if (ego.Length() > CullM) return null;
+        if (ego.Length() > Reach(cam, CullM)) return null;
         return double4x4.CreateFromQuaternion(doubleQuat.Concatenate(local2Ccf, ccf2Cce)) * double4x4.CreateTranslation(ego);
     }
 
     private static void Put(int model, double4x4 m, IViewport vp, int frame)
     {
-        if (model < 0 || _models == null) return;
+        if (_onMars && Twin(model, m, vp, frame)) return;
+        if (model < 0 || _models == null || model >= _models.Length || _models[model] == null) return;
         _models[model].AddInstance(new PartModelDynamic.PerInstanceData { ModelMatrix = float4x4.Pack(in m), Temperature = 250f, StateBitFlag = _flags }, vp, frame);
     }
 
@@ -193,7 +254,7 @@ internal static class BaseDraw
                 if (deck)
                 {
                     // under the deck's sintered pieces (to 11 m): hidden, not drawn
-                    double ax = x0 + i * step - c.X, ay = y0 + j * step - c.Y, r2 = 10.97 * BaseCatalog.PadK * (10.97 * BaseCatalog.PadK);
+                    double ax = x0 + i * step - c.X, ay = y0 + j * step - c.Y, dr = s.Bp.DeckR > 0 ? s.Bp.DeckR - 0.03 : 10.97 * BaseCatalog.PadK, r2 = dr * dr;
                     if (ax * ax + ay * ay < r2 && (ax + step) * (ax + step) + ay * ay < r2 && ax * ax + (ay + step) * (ay + step) < r2
                         && (ax + step) * (ax + step) + (ay + step) * (ay + step) < r2) continue;
                 }
@@ -222,9 +283,10 @@ internal static class BaseDraw
     {
         if (_ref == null || _ref.IsDisposed || _ref.Parent != body) _ref = BaseWorld.Vehicles().FirstOrDefault(v => !v.IsDisposed && v.Parent == body);
         if (_ref == null) return null;
+        _onMars = body.Id == "Mars";
         doubleQuat ccf2Cce = body.GetCcf2Cce();
         double3 ego = cam.GetPositionEgo(_ref) + (s.Origin + s.Up * lift - Optimus.CcfOf(_ref)).Transform(ccf2Cce);
-        if (ego.Length() > cull) return null;
+        if (ego.Length() > Reach(cam, cull)) return null;
         doubleQuat q = doubleQuat.Concatenate(s.Rot, ccf2Cce);
         return double4x4.CreateFromQuaternion(q) * double4x4.CreateTranslation(ego);
     }
@@ -234,7 +296,7 @@ internal static class BaseDraw
         if (Universe.CurrentSystem == null || Models() == null) return;
         try
         {
-            Camera cam = viewport.GetCamera();
+            Camera cam = viewport.GetCamera(); _lens = Lens(cam);
             using (Perf.T("draw.sites"))
                 foreach (Site s in Sites)
                 {
@@ -252,6 +314,7 @@ internal static class BaseDraw
             using (Perf.T("draw.racks")) DrawRacks(cam, viewport, frameIndex);
             using (Perf.T("draw.cables")) DrawCables(cam, viewport, frameIndex);
             using (Perf.T("draw.vaults")) BaseFluids.DrawVaults(cam, viewport, frameIndex);
+            using (Perf.T("draw.mars")) { MarsBase.MarsSqd.Draw(cam, viewport, frameIndex); MarsBase.FuelFarmFx.Draw(cam, viewport, frameIndex); }
             using (Perf.T("draw.mining")) MiningDraw.Draw(cam, viewport, frameIndex);
             using (Perf.T("draw.plantfx")) PlantFx.Draw(cam, viewport, frameIndex);
         }
@@ -325,8 +388,11 @@ internal static class BaseDraw
         if (s.Bp.HasPad && s.PadProgress > 0)
         {
             // the ground of the pad, its slopes and its ramp: one continuous mesh from the physics' own heights (11-10: "no separation between layers")
-            foreach (double4x4 t in PadMesh(s, body)) Put(G.PadTri, t * w, vp, frame);
+            int tri = s.Body == "Mars" && _models?[MarsBase.MarsSite.Tri] != null ? MarsBase.MarsSite.Tri : G.PadTri;
+            foreach (double4x4 t in PadMesh(s, body)) Put(tri, t * w, vp, frame);
         }
+        if (s == Ghost && s.Bp.Id == "mars_sqd") MarsBase.MarsSqd.DrawGhost(s, body, w, vp, frame);
+        if (s == Ghost && s.Bp.Id == MarsBase.MarsWorks.FarmId) MarsBase.FuelFarmFx.DrawGhost(s, w, vp, frame);
         int groundStage = s.StageIndex(st => st.Ground);
         // parts laid ready at the feet of their elements by the haulers
         for (int si = s.Stage; si < Math.Min(s.Bp.Stages.Count, s.Stage + 2); si++)
@@ -491,7 +557,7 @@ internal static class BaseDraw
         // they are specks: none past SlotFarM, only the bottom layers past SlotMidM (the stack's footprint stays, its height does not matter there)
         double ex = sl.At.X * w.M11 + sl.At.Y * w.M21 + sl.At.Z * w.M31 + w.M41, ey = sl.At.X * w.M12 + sl.At.Y * w.M22 + sl.At.Z * w.M32 + w.M42,
                ez = sl.At.X * w.M13 + sl.At.Y * w.M23 + sl.At.Z * w.M33 + w.M43;
-        double far2 = ex * ex + ey * ey + ez * ez;
+        double far2 = (ex * ex + ey * ey + ez * ez) / (_lens * _lens);
         if (far2 > SlotFarM * SlotFarM) return;
         int count = far2 > SlotMidM * SlotMidM ? Math.Min(sl.Count, 6) : sl.Count;
         ItemDef d = BaseCatalog.Of(sl.Item);
@@ -518,7 +584,7 @@ internal static class BaseDraw
                     // lying side by side across the place, three to a layer, two layers
                     at = new double3(0, -0.62 + (k % 3) * 0.31, z0 + k / 3 * 0.30);
                     break;
-                case Item.IngotFe or Item.IngotAl or Item.IngotTi or Item.IngotSi or Item.IngotAlSi:
+                case Item.IngotFe or Item.IngotAl or Item.IngotTi or Item.IngotSi or Item.IngotAlSi or Item.IngotCu:
                     // stacked crosswise as in a foundry: three to a layer, each layer turned a quarter
                 {
                     int layer = k / 3, pos = k % 3;

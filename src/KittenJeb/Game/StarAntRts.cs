@@ -56,7 +56,7 @@ internal static class StarAntRts
             && CrateRect(vp.GetCamera(), vp.Position, c, out a, out b);
     }
 
-    private static Vehicle? Ship()
+    internal static Vehicle? Ship()
     {
         // of several (12-24): the one flown, else the nearest to what the view looks at, else to the vehicle flown
         // one still on its booster, or on the Earth, is not the base's (12-25: cargo ships launch from the pad)
@@ -98,6 +98,8 @@ internal static class StarAntRts
     private static bool _overButton;
     private const double KitHalfY = 3.2, KitHalfZ = 2.25;
     private const double CrateHalfY = 2.5, CrateHalfZ = 1.25, CrateH = 3.3, GhostTurn = 1.0, GhostGap = 0.3, ShipClear = 11, MaxStep = 0.6;
+
+    internal const double ShipClearM = ShipClear;
 
     private static bool Placing => _crate is { IsDisposed: false } c && StarAntCarry.OfCrate(c) is not { Stage: > StarAntCarry.Stage.Carry };
 
@@ -399,6 +401,9 @@ internal static class StarAntRts
         return over;
     }
 
+    /// <summary>Who is controlled when this view is left.</summary>
+    internal static void BackTo(Vehicle v) { if (On) _prevControlled = v; }
+
     private static void Switch(bool on)
     {
         IGameViewport vp = Program.MainViewport;
@@ -452,9 +457,10 @@ internal static class StarAntRts
     {
         Units.Clear();
         Switch(true);
-        doubleQuat q = StarAnt.Body2Ccf(ship);
-        _focusCcf += new double3(0, 0, 1).Transform(q) * CargoLiftGeo.OutZ;
-        _aheadCcf = double3.Normalize(new double3(0, 0, -1).Transform(q));
+        if (!CargoLift.LandingSpot(ship, out double3 mid, out _, out double3 outw, out _)) return;
+        double3 up = double3.Normalize(mid), back = -outw;
+        _focusCcf += (mid - StarAnt.CcfOf(ship)) - up * double3.Dot(mid - StarAnt.CcfOf(ship), up);
+        _aheadCcf = double3.Normalize(back - up * double3.Dot(back, up));
         _dist = 26;
     }
 
@@ -698,6 +704,7 @@ internal static class StarAntRts
     private static void Draw(Camera cam, IGameViewport vp, ImDrawListPtr dl, double wall)
     {
         float2 o = vp.Position;
+        if (_body is Celestial ground) try { RtsGround.Draw(cam, vp, dl, ground, _focusCcf, Placing); } catch (Exception ex) { Log.Debug($"rts ground: {ex.Message}"); }
         if (_crate is { IsDisposed: false } sel)
         {
             double3 sEgo = cam.GetPositionEgo(sel);

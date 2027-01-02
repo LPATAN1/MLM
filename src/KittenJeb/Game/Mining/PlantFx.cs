@@ -216,7 +216,7 @@ internal static partial class PlantFx
     /// <summary>The hot-ingot shell is modelled at the iron ingot's size: scaled to each metal's ingot.</summary>
     private static double3 IngotScale(Item it) => it switch
     {
-        Item.IngotAl => new double3(1.17, 1.36, 1.18),
+        Item.IngotAl or Item.IngotCu => new double3(1.17, 1.36, 1.18),
         Item.IngotTi => new double3(0.89, 0.91, 0.94),
         Item.IngotSi => new double3(0.94, 1.09, 1.06),
         _ => One,
@@ -325,6 +325,7 @@ internal static partial class PlantFx
         Item.Refractory => (0.50, 0.40, 0.48, 0),
         Item.AnodeSet => (0.50, 0.30, 0.88, 0),
         Item.PvCassette => (1.10, 0.40, 1.15, 0),
+        Item.MarsModule or Item.FarmModule or Item.MarsSqd => (0.38, 0.53, 0.82, 0),      // at half its size, as the kits
         _ => (0.30, 0.28, 0.36, 0),
     };
 
@@ -363,7 +364,7 @@ internal static partial class PlantFx
         {
             var (_, _, _, z0) = Shape(r.Out);
             double f = pr.Phase == 2 ? Math.Max(0.02, pr.Progress) : pr.Held[Printer.Plate].Count > 0 ? 1 : 0;
-            double k = r.Out is Item.KitInterior or Item.KitSolar ? 0.7 : 1;
+            double k = r.Out is Item.KitInterior or Item.KitSolar ? 0.7 : BaseCatalog.Crated(r.Out) ? 0.5 : 1;
             if (f > 0)
             {
                 BaseDraw.PutModel(BaseCatalog.Of(r.Out).Model, BaseDraw.Local(new double3(b.X, b.Y, pz + z0 * f * k), doubleQuat.Identity, new double3(k, k, k * f)) * w, vp, frame);

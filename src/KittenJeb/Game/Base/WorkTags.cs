@@ -24,7 +24,7 @@ internal static class WorkTags
 
     public static string ItemShort(Item it) => it switch
     {
-        Item.IngotFe => "Fe", Item.IngotAl => "Al", Item.IngotSi => "Si", Item.IngotTi => "Ti", Item.IngotAlSi => "AlSi",
+        Item.IngotFe => "Fe", Item.IngotAl => "Al", Item.IngotSi => "Si", Item.IngotTi => "Ti", Item.IngotAlSi => "AlSi", Item.IngotCu => "Cu",
         Item.O2Bottle => "O2", Item.H2Bottle => "H2", Item.WaterBottle => "water",
         _ => Short(BaseCatalog.Of(it).Name).Split(' ')[0].ToLowerInvariant(),
     };
@@ -108,6 +108,70 @@ internal static class WorkTags
         return new Tag(l, c, $"{m.Task}\n{bat}");
     }
 
+    /// <summary>A crate on the ground, in words (428; bench MARSLIFT=1): who has it, how far it is, what the player may do. stage null: nobody at it.</summary>
+    internal static Tag Crate(StarAntCarry.Stage? stage, int at, int of, bool goes, bool placed, bool onLift, bool robots, bool open) => stage switch
+    {
+        StarAntCarry.Stage.Approach => new($"StarAnts coming {at}/{of}", Moving, "They get under it one by one, from its open side"),
+        StarAntCarry.Stage.Enter => new("StarAnts getting under it", Moving, "Then they lift it"),
+        StarAntCarry.Stage.Lift => new("Being lifted", Working, "Off the ground in a moment"),
+        StarAntCarry.Stage.Carry => goes ? new(placed ? "To its place" : onLift ? "Off the lift" : "On its way", Moving, "Right click on the ground: another place for it") : new("Where does it go?", Waiting, "Click it, then right click the ground where you want it. Q/E turn it"),
+        StarAntCarry.Stage.Lower or StarAntCarry.Stage.Exit => new("Being set down", Working, "The StarAnts come out from under it"),
+        _ => onLift ? new("On the lift", Waiting, "It has to leave before the lift can go up: click it, then right click the ground where it goes") : robots && !open ? new("Robots inside", Good, "Click it: OPTIMUS OUT, ALL OUT") : new("In its place", Good, "Click it, then right click the ground to move it"),
+    };
+
+    /// <summary>A StarAnt, in words.</summary>
+    internal static Tag Ant(double battery, bool carrying, bool team, bool going)
+    {
+        string bat = $"battery {battery * 100:0} %";
+        return battery < 0.10 ? new($"Low battery {battery * 100:0}%", Problem, $"{bat}: the lift's platform charges it") : carrying ? new("Carrying", Working, $"Under its load - {bat}") : team ? new("To its crate", Moving, $"Getting under it - {bat}")
+            : going ? new("Driving", Moving, $"Where you sent it - {bat}") : new("Free", Waiting, $"Select four and right click a crate - {bat}");
+    }
+
+    /// <summary>The crates, the StarAnts, the rovers and Mars' own machines (428): until then only the robots and the miners had one of these.</summary>
+    private static IEnumerable<(double3 at, double far, Tag t, string name)> Others(Celestial body)
+    {
+        foreach (Vehicle v in Rover.RoverOps.Vehicles())
+        {
+            if (v is KittenEva || v.Parent != body) continue;
+            double3 at = StarAnt.CcfOf(v), up = double3.Normalize(at);
+            if (CargoLift.IsCrate(v))
+            {
+                StarAntCarry.Job? j = StarAntCarry.OfCrate(v); bool robots = OptimusCrate.Is(v);
+                yield return (at + up * 2.9, 400, Crate(j?.Stage, j?.Next ?? 0, j?.Ants.Length ?? 0, j is { HasGoal: true } or { Aligning: true }, j is { HasPlace: true }, CargoLift.OutwardZ(at) != null, robots, robots && !OptimusCrate.Stowed(v)),
+                    robots ? OptimusCrate.Name(v) + " crate" : CargoLift.IsSupply(v) ? "Supplies" : "Crate");
+            }
+            else if (StarAnt.Is(v))
+            {
+                StarAntCarry.Job? j = StarAntCarry.OfAnt(v);
+                yield return (at + up * 0.9, j is { Holding: true } ? 0 : 90, Ant(StarAnt.BatteryFraction(v), j is { Holding: true }, j != null, StarAnt.IsMoving(v)), v.Id);          // (under a crate: the crate says it)
+            }
+            else if (Rover.RoverOps.Is(v) && Rover.RoverOps.Grounded(v))
+            {
+                double b = Rover.RoverOps.BatteryFraction(v); bool go = Rover.RoverOps.Moving(v);
+                yield return (at + up * 3.4, 600, new Tag(b < 0.1 ? $"Low battery {b * 100:0}%" : go ? "Driving" : $"Parked {b * 100:0}%", b < 0.1 ? Problem : go ? Moving : Good, $"Pressurised rover - battery {b * 100:0} %"), v.Id);
+            }
+        }
+        foreach (BaseWorld.Site s in BaseWorld.Sites)
+        {
+            if (!s.Complete && !MarsBase.MarsWorks.Ready(s) || s.Body != body.Id) continue;
+            if (MarsBase.MarsWorks.Of(s) is { } p)
+            {
+                bool stop = p.Status.StartsWith("NO ", StringComparison.Ordinal);
+                yield return (s.Origin + s.Up * 7, 700, new Tag(p.RateKgH > 1 ? $"Propellant {p.RateKgH:#,0} kg/h" : p.Full ? "Tanks full" : stop ? "No power" : "Stopped", p.RateKgH > 1 ? Working : p.Full ? Good : stop ? Problem : Waiting,
+                    $"{p.Status}\noxygen {p.LoxKg / 1000:0.0} t, methane {p.Ch4Kg / 1000:0.0} t in its tanks"), s.Name);
+            }
+            else if (MarsBase.MarsSqd.Of(s) is { } r)
+            {
+                var (l, c) = r.Phase switch
+                {
+                    MarsBase.MarsSqd.Phase.Rest => ("Ready to refuel", Waiting), MarsBase.MarsSqd.Phase.Joined => r.RateKgH > 1 ? ($"Filling {r.RateKgH / 1000:0.0} t/h", Working) : ("Joined to the ship", Good),
+                    MarsBase.MarsSqd.Phase.Out => ("To the ship", Moving), MarsBase.MarsSqd.Phase.Back => ("Going back", Moving), _ => ("Setting up", Working),
+                };
+                yield return (s.Origin + s.Up * 5, 700, new Tag(l, c, r.Status.Length > 0 ? r.Status : "Click it to connect it to a ship"), s.Name);
+            }
+        }
+    }
+
     private static (float2 p, double dist)? Project(Camera cam, Celestial body, double3 ccf)
     {
         Vehicle? rv = Program.ControlledVehicle;
@@ -135,6 +199,8 @@ internal static class WorkTags
             double h = m.Kind == "bwe" ? 13 : m.Kind == "truck" ? 5 : m.Kind == "hauler" ? 1.9 : 3.2;
             if (Project(cam, body, m.Pos + double3.Normalize(m.Pos) * h) is (float2 p, double d) && d < 900) items.Add((p, d, Of(m), m.Name));
         }
+        foreach (var (at, far, t, name) in Others(body))
+            if (far > 0 && Project(cam, body, at) is (float2 p, double d) && d < far) items.Add((p, d, t, name));
         (Tag t, string name)? hover = null;
         foreach (var (p, d, t, name) in items.OrderByDescending(x => x.d))
         {

@@ -434,6 +434,103 @@ internal static class PlantSite
         }
     }
 
+    // ------------------------------------------------------------------ the payload lift
+    /// <summary>The ship's nose as the lift sees it: X out of its doors, Y its left, Z up; at the ship this is the real one's place.</summary>
+    internal static At NoseOf(in At cage) => cage.Move(LiftGeo.Mid, 0, LiftGeo.FloorU - LiftGeo.FloorX).Turn(Math.PI);
+
+    private static void Lifter(PlantWorks w, PJob j)
+    {
+        if (!PlantWorks.LiftBusy(j)) return;
+        double aisle = w.AisleOf(j.Hall);
+        FL[] way = { Map!.NoseWay[^3], new(aisle, Map.NoseWay[^2].L), new(aisle, PlantWorks.LoaderL) };
+        double len = PlantWorks.Length(way), s = j.Bay == "lbox" ? len * Ease(j.P) : j.Bay == "lexit" ? len * (1 - Ease(j.P)) : len;
+        FL at = PlantWorks.Along(way, s);
+        At rig = At.Of(at.F, at.L, Floor, Math.PI / 2 * Ease(Math.Clamp((s - (way[1] - way[0]).Len + 6) / 12, 0, 1)));
+        Shade(rig, 11.5, 5.4);
+        for (int e = -1; e <= 1; e += 2)
+        {
+            Put("SDECK_IN", rig.Move(0, 3.6 * e, 0));
+            for (int i = 0; i < 12; i++) for (int k = -1; k <= 1; k += 2) { At b = rig.Move(-7.7 + 1.4 * i, 3.6 * e + 0.62 * k, 0); Put("SBOGIE_IN", b); Put("SWHEELS_IN", b.Move(-0.22, 0, 0.42).Tip(s / 0.42 + i)); }
+        }
+        At cage = rig.Move(0, 0, PlantWorks.BoxDeck);
+        if (j.Bay is not ("lbox" or "lexit"))
+        {
+            PHung q = w.LiftPose(j);
+            double near = j.Bay == "llift" ? Ease(Part(j.P, .84, 1)) : j.Bay == "ldown" ? Ease(Part(1 - j.P, .84, 1)) : 1;
+            double3 off = ShiftOf(j.Real) * near;                          // under warp the ship is drawn a step behind: the lift with it
+            cage = At.Of(q.F + off.X, q.L + off.Y, q.Z + off.Z, q.Head);
+            var hook = new double3(cage.O.X, cage.O.Y, PlantWorks.LiftHook(q.Z) + off.Z + 0.9);
+            for (int i = 0; i < 4; i++) Rope(cage.P((i < 2 ? -1 : 1) * (LiftGeo.HalfL - .15), (i % 2 == 0 ? -1 : 1) * (LiftGeo.HalfW - .15), LiftGeo.High + .30), hook);
+        }
+        LiftGear(cage, w.PosOf(j), w.HoldOf(j));
+        At nose = NoseOf(cage);
+        LiftPos p = w.PosOf(j);
+        bool ghost = Tap == null && LiftOps.Ghost.Shown(j.Name);
+        if (Tap == null && j.Load.Length > 0 && (p.Held || j.Bay == "lswap" && j.Take && !ghost && GroundOps.Find(j.Real) is { } v && Payload.PayloadBay.Payload(v) == null)) Freight(j, nose.Move(p.Way, 0, p.Up));
+        if (Tap == null) { LiftOps.Ghost.Draw(_vp, _frame, _o, _f, _l, _u); if (j.Bay == "ldock") LiftOps.Compare(j, _vp, nose, _o, _f, _l, _u); }
+    }
+
+    /// <summary>The player's payload, the real parts of it, with the nose's axes at a.</summary>
+    private static void Freight(PJob j, in At a)
+    {
+        if (Off(a.O) > WorkM) return;
+        double3 E(double3 v) => _f * v.X + _l * v.Y + _u * v.Z;
+        double3 x = E(a.Z), y = E(a.Y), z = -E(a.X), o = _o + E(a.O);
+        LiftOps.Draw(j, new double4x4(x.X, x.Y, x.Z, 0, y.X, y.Y, y.Z, 0, z.X, z.Y, z.Z, 0, o.X, o.Y, o.Z, 1), _vp, _frame);
+    }
+
+    /// <summary>The cage and all that moves on it.</summary>
+    internal static void LiftGear(in At cage, in LiftPos p, LiftHold h)
+    {
+        Put("PL_CAGE_IN", cage);
+        if (Off(cage.O) > WorkM) return;
+        // from the ship's frame to the cage's: ahead, left, up
+        double F(double o) => LiftGeo.Mid - o;
+        double U(double x) => x - LiftGeo.FloorX + LiftGeo.FloorU;
+        double bump = LiftGeo.BumpO + (LiftGeo.Front - .05 - LiftGeo.BumpO) * (1 - p.Bump);
+        Put("PL_BUMPL_IN", cage.Move(F(bump), LiftGeo.BumpY, U(LiftGeo.BumpX))); Put("PL_BUMPR_IN", cage.Move(F(bump), -LiftGeo.BumpY, U(LiftGeo.BumpX)));
+        double slid = Ease(Part(p.Gang, 0, .75)), rise = Ease(Part(p.Gang, .75, 1));
+        Put("PL_GANG_IN", cage.Move(F(LiftGeo.GangIn + LiftGeo.GangGo * (1 - slid)), 0, LiftGeo.FloorU - LiftGeo.GangSink * (1 - rise)));
+        double over = Ease(Part(p.Ramp, 0, .12));
+        Put("PL_RAMP_IN", cage.Move(F(LiftGeo.RampO + LiftGeo.RampGo * (1 - Part(p.Ramp, .12, 1))), 0, U(LiftGeo.RampX) - LiftGeo.RampSink * (1 - over)).Tip(p.Tilt * Math.Asin(LiftGeo.RampDown / LiftGeo.RampLen)));
+        // the mini crane: the mast on its rails, a collar for each pair of arms and one for the boom
+        At mast = cage.Move(F(p.Way + LiftGeo.Mast), 0, LiftGeo.FloorU);
+        Put("PL_MAST_IN", mast);
+        foreach (var (x, y, o) in h.Pads)
+        {
+            At on = mast.Move(0, -y, x + p.Up - LiftGeo.FloorX);
+            if (y > 0) Put("PL_COLLAR_IN", on.Move(0, y, 0));
+            const double root = .17;
+            double back = root + LiftGeo.ArmIn, full = LiftGeo.Mast - o - LiftGeo.PadThick, to = back + (Math.Max(back, full) - back) * p.Grip;
+            Put("PL_ARMO_IN", on.Move(root, 0, 0));
+            Put("PL_ARMI_IN", on.Move(root + .02, 0, 0).Size(to - root - .02, 1, 1));
+            Put("PL_PAD_IN", on.Move(to + LiftGeo.PadThick, 0, 0));
+        }
+        if (!h.Boom) return;
+        At boom = mast.Move(0, 0, h.BoomX + p.Up - LiftGeo.FloorX);
+        double tip = .17 + LiftGeo.BoomIn + (LiftGeo.Mast - .06 - .17 - LiftGeo.BoomIn) * p.Boom;
+        Put("PL_COLLAR_IN", boom);
+        Put("PL_BOOMO_IN", boom.Move(.17, 0, 0));
+        Put("PL_BOOMI_IN", boom.Move(.19, 0, 0).Size(tip - .19 - .10, 1, 1));
+        Put("PL_BOOMEND_IN", boom.Move(tip, 0, 0));
+        At block = boom.Move(tip + .06, 0, -.34);
+        Rope(block.P(-.05, 0, .10), block.P(-.05, 0, .30)); Rope(block.P(.05, 0, .10), block.P(.05, 0, .30));
+        Put("PL_BLOCK_IN", block);
+        double tight = Part(p.Boom, .96, 1);
+        double3 eye = block.P(0, 0, -.13);
+        foreach (var (x, y, o) in h.Slings)
+        {
+            double3 end = mast.P(LiftGeo.Mast - o, -y, x + p.Up - LiftGeo.FloorX), hang = eye + new double3((end.X - eye.X) * .06, (end.Y - eye.Y) * .06, -.26);
+            Sling(eye, hang + (end - hang) * tight);
+        }
+    }
+    /// <summary>A thin steel rope, whichever way it goes down.</summary>
+    private static void Sling(double3 a, double3 b)
+    {
+        double3 d = a - b;
+        if (d.Z > 0.02) Put("ROPE_IN", new At(b, new double3(.35, 0, 0), new double3(0, .35, 0), d));
+    }
+
     private static readonly List<(double d, double3 p, double k)> _arcs = new();
     private static double Wall => Environment.TickCount64 / 1000.0;
 
@@ -619,6 +716,7 @@ internal static class PlantSite
     {
         if (j.Home < 0 && j.Slot < 0 || !Kinds.TryGetValue(KindOf(j), out Craft3? c)) return;
         if (j.Swap.Count > 0) { Changer(w, j, c); return; }
+        if (j.Lift) { Lifter(w, j); return; }
         if (j.Real.Length > 0) { Loader(w, j); return; }                    // the real ship stands there itself
         if (j.Stacked == 0 && j.Bay is not "take" || j.Bay == "gone") return;
         bool done = j.Stacked >= j.Secs.Count && j.Bay is not ("wait" or "in" or "lower" or "weld" or "raise");

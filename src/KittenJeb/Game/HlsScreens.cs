@@ -5,6 +5,7 @@ using Brutal.ImGuiApi;
 using Brutal.Numerics;
 using KittenJeb.Core.Math;
 using KittenJeb.Util;
+using KittenJeb.Game.Payload;
 using KSA;
 
 namespace KittenJeb.Game;
@@ -2755,7 +2756,7 @@ internal static partial class HlsScreens
         Part? np = HlsElevator.NosePart(v);
         doubleQuat inv = np != null ? np.Asmb2VehicleAsmb.Inverse() : doubleQuat.Identity;
         double3 o = np != null ? np.PositionVehicleAsmb : default;
-        var ctl = new List<EngineController>(v.Parts.Modules.Get<EngineController>().ToArray());
+        var ctl = new List<EngineController>(v.Parts.Own<EngineController>().ToArray());
         var frac = new double[ctl.Count];
         var thrust = new double[ctl.Count];
         // each nozzle to the engine that owns its rocket. It went to the engine whose part was nearest: an RCS jet firing painted
@@ -2976,7 +2977,7 @@ internal static partial class HlsScreens
 
     /// <summary>This HLS's own tanks: docked, the merged vehicle holds the other ship's too (the page read both, user 11-04).</summary>
     private static Tank[] OwnTanks(Vehicle v) =>
-        PropTransfer.Sides(v, out Tank[] active, out _, out _) ? active : v.Parts.Modules.Get<Tank>().ToArray();
+        PropTransfer.Sides(v, out Tank[] active, out _, out _) ? active : v.Parts.Own<Tank>().ToArray();
 
     private static double OwnPropellant(Vehicle v) =>
         PropTransfer.Sides(v, out Tank[] active, out _, out _) ? PropTransfer.Mass(v, active) : v.PropellantMass;

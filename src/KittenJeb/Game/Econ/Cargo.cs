@@ -17,7 +17,7 @@ internal static class Cargo
     public const double OptimusCrateUsd = 6e6, FreightPerKg = 1500;
     public const string Module = "module";
 
-    public enum Bay { Optimus, Supplies, Empty }
+    public enum Bay { Optimus, Supplies, Empty, Rover }          // (saved by number: new ones at the end)
 
     /// <summary>One container's contents, by the goods' names.</summary>
     public sealed class Box
@@ -63,6 +63,10 @@ internal static class Cargo
             I(Item.Hauler, Groups[0], 35, 3e6, "Small battery truck for the T1 drills.");
             I(Item.MiniReactor, Groups[1], 180, 45e6, "175 kW day and night for ten years.");
             l.Add(new(Module, "T4 reactor module", Groups[1], 950, 38000, 220e6, Item.None, "Thorium breeder with its first fuel. For a T4 site whose cradle is built."));
+            I(Item.MarsModule, Groups[0], 90, 22e6, "Mars only. Five make a propellant plant.");
+            I(Item.FarmModule, Groups[0], 68, 32e6, "Mars only. 13 start a level 2 farm, 4 more a line.");
+            I(Item.MarsSqd, Groups[0], 90, 18e6, "Mars only. Plugs into a ship and fills it.");
+            I(Item.MarsRtg, Groups[1], 30, 35e6, "2.4 kW day and night, in any dust storm.");
             I(Item.KitSolar, Groups[1], 4, 0.25e6);
             I(Item.PvModule, Groups[1], 4, 0.06e6);
             I(Item.Battery, Groups[1], 2, 0.12e6);
@@ -83,6 +87,7 @@ internal static class Cargo
             I(Item.SodiumLamp, Groups[2], 2, 0.03e6);
             I(Item.IngotFe, Groups[3], 1, 0.002e6);
             I(Item.IngotAl, Groups[3], 1, 0.003e6);
+            I(Item.IngotCu, Groups[3], 1, 0.004e6);
             I(Item.IngotTi, Groups[3], 1, 0.012e6);
             I(Item.IngotSi, Groups[3], 1, 0.006e6);
             I(Item.IngotAlSi, Groups[3], 1, 0.008e6);
@@ -106,6 +111,7 @@ internal static class Cargo
     {
         if (b.Kind == Bay.Optimus) return (Slots, 6000, OptimusCrateUsd);
         if (b.Kind == Bay.Empty) return (0, 0, 0);
+        if (b.Kind == Bay.Rover) return (Slots, Rover.RoverGeo.Kg, Rover.RoverCargo.Usd);
         int s = 0; double kg = 0, usd = 0;
         foreach (var (id, n) in b.Goods) if (Of(id) is Good g && n > 0) { s += g.Slots * n; kg += g.Kg * n; usd += g.Usd * n; }
         return (s, kg, usd);
@@ -131,6 +137,14 @@ internal static class Cargo
         return d;
     }
 
+    /// <summary>Another kind for this place. A container never filled starts with the first base's; one emptied on purpose stays empty when its own button is pressed again (426).</summary>
+    public static void Choose(Box b, Bay k)
+    {
+        if (b.Kind == k) return;
+        b.Kind = k;
+        if (k == Bay.Supplies && b.Goods.Count == 0) b.Goods = FirstBase().Goods;
+    }
+
     // ------------------------------------------------------------------ ready loads
     /// <summary>The first base's container, as every cargo ship carried until 12-25 (ColonyKit.Manifest and its four machines).</summary>
     public static Box FirstBase()
@@ -146,7 +160,7 @@ internal static class Cargo
     public static readonly (string name, string note)[] Presets =
     {
         ("First base", "Everything to start from nothing"), ("Power", "Mini reactors, batteries and cable"), ("Reactor", "The T4 module, nothing else fits"),
-        ("Digging", "Bucket-wheel excavator"), ("Building", "Kits, beams and plates to grow fast"), ("Empty", "Choose it all yourself"),
+        ("Digging", "Bucket-wheel excavator"), ("Building", "Kits, beams and plates to grow fast"), ("Mars", "Propellant plant, refuelling robot, two reactors"), ("Fuel farm", "Level 2 farm with its first line"), ("Farm lines", "Its second and third line"), ("Empty", "Choose it all yourself"),
     };
 
     public static Box Preset(string name)
@@ -159,6 +173,9 @@ internal static class Cargo
             case "Power": P("MiniReactor", 3); P("BatteryT2", 24); P("Cable", 40); P("KitSolar", 40); break;
             case "Reactor": P(Module, 1); P("Cable", 20); break;
             case "Digging": P("bwe", 1); P("Cable", 20); P("IngotFe", 40); break;
+            case "Mars": P("MarsModule", 5); P("MarsSqd", 1); P("MarsRtg", 1); P("MiniReactor", 2); P("Cable", 10); P("PipeSection", 20); break;
+            case "Fuel farm": P("FarmModule", 13); P("Beam", 16); P("PipeSection", 5); P("Cable", 8); break;
+            case "Farm lines": P("FarmModule", 8); P("MarsSqd", 1); P("PipeSection", 40); P("Cable", 20); break;
             case "Building": P("KitSystems", 21); P("KitAirlock", 4); P("KitInterior", 8); P("Beam", 90); P("Plate", 80); P("Footing", 48); P("PadTiles", 24); P("Cable", 32); P("KitSolar", 16); break;
         }
         return b;
@@ -179,6 +196,9 @@ internal static class Cargo
     public static Bay BayOf(string ship, int n) =>
         Money.S.Loads.TryGetValue(Fleet.LoadKey(ship), out Load? l) ? l[n].Kind
         : n == 1 && ship.StartsWith(CargoLift.StarterId, StringComparison.Ordinal) ? Bay.Supplies : Bay.Optimus;
+
+    /// <summary>What was chosen for this ship; null: nobody wrote it down.</summary>
+    public static Load? LoadOf(string ship) => Money.S.Loads.GetValueOrDefault(Fleet.LoadKey(ship));
 
     /// <summary>A crate of a ship whose load was chosen.</summary>
     public static bool Chosen(string crate) => Split(crate, out string ship, out _) && Money.S.Loads.ContainsKey(Fleet.LoadKey(ship));

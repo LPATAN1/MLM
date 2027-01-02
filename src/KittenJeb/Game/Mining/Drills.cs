@@ -106,7 +106,7 @@ internal static class Drills
 
     public static string WhyNot(Celestial body)
     {
-        if (!Spots.Any(x => x.Body == body.Id)) return "a drill needs a core hole first: a kitten takes a deep core with the lunar drill";
+        if (!Spots.Any(x => x.Body == body.Id)) return "a drill needs a core hole first: a kitten takes a deep core with the core drill";
         return Spots.Any(x => x.Body == body.Id && DrillOn(x) == null) ? "drills only go on a core hole: point at a marked one" : "every core hole has its drill: take another core";
     }
 

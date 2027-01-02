@@ -17,6 +17,7 @@ internal static class Lines
         ["fts"] = new[] { 67 }, ["burn20"] = new[] { 68 }, ["boosterburn"] = new[] { 71, 159 }, ["boostercaught"] = new[] { 75 }, ["insane"] = new[] { 81 }, ["onedown"] = new[] { 81, 82 }, ["splash"] = new[] { 84 },
         ["seco"] = new[] { 95 }, ["shipfts"] = new[] { 104 }, ["orbit"] = new[] { 102 },
         ["deploy"] = new[] { 105 }, ["door"] = new[] { 151, 152 }, ["firstout"] = new[] { 153 }, ["allout"] = new[] { 110 },
+        ["cargodoor"] = new[] { 151 },          // the V3 Cargo: any payload, so no PEZ, no "first one", no Starlinks
         ["deorbit2"] = new[] { 114 }, ["relight"] = new[] { 155 }, ["relightoff"] = new[] { 113 },
         ["entry"] = new[] { 117, 119 }, ["attitude"] = new[] { 118 }, ["plasma"] = new[] { 120 }, ["flaps"] = new[] { 121 }, ["trajectory"] = new[] { 123 }, ["cooling"] = new[] { 122 }, ["transonic"] = new[] { 128 },
         ["shipgo"] = new[] { 132, 60 }, ["shipnogo"] = new[] { 65 }, ["gate"] = new[] { 158 },
@@ -29,7 +30,7 @@ internal static class Lines
     {
         "liftoff" or "meco" or "shipstart" or "separation" or "boosterburn" or "boostercaught" or "shipburn" or "shipcaught" or "boostergo" or "boosternogo" or "shipgo" or "shipnogo" or "seco" or "launch" => 9,
         "poll" or "green" or "maxq" or "supersonic" or "pitch" or "boostback" or "boostbackoff" or "burn20" or "min3" or "min1" or "sec45" or "sec20" or "target" or "flip" or "gate" or "orbit" or "splash"
-            or "deploy" or "door" or "firstout" or "allout" or "relight" or "relightoff" or "entry" or "flaps" or "transonic" => 7,
+            or "deploy" or "door" or "cargodoor" or "firstout" or "allout" or "relight" or "relightoff" or "entry" or "flaps" or "transonic" => 7,
         "pressure" or "shippressure" or "nominal" or "views" or "trajectory" or "attitude" or "cooling" => 2,
         _ => 5,
     };

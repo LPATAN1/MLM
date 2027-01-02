@@ -79,7 +79,7 @@ internal static partial class BaseUi
         if ((Visible || _placing == "pipe") && StarAntRts.Body is Celestial ob && _placing != "pipe") BaseFluids.Overlay(ob, dl, c => Screen(cam, ob, c), false);
         if (StarAntRts.Body is Celestial coreBody) CoreMarks(cam, coreBody, dl, mouse);
         MiningUi.DrawMap(cam, vp, dl, mouse);
-        if (_placing.Length == 0 || _placing.StartsWith("zone:") || _placing.StartsWith("area:")) BaseDraw.Ghost = null;
+        if (_placing.Length == 0 || _placing.StartsWith("zone:") || _placing.StartsWith("area:") || _placing.StartsWith("spawn:")) BaseDraw.Ghost = null;
         if (_placing.Length == 0) return over || hud;
         if (_placing == "pipe" && BaseFluids.Drawing && ImGui.IsMouseClicked(ImGuiMouseButton.Right)) { BaseFluids.CancelTool(); Say("route dropped: click a port to start another"); return true; }
         if (ImGui.IsKeyPressed(ImGuiKey.Escape) || ImGui.IsMouseClicked(ImGuiMouseButton.Right)) { _placing = ""; _dragging = false; BaseFluids.CancelTool(); return true; }
@@ -104,6 +104,12 @@ internal static partial class BaseUi
                 if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) { Say(MiningWorld.TurnIntoMine(pa)); _placing = ""; return true; }
             }
             dl.AddText(mouse + new float2(14, 14), new ImColor8(255, 255, 255, 230), pa != null ? $"click: turn {pa.Name} into a mine zone ({MiningWorld.Coverage(pa) * 100:0} % mapped)" : "click a prospecting area (right click: cancel)");
+            return true;
+        }
+        if (_placing == Crew.SpawnKitten.Id)
+        {
+            dl.AddText(mouse + new float2(14, 14), new ImColor8(255, 255, 255, 230), Crew.SpawnKitten.Hint(body, at));
+            if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) Say(Crew.SpawnKitten.Click(body, at, fwd));
             return true;
         }
         if (_placing == "area:core")                              // debug: a core hole without the kitten's work
@@ -242,6 +248,7 @@ internal static partial class BaseUi
         double3 up = double3.Normalize(at);
         double3 right = double3.Normalize(double3.Cross(fwd, up));
         double hi = double.MinValue, lo = double.MaxValue;
+        if (BaseCatalog.WrongWorld(bp.Id, body.Id) is { } wrong) return wrong;
         foreach (double2 q in BaseWorld.PadSamples(bp, Math.Max(1.0, bp.PadHalf.X / 6)))
         {
             double3 p = at + right * q.X + fwd * q.Y;
@@ -789,12 +796,17 @@ internal static partial class BaseUi
 
     internal static void Debug()
     {
-        Gui.TextColored(in Gui.Orange, "DEBUG MODE (user 11-10): to try everything without the materials.");
+        Gui.TextColored(in Gui.Orange, "DEBUG MODE: to try everything without the materials.");
         bool f = DebugFree, i = DebugInstant;
         if (ImGui.Checkbox("Free materials (robots build without fetching parts; tools unlimited)", ref f)) DebugFree = f;
         if (ImGui.Checkbox("Instant (every site finishes at once)", ref i)) DebugInstant = i;
         bool fp = MiningWorld.FastProduction;
         if (ImGui.Checkbox("Fast production x20 (refinery, furnace, cells, printer; to try the chain)", ref fp)) MiningWorld.FastProduction = fp;
+        // set down by hand (437, user 02-01-2027: the rover and the kitten "en el debugmode")
+        ImGui.Separator(); ImGui.Text("Set down here (EXPERIMENTAL):");
+        double rover = Econ.Orders.Price("deliver:rover"); if (ImGui.Button($"Nomad rover{(rover > 0 ? ", " + Econ.Money.Str(rover) : "")}###dbgrover")) Say(Econ.Orders.Order("deliver:rover"));
+        ImGui.SameLine(); if (ImGui.Button("Kitten where you click, or into a rover")) Place(Crew.SpawnKitten.Id, "KITTEN: click the ground, or a rover to seat it there   -   right click: done");
+        ImGui.Text("Mining machines and a studied core hole:"); MiningUi.Debug(p => _placing = p);
         // research (docs/PROGRESION.md): unlock the tiers, labs fast
         ImGui.Separator();
         ImGui.Text($"Research: tier {Research.Tier}, {Research.Finished.Count}/{ResearchTree.List.Count} done");

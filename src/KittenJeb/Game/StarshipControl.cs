@@ -8,6 +8,7 @@ using KittenJeb.Core.Guidance;
 using KittenJeb.Core.Math;
 using KittenJeb.Core.Physics;
 using KittenJeb.Util;
+using KittenJeb.Game.Payload;
 using KSA;
 
 namespace KittenJeb.Game;
@@ -166,7 +167,7 @@ internal static class StarshipControl
             var moles = tree.Moles.States;
             double m = 0;
             bool any = false;
-            foreach (Tank tank in tree.Modules.Get<Tank>())
+            foreach (Tank tank in tree.Own<Tank>())
             {
                 if (!IsBoosterPart(tank.FullPart.Template.Id)) continue;
                 m += tank.ComputeSubstanceMass(moles);

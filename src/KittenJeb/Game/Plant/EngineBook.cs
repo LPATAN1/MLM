@@ -67,7 +67,7 @@ internal static class EngineBook
         int parts = v.Parts.Count;
         if (by.TryGetValue(c.Booster, out Found? f) && f.Parts == parts) return f.At;
         f = new Found { Parts = parts };
-        var places = PlantSite.Layout((int)c.Kind).Select(p => (p.Y, p.Z)).ToArray();
+        var places = PlantSite.Layout(c.Hull).Select(p => (p.Y, p.Z)).ToArray();
         var mine = EngineModes.Raptors(v, c.Booster);
         int[] to = Match(places, mine.Select(m => (m.y, m.z)).ToArray(), Off);
         if (to.Length > 0 && !to.Contains(-1)) f.At = to.Select(i => (Rocket?)mine[i].r).ToArray();
@@ -124,15 +124,15 @@ internal static class EngineBook
     public static string State(Craft c, PlantWorks w)
     {
         int n = c.Out?.Count ?? 0;
-        if (c.Gone is { Count: > 0 } g) return g.Count == PlantSite.Layout((int)c.Kind).Length ? "It has no engines. They go in when you say so." : $"{g.Count} engine{(g.Count == 1 ? " is" : "s are")} not in.";
+        if (c.Gone is { Count: > 0 } g) return g.Count == PlantSite.Layout(c.Hull).Length ? "It has no engines. They go in when you say so." : $"{g.Count} engine{(g.Count == 1 ? " is" : "s are")} not in.";
         return n == 0 ? "Every engine works, ready to fly." : n == 1 ? $"Raptor {Numbers(c, w)[c.Out![0]]} is out." : $"{n} Raptors are out: {PlantWorks.Runs(c.Out!.Select(i => Numbers(c, w)[i]))}.";
     }
 
     /// <summary>Why this stack must stay on the ground for its engines, "" when it may fly.</summary>
     public static string WhyNot(string vehicle)
     {
-        foreach (Craft c in Fleet.In(vehicle)) if (c.Gone is { Count: > 0 }) return $"{c.Name} has no engines{(c.Gone.Count < PlantSite.Layout((int)c.Kind).Length ? $" in {c.Gone.Count} places" : "")}, mount them in the Gigabay";
-        foreach (Craft c in Fleet.In(vehicle)) if (WhyNot(c.Booster, c.Out ?? new(), PlantSite.Layout((int)c.Kind)) is { Length: > 0 } no) return $"{c.Name} {no}, change it in the Gigabay";
+        foreach (Craft c in Fleet.In(vehicle)) if (c.Gone is { Count: > 0 }) return $"{c.Name} has no engines{(c.Gone.Count < PlantSite.Layout(c.Hull).Length ? $" in {c.Gone.Count} places" : "")}, mount them in the Gigabay";
+        foreach (Craft c in Fleet.In(vehicle)) if (WhyNot(c.Booster, c.Out ?? new(), PlantSite.Layout(c.Hull)) is { Length: > 0 } no) return $"{c.Name} {no}, change it in the Gigabay";
         return "";
     }
     internal static string WhyNot(bool booster, List<int> out_, (double Y, double Z, bool Vac)[] at)
@@ -212,7 +212,7 @@ internal static class EngineBook
     /// <summary>Work for each that is changed; the first ones, and those a cryo test had out, are paid with the vehicle and the test. Besides, what the store has not.</summary>
     public static double Price(PlantWorks w, Craft c, IReadOnlyCollection<int> which)
     {
-        int vac = which.Count(i => w.VacAt((int)c.Kind, i));
+        int vac = which.Count(i => w.VacAt(c.Hull, i));
         return which.Count(i => !c.Gone.Contains(i)) * Work + w.Short(which.Count - vac, false) * Fleet.Raptor + w.Short(vac, true) * Fleet.RaptorVac;
     }
 
@@ -225,7 +225,7 @@ internal static class EngineBook
         if (no.Length == 0 && !Money.CanPay(usd)) no = "not enough money";
         if (no.Length > 0) { Money.Say($"{c.Name}: {no}.", false); return; }
         Numbers(c, w);
-        if (w.Change(place, c.Name, (int)c.Kind, which, usd) == null) return;
+        if (w.Change(place, c.Name, c.Hull, which, usd) == null) return;
         if (usd > 0) Money.Pay(usd, $"{c.Name}: {which.Count} engine{(which.Count == 1 ? "" : "s")} {(mount ? "bought" : "changed")}");
         if (mount) Money.Note($"{c.Name}: its {(which.Count == 1 ? "engine goes" : $"{which.Count} engines go")} in now.");
     }

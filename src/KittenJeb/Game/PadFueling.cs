@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using HarmonyLib;
 using KittenJeb.Util;
+using KittenJeb.Game.Payload;
 using KSA;
 
 namespace KittenJeb.Game;
@@ -83,7 +84,7 @@ internal static class PadFueling
                 Span<MoleState> states = moles.GetNewStates();
                 // room left per substance (kg)
                 double room = 0;
-                foreach (Tank t in v.Parts.Modules.Get<Tank>())
+                foreach (Tank t in v.Parts.Own<Tank>())
                     foreach (Mole m in t.Moles)
                     {
                         if (!(m.IsLiquid || m.IsSolid) || m.StatesIdx < 0 || m.StatesIdx >= states.Length) continue;
@@ -99,7 +100,7 @@ internal static class PadFueling
                 }
                 double dm = System.Math.Min(RateKgS * context.DeltaTime, room);
                 double put = 0;
-                foreach (Tank t in v.Parts.Modules.Get<Tank>())
+                foreach (Tank t in v.Parts.Own<Tank>())
                     foreach (Mole m in t.Moles)
                     {
                         if (!(m.IsLiquid || m.IsSolid) || m.StatesIdx < 0 || m.StatesIdx >= states.Length) continue;

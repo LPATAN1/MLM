@@ -32,7 +32,7 @@ internal static partial class MissionMenu
         {
             var f = l[i];
             float x = a.X + 66 + (i - _flightRow * per) * (k + 6);
-            Pick(dl, V(x, a.Y), V(x + k, a.Y + 24), Fit($"{f.name}, {f.where}", k - 12, 13), f.on, () => { string[] q = f.id.Split('|'); ControlRoom.Follow(q[0], q[1]); });
+            Pick(dl, V(x, a.Y), V(x + k, a.Y + 24), Fit($"{f.name}, {f.where}", k - 12, 13), f.on, () => { string[] q = f.id.Split('|'); ControlRoom.Choose(q[0], q[1]); });
         }
         if (sheets > 1) Pick(dl, V(a.X + w - 68, a.Y), V(a.X + w, a.Y + 24), $"more {_flightRow + 1}/{sheets}", false, () => _flightRow = (_flightRow + 1) % sheets);
     }

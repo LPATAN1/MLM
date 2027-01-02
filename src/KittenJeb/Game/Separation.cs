@@ -27,7 +27,7 @@ internal static class Separation
     public static void OnSplit(Vehicle original, Vehicle created)
     {
         // a satellite out of the PEZ: not a stage
-        if (Starlink.OnSplit(original, created)) return;
+        if (Starlink.OnSplit(original, created) || Payload.PayloadDeploy.OnSplit(original, created)) return;
         if (GroundCrew.GroundOps.Quiet) return;            // the arms take a stage off the stack: nobody flies
         double now = KsaBridge.Now;
         if (_splits.TryGetValue(original, out var prev) && now - prev.time < 0.5) _splits[original] = (prev.time, prev.count + 1);

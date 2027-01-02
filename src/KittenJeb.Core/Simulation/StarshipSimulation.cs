@@ -393,7 +393,7 @@ public sealed class StarshipSimulation
         if (_flapsOnly) _rcs = Vec3.Zero;
 
         bool on = cmd.EngineOn && v.Propellant > 0;
-        double target = on ? MathUtil.Clamp(cmd.Throttle, v.MinThrottle, 1) : 0;
+        double target = on ? MathUtil.Clamp(cmd.Throttle, System.Math.Min(v.MinThrottle, 0.005), 1) : 0;          // (KSA lets them down to half a per cent: the floor is the flight computer's own)
         if (on && !v.EngineOn) v.Throttle = v.MinThrottle;
         if (on)
         {

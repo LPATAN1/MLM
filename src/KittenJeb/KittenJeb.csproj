@@ -22,8 +22,11 @@
   <ItemGroup>
     <!-- real lunar composition maps (Lunar Prospector GRS, PDS): Game/Mining/Geology.cs -->
     <EmbeddedResource Include="Data\lunar_composition.bin" LogicalName="KittenJeb.lunar_composition.bin" />
+    <!-- Mars' ground from orbit (Mars Odyssey GRS, PDS): tools/marsground/maps.py, Game/Mining/GeologyMars.cs -->
+    <EmbeddedResource Include="Data\mars_composition.bin" LogicalName="KittenJeb.mars_composition.bin" />
     <!-- the buildings' surfaces for walking (tools/hls/build_solids.py): Game/Base/Solids.cs -->
     <EmbeddedResource Include="Data\solids.bin" LogicalName="KittenJeb.solids.bin" />
+    <EmbeddedResource Include="Data\mars_solids.bin" LogicalName="KittenJeb.mars_solids.bin" />
     <!-- the window in Spanish (tools/i18n/build_es.py): UI/Lang.cs -->
     <EmbeddedResource Include="Data\es.tsv" LogicalName="KittenJeb.es.tsv" />
   </ItemGroup>

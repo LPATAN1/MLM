@@ -60,7 +60,7 @@ internal sealed class RefineryT2 : Works
 
     public static readonly Station[] Stations =
     {
-        new("the caster's ingot table", StationKind.Out, new[] { Item.IngotFe, Item.IngotAl, Item.IngotTi, Item.IngotSi },
+        new("the caster's ingot table", StationKind.Out, new[] { Item.IngotFe, Item.IngotAl, Item.IngotTi, Item.IngotSi, Item.IngotCu },
             new[] { A3(TableAt, -0.35, -0.6, 0.82), A3(TableAt, 0.35, -0.6, 0.82), A3(TableAt, -0.35, 0, 0.82), A3(TableAt, 0.35, 0, 0.82), A3(TableAt, -0.35, 0.6, 0.82), A3(TableAt, 0.35, 0.6, 0.82) },
             A(TableAt, 0, -1.6), TableAt, Yaw: Math.PI / 2),
         new("the anode rack", StationKind.In, new[] { Item.AnodeSet }, new[] { A3(RefineryT2Layout.AnodeRack, -0.6, 0, 0), A3(RefineryT2Layout.AnodeRack, 0.6, 0, 0) },
@@ -120,7 +120,7 @@ internal sealed class RefineryT2 : Works
     // the refiner, the metal store (sows), the caster
     public int Refiner;                                   // 0 empty, 1 refining, 2 done
     public double RefKg, RFe, RSi, RAl, RTi, RefineT;
-    public double StoreFe, StoreSi, StoreAl, StoreTi;
+    public double StoreFe, StoreSi, StoreAl, StoreTi, StoreCu;
     public int Casting;                                   // 0 idle, 1 asked, 2 casting
     public Item CastItem;
     public int CastLeft;
@@ -170,7 +170,7 @@ internal sealed class RefineryT2 : Works
     /// <summary>The anode rack wants a set while any cell's anodes are past 80 % of their life (two kept in hand).</summary>
     public override Item WantAt(int k) => k == AnodeRackSt && Cells.Any(c => c.AnodeH > 0.8 * AnodeLifeH) && Held[k].Count + Incoming[k].Count < 2 ? Item.AnodeSet : Item.None;
 
-    public double StoreKg => StoreFe + StoreSi + StoreAl + StoreTi;
+    public double StoreKg => StoreFe + StoreSi + StoreAl + StoreTi + StoreCu;
 
     // ------------------------------------------------------------------ the acts' places
     public static double2 TapSpot(int k) => new(RefineryT2Layout.CellsX[k] + 1.35, RefineryT2Layout.CellY + RefineryT2Layout.CellHy + 0.75);
@@ -283,6 +283,8 @@ internal sealed class RefineryT2 : Works
             double f = take / RawKg;
             double rocks = RawRocks * f;
             double ice = RawH2O * f;
+            // Mars (434): the copper of its sulphides, the first metal to come out of the melt, straight to its own sow
+            if (MarsRecipes.Here(s)) { double cu = RawFeO * f * MarsRecipes.CuPerFeO * 0.9; StoreCu += cu; MetalMadeKg += cu; }
             RawKg -= take; RawFeO -= RawFeO * f; RawTiO2 -= RawTiO2 * f; RawAl2O3 -= RawAl2O3 * f; RawFeMetal -= RawFeMetal * f; RawH2O -= ice; RawRocks -= rocks;
             PitKg += rocks;                                                                 // the grizzly's and the screen's rejects
             // the ice sublimes in the preheater and freezes out on its cold trap (95 %); melted into the water day tank (11-17)
@@ -506,7 +508,7 @@ internal sealed class RefineryT2 : Works
     {
         Item best = Item.None;
         int fewest = IngotKeep;
-        foreach (var (it, store, kg) in new[] { (Item.IngotFe, StoreFe, MiningWorld.FeIngotKg), (Item.IngotAl, StoreAl, MiningWorld.AlIngotKg), (Item.IngotSi, StoreSi, MiningWorld.SiIngotKg), (Item.IngotTi, StoreTi, MiningWorld.TiIngotKg) })
+        foreach (var (it, store, kg) in new[] { (Item.IngotFe, StoreFe, MiningWorld.FeIngotKg), (Item.IngotAl, StoreAl, MiningWorld.AlIngotKg), (Item.IngotSi, StoreSi, MiningWorld.SiIngotKg), (Item.IngotTi, StoreTi, MiningWorld.TiIngotKg), (Item.IngotCu, StoreCu, MarsRecipes.CuIngotKg) })
         {
             if (store < kg) continue;
             int have = CountItem(it) + Count(CasterTable, it);
@@ -531,11 +533,11 @@ internal sealed class RefineryT2 : Works
         {
             CastT += Math.Min(dt, 60) * MiningWorld.Speed;
             double each = CastMin * 60 / Stations[CasterTable].Cap;
-            double kg = CastItem switch { Item.IngotFe => MiningWorld.FeIngotKg, Item.IngotAl => MiningWorld.AlIngotKg, Item.IngotSi => MiningWorld.SiIngotKg, _ => MiningWorld.TiIngotKg };
+            double kg = CastItem switch { Item.IngotFe => MiningWorld.FeIngotKg, Item.IngotAl => MiningWorld.AlIngotKg, Item.IngotSi => MiningWorld.SiIngotKg, Item.IngotCu => MarsRecipes.CuIngotKg, _ => MiningWorld.TiIngotKg };
             while (CastT >= each && CastLeft > 0)
             {
                 ref double st = ref StoreFe;
-                if (CastItem == Item.IngotAl) st = ref StoreAl; else if (CastItem == Item.IngotSi) st = ref StoreSi; else if (CastItem == Item.IngotTi) st = ref StoreTi;
+                if (CastItem == Item.IngotAl) st = ref StoreAl; else if (CastItem == Item.IngotSi) st = ref StoreSi; else if (CastItem == Item.IngotTi) st = ref StoreTi; else if (CastItem == Item.IngotCu) st = ref StoreCu;
                 if (st < kg || !Lay(CasterTable, CastItem, now)) { CastLeft = 0; break; }
                 st -= kg;
                 IngotsCast++;
@@ -552,7 +554,7 @@ internal sealed class RefineryT2 : Works
         var v = new List<double> { RawKg, RawFeO, RawTiO2, RawAl2O3, RawFeMetal, RawH2O, RawRocks, DeliveredKg, LadleState, LadleCell, SlagState, SlagCell, LadleX, SlagX, LadleKg, LFe, LSi, LAl, LTi, PotKg,
             Refiner, RefKg, RFe, RSi, RAl, RTi, RefineT, StoreFe, StoreSi, StoreAl, StoreTi, Casting, (int)CastItem, CastLeft, CastT, PitKg, LoxKg, O2MadeKg, VentedKg, MetalMadeKg, IngotsCast, RoundAt };
         foreach (Cell c in Cells) v.AddRange(new[] { c.TempC, c.MetalKg, c.Fe, c.Si, c.Al, c.Ti, c.SlagKg, c.AnodeH, c.Frozen ? 1 : 0 });
-        v.AddRange(new[] { WaterKg, WaterMadeKg, WaterLostKg, RomKg, RomFeO, RomTiO2, RomAl2O3, RomFeMetal, RomH2O, RomRocks });
+        v.AddRange(new[] { WaterKg, WaterMadeKg, WaterLostKg, RomKg, RomFeO, RomTiO2, RomAl2O3, RomFeMetal, RomH2O, RomRocks, StoreCu });
         return v.ToArray();
     }
 
@@ -568,6 +570,7 @@ internal sealed class RefineryT2 : Works
         foreach (Cell c in Cells) { c.TempC = N(); c.MetalKg = N(); c.Fe = N(); c.Si = N(); c.Al = N(); c.Ti = N(); c.SlagKg = N(); c.AnodeH = N(); c.Frozen = N() > 0.5; }
         if (i + 3 <= v.Length) { WaterKg = N(); WaterMadeKg = N(); WaterLostKg = N(); }
         if (i + 7 <= v.Length) { RomKg = N(); RomFeO = N(); RomTiO2 = N(); RomAl2O3 = N(); RomFeMetal = N(); RomH2O = N(); RomRocks = N(); }
+        if (i + 1 <= v.Length) StoreCu = N();
         // an act asked before the save: asked again (the cars stay where they were)
         if (LadleState == 2) Ask("tap", $"tapping cell {LadleCell + 1}'s metal into the ladle", TapSpot(LadleCell), TapFace(LadleCell), Work.Test, 30).Role = 2;
         if (LadleState == 4) Ask("pour", "pouring the ladle into the vacuum refiner", PourSpot, PourFace, Work.Test, 24).Role = 2;

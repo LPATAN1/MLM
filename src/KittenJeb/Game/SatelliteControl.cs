@@ -235,6 +235,8 @@ internal static class SatelliteControl
             }
         }
         foreach (Vehicle ship in Starlink.RunningShips()) set.Add(ship);
+        Payload.PayloadDeploy.Awake(set);
+        BigSats.ScopeOps.Awake(set);
         if (set.Count != _awake.Count || !set.SetEquals(_awake)) _awake = set;
     }
 

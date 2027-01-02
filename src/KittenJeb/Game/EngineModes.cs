@@ -5,6 +5,7 @@ using HarmonyLib;
 using KittenJeb.Core.Physics;
 using KittenJeb.Modules;
 using KittenJeb.Util;
+using KittenJeb.Game.Payload;
 using KSA;
 
 namespace KittenJeb.Game;
@@ -102,7 +103,7 @@ internal static class EngineModes
     internal static void SetAgain(Vehicle v)
     {
         if (!LastSet.TryGetValue(v, out var s) || (ClusterSet)s.Value == ClusterSet.All33) return;
-        foreach (EngineController e in v.Parts.Modules.Get<EngineController>()) if (e.IsActive && Ring(e) >= 0) { Set(v, (ClusterSet)s.Value); return; }
+        foreach (EngineController e in v.Parts.Own<EngineController>()) if (e.IsActive && Ring(e) >= 0) { Set(v, (ClusterSet)s.Value); return; }
     }
 
     private static Rocket[] All(EngineController e) => Whole.GetValue(e, static x => x.Rockets);
@@ -120,7 +121,7 @@ internal static class EngineModes
     private static bool Chosen(Vehicle v)
     {
         if (!_any) return false;
-        foreach (EngineController e in v.Parts.Modules.Get<EngineController>()) if (e.IsActive && Ring(e) >= 0) return true;
+        foreach (EngineController e in v.Parts.Own<EngineController>()) if (e.IsActive && Ring(e) >= 0) return true;
         return false;
     }
 
@@ -130,7 +131,7 @@ internal static class EngineModes
         bool mOn = false, oOn = false;
         try
         {
-            var span = v.Parts.Modules.Get<EngineController>();
+            var span = v.Parts.Own<EngineController>();
             for (int i = 0; i < span.Length; i++)
             {
                 EngineController e = span[i];
@@ -157,7 +158,7 @@ internal static class EngineModes
         var odd = Poll.Flaws.Doubted(v);
         try
         {
-            var span = v.Parts.Modules.Get<EngineController>();
+            var span = v.Parts.Own<EngineController>();
             for (int i = 0; i < span.Length; i++)
             {
                 EngineController e = span[i];
@@ -175,17 +176,18 @@ internal static class EngineModes
     }
 
     /// <summary>The ship's own engines, also with the booster still under it.</summary>
-    public static void ShipDots(Vehicle v, bool burning, List<Dot> into)
+    public static void ShipDots(Vehicle v, bool burning, List<Dot> into, bool passive = false)
     {
         into.Clear();
+        var hers = PropTransfer.Hers(v, passive, out _);          // docked: one ship's only
         var odd = Poll.Flaws.Doubted(v);
         try
         {
-            var span = v.Parts.Modules.Get<EngineController>();
+            var span = v.Parts.Own<EngineController>();
             for (int i = 0; i < span.Length; i++)
             {
                 EngineController e = span[i];
-                if (!ShipRaptor(e)) continue;
+                if (!ShipRaptor(e) || hers != null && !hers(e.Parent!.FullPart!)) continue;
                 bool vac = e.Parent!.FullPart!.Template.Id.Contains("_VAC", StringComparison.Ordinal);
                 foreach (Rocket r in All(e))
                 {
@@ -203,7 +205,7 @@ internal static class EngineModes
         int n = 0;
         try
         {
-            var span = v.Parts.Modules.Get<EngineController>();
+            var span = v.Parts.Own<EngineController>();
             bool hasMiddle = false;
             for (int i = 0; i < span.Length; i++) hasMiddle |= Ring(span[i]) == 1;
             if (!hasMiddle)
@@ -292,7 +294,7 @@ internal static class EngineModes
     public static List<(Rocket r, double y, double z)> Raptors(Vehicle v, bool booster)
     {
         var l = new List<(Rocket, double, double)>();
-        var span = v.Parts.Modules.Get<EngineController>();
+        var span = v.Parts.Own<EngineController>();
         for (int i = 0; i < span.Length; i++)
         {
             bool cluster = Ring(span[i]) >= 0;
@@ -340,7 +342,7 @@ internal static class EngineModes
     }
     public static void Out(Vehicle v, Rocket r)
     {
-        var span = v.Parts.Modules.Get<EngineController>();
+        var span = v.Parts.Own<EngineController>();
         for (int i = 0; i < span.Length; i++)
             if (Array.IndexOf(All(span[i]), r) >= 0)
             {
@@ -360,7 +362,7 @@ internal static class EngineModes
         var lit = new List<(Rocket r, int n)>();
         try
         {
-            var span = v.Parts.Modules.Get<EngineController>();
+            var span = v.Parts.Own<EngineController>();
             for (int i = 0; i < span.Length; i++)
                 if (Ring(span[i]) >= 0 || ShipRaptor(span[i]))
                     foreach (Rocket r in All(span[i])) { number++; if (span[i].IsActive && HealthOf(r) > 0 && Array.IndexOf(span[i].Rockets, r) >= 0) lit.Add((r, number)); }
@@ -378,7 +380,7 @@ internal static class EngineModes
         try
         {
             if (HealthOf(r) <= 0) return false;
-            var span = v.Parts.Modules.Get<EngineController>();
+            var span = v.Parts.Own<EngineController>();
             for (int i = 0; i < span.Length; i++)
                 if (span[i].IsActive && Array.IndexOf(span[i].Rockets, r) >= 0) { Out(v, r); RaptorFx.Burst(r); Util.Log.Warn($"'{v.Id}': a Raptor broke"); return true; }
         }
@@ -404,7 +406,7 @@ internal static class EngineModes
     /// <summary>A controller that is off, with the short list an autopilot left it: whole again, or the pilot would light two of the ten.</summary>
     private static void Mend(Vehicle v)
     {
-        var span = v.Parts.Modules.Get<EngineController>();
+        var span = v.Parts.Own<EngineController>();
         for (int i = 0; i < span.Length; i++)
         {
             EngineController e = span[i];

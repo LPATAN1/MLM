@@ -113,10 +113,15 @@ float kwEdge(float s)
     return mix(e, 1.43, smoothstep(39.4, 39.9, s));
 }
 
-// kind: 0 hull, 1 nose section, 2 forward flap, 3 aft flap, 4 the payload door; surf: 1 tiles, 2 steel
+// kind: 0 hull, 1 nose section, 2 forward flap, 3 aft flap, 4 the payload door, 5 and 6 the V3 Cargo's right and left doors; surf: 1 tiles, 2 steel
 void kiWear(int surf, int kind, vec3 p, vec3 n, vec2 uv, float dose, int seed, inout vec3 color, inout float rough, inout float metallic)
 {
     int k = seed * 64 + 11;
+    if (kind >= 5)
+    {
+        p += vec3(0.8, kind == 5 ? 3.23014 : -3.23014, -2.9648);      // from the door's hinge to the nose section: one skin with it
+        kind = 1;
+    }
     bool flap = kind >= 2;
     float s = flap ? 20.0 : KW_TIP - p.x - (kind == 1 ? KW_NOSE : 0.0);
     float r = max(length(p.yz), 0.02);

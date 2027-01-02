@@ -27,7 +27,7 @@ internal static class SciLedger
     // replace the labs; upgrades cost about a day (and then several) of a full station's data
     public const double PtsPerLabDay = 1000;
     public const int SpeedMax = 5, CostMax = 3;
-    public static double SpeedMul => 1 + 0.10 * SpeedLv;
+    public static double SpeedMul => (1 + 0.10 * SpeedLv) * BigSats.ScopeOps.LabBonus;
     public static double CostMul => 1 - 0.10 * CostLv;
     public static double SpeedPrice => 2000 * Math.Pow(2, SpeedLv);
     public static double CostPrice => 5000 * Math.Pow(2.5, CostLv);
@@ -61,7 +61,7 @@ internal static class SciLedger
     {
         new("alsep", "Complete science station", "Central station deployed and aimed, RTG fuelled, and seismometer, magnetometer, spectrometer and heat flow wired and working.",
             () => Frac(new[] { Kind.Station, Kind.Rtg, Kind.Seismo, Kind.Magneto, Kind.SolarWind, Kind.HeatFlow }.Count(k => SciWorld.Things.Any(t => t.K == k && t.W == Where.Ground && (t.Deployed || t.Fuelled) && (k == Kind.Station || k == Kind.Rtg || t.Powered))), 6), 120, 40),
-        new("ranging", "Measure the distance to the Moon", "Retroreflector aimed at the Earth with a quality of 80 % or more.",
+        new("ranging", "Measure the distance to the Earth", "Retroreflector aimed at the Earth with a quality of 80 % or more.",
             () => SciWorld.Things.Where(t => t.K == Kind.Retro && t.Deployed).Select(t => t.Quality / 0.8).DefaultIfEmpty(0).Max(), 30, 10),
         new("samples5", "5 kg of samples", "Bring 5 kg of documented samples to Earth.", () => ReturnedKg / 5, 80, 30),
         new("ice", "Polar ice", "Bring icy regolith to Earth in the cold container without it sublimating.",

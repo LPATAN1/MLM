@@ -194,8 +194,8 @@ internal static partial class Optimus
     /// <summary>Its 15 segments: the lunar robot's own models (LunPelvis.. near, LufPelvis.. far).</summary>
     private static void DrawLunar(OptimusAnim a, float4x4 robot2Ego, IViewport viewport, int frameIndex)
     {
-        float dist = robot2Ego.Translation.Length();
-        if (dist > CullM) return;
+        float dist = robot2Ego.Translation.Length() / (float)BaseDraw.Lens(viewport.GetCamera());
+        if (dist > (BaseDraw.Lens(viewport.GetCamera()) > 2 ? CullM * 4 : CullM)) return;
         int first = dist < Lod1M ? BaseGeo.LunPelvis : BaseGeo.LufPelvis;
         double4x4 r = double4x4.Unpack(in robot2Ego);
         for (int i = 0; i < OptimusAnim.Count; i++)

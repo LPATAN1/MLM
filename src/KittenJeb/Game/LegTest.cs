@@ -186,6 +186,10 @@ internal static partial class LegTest
                     else if (k == "boffn") _bfOffN = double.Parse(v, inv);
                     else if (k == "dropspeed") _dropSpeed = double.Parse(v, inv);   // shipcatch: released already falling at this speed (m/s)
                     else if (k == "replay") _replay = v.Split(',').Select(x => double.Parse(x, inv)).ToArray();
+                    else if (k == "payload") _payLoads = v.Split(';');   // the Starship V3 Cargo: its builder, then a release in orbit (LegTestPayload)
+                    else if (k == "payviews") _payViews = v != "0";
+                    else if (k == "payhome") _payHome = v != "0";
+                    else if (k == "paymission") _payMission = v;      // the ship V3 Cargo with this payload set up through MISSIONS on Pad A; with padlaunch=2 flown to orbit
                     else if (k == "starlink") _starlink = v != "0";
                     else if (k == "slservice") { _slService = v != "0"; if (double.TryParse(v, System.Globalization.NumberStyles.Float, inv, out double sv) && sv > 1) _slsShellAlt = sv; }
                     else if (k == "slincl") _slsIncl = double.Parse(v, inv);
@@ -260,7 +264,7 @@ internal static partial class LegTest
             if (_cargoTest) CargoTestTick();
             if (_stage == Stage.Off || _stage == Stage.Done) return;
             double t = Wall - _stageAt;
-            if (!Holding && !_manual && Wall - _t0 > (_warpRamp || _shipCatch || _starlink || _dock || RdvLaunchActive ? (_replay != null || _rdv || RdvLaunchActive ? 9500 : 900) : _padLaunch && !_padOrbit && _padSecs > 25 ? _padSecs + 400 : _slService || _slScale || _slVirt || _padOrbit ? 4800 : _slPerf ? 1500 : 300)) { Finish("timeout"); return; }
+            if (!Holding && !_manual && Wall - _t0 > (_warpRamp || _shipCatch || _starlink || _payLoads != null || _payMission.Length > 0 && !_padOrbit || _dock || RdvLaunchActive ? (_replay != null || _rdv || RdvLaunchActive ? 9500 : 900) : _padLaunch && !_padOrbit && _padSecs > 25 ? _padSecs + 400 : _slService || _slScale || _slVirt || _padOrbit ? _payHome ? 9500 : 4800 : _slPerf ? 1500 : 300)) { Finish("timeout"); return; }
             RenderFrame();
 
             switch (_stage)
@@ -289,6 +293,8 @@ internal static partial class LegTest
                     if (t < 2) break;
                     if (_suits) { SuitsTick(t); break; }
                     if (MakeCrafts()) break;
+                    if (_payLoads != null && !_payBuilt) { PayloadBuild(t); break; }
+                    if (_payMission.Length > 0) { PayloadMission(); break; }
                     if (!double.IsNaN(_soKm)) { ShipOrbitTick(t); break; }
                     if (_shipCatch) { ShipCatchSpawn(t); break; }
                     if (!_spawnRequested) { _spawnRequested = true; Spawn(); }
@@ -315,6 +321,7 @@ internal static partial class LegTest
                     if (_dock) { if (v.IsDisposed) DockAfterMerge(); else DockFly(v, t); break; }
                     if (v.IsDisposed) { Finish("vehicle destroyed"); break; }
                     if (_shipCatch) { ShipCatchFly(v, t); break; }
+                    if (_payLoads != null) { PayloadFly(v, t); break; }
                     if (_starlink) { StarlinkFly(v, t); break; }
                     if (_warpRamp) { WarpRampFly(v, t); break; }
                     if (_slPerf) { SlPerfFly(v, t); break; }
@@ -353,6 +360,7 @@ internal static partial class LegTest
                         break;
                     }
                     if (_padLaunch) { PadLaunchFly(v, t); break; }
+                    if (_payMission.Length > 0) { PayloadFly(v, t - _payFrom); break; }
                     if (_padWarp) { PadWarpFly(v, t); break; }
                     if (_padPlan) { PadPlanFly(v, t); break; }
                     if (_ascent)
@@ -722,6 +730,7 @@ internal static partial class LegTest
             tree = save.Load(Program.MainViewport);
         }
         if (tree == null) { Finish("vehicle save did not load"); return; }
+        if (_payLoads != null) Log.Info($"PAYTEST: into the bay -> '{Payload.PayloadBook.Into(tree, PayName)}'");
         if (_dock && (_attachHw != null || _dockA == null) && !(_dockRaw && _attachHw == HwF)) AttachHardware(tree, _attachHw ?? HwM);
         if (_addLegs) AddHlsLegs(tree);
         if (_crew) AddInternals(tree);
@@ -3044,6 +3053,7 @@ internal static partial class LegTest
             {
                 var o = v.Orbit;
                 Log.Info($"PADORBIT t {t:0}: propellant {v.PropellantMass / 1000:0.0} t, mass {v.TotalMass / 1000:0.0} t, Ap {o.ApoapsisAltitude / 1000:0} km, Pe {o.PeriapsisAltitude / 1000:0} km, incl {Constellation.InclinationDeg(v):0.0} deg");
+                if (_payMission.Length > 0) { _padLaunch = false; _payOrbit = true; _payFrom = t; return; }
                 Finish("PADB launch to orbit done");
             }
             if (t > 1500) Finish("PADB orbit timeout");

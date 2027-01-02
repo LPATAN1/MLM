@@ -13,6 +13,10 @@ public sealed class TransferBodies
     public BodyState Body = _ => (Vec3.Zero, Vec3.Zero);
     /// <summary>The landing site's direction from the body's centre, at an absolute time.</summary>
     public Func<double, Vec3> SiteDir = _ => Vec3.UnitZ;
+    /// <summary>The arrival's plane from its direction, instead of the plane through the site (a planet that turns under it brings the site by itself).</summary>
+    public Func<Vec3, Vec3>? WantNormal;
+    /// <summary>Seconds between the looks at whether it has met the body.</summary>
+    public double Step = 1800;
 }
 
 /// <summary>Where a coast from the parent's orbit meets the body (patched conics, like KSA).</summary>
@@ -43,7 +47,7 @@ public static class LunarTransfer
 {
     public static TransferArrival Predict(TransferBodies b, Vec3 r0, Vec3 v0, double t0, double horizon)
     {
-        const double step = 1800;
+        double step = b.Step;
         double prevT = 0;
         for (double dt = 0; dt <= horizon; dt += step)
         {
@@ -109,6 +113,7 @@ public static class LunarTransfer
     private static Vec3 WantedB(TransferBodies b, in TransferArrival a, double periRadius, int side)
     {
         double bMag = periRadius * System.Math.Sqrt(1 + 2 * b.MuBody / (periRadius * a.VInf * a.VInf));
+        if (b.WantNormal != null) return Vec3.Cross(a.Asymptote, b.WantNormal(a.Asymptote)) * (side * bMag);
         Vec3 n = Vec3.Cross(a.Asymptote, b.SiteDir(a.TimePeri));
         n = n.Length > 1e-6 ? n.Normalized() : a.Asymptote.AnyPerpendicular().Normalized();
         return Vec3.Cross(a.Asymptote, n) * (side * bMag);

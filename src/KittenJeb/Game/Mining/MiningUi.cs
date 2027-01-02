@@ -22,13 +22,14 @@ internal static class MiningUi
     private static void Say(string m) { _msg = m; KittenJeb.Util.Log.Info("Mining: " + m); }
 
     // ------------------------------------------------------------------ the layers: value, scale, unit
+    private static bool OnMars => StarAntRts.Body is { } b ? b.Id == "Mars" : Program.ControlledVehicle?.Parent?.Id == "Mars";
     private static (double v, double lo, double hi, string unit) Value(Known k, Layer l) => l switch
     {
-        Layer.Ice => (k.H2O, 0, 6, "% water ice"),
-        Layer.Iron => (k.FeO, 3, 20, "% FeO"),
+        Layer.Ice => OnMars ? (k.H2O, 0, 50, "% water") : (k.H2O, 0, 6, "% water ice"),
+        Layer.Iron => OnMars ? (k.FeO, 12, 34, "% FeO") : (k.FeO, 3, 20, "% FeO"),
         Layer.Ilmenite => (k.TiO2 / 0.526, 0, 12, "% ilmenite"),
-        Layer.Aluminium => (k.Al2O3, 8, 30, "% Al2O3"),
-        Layer.Silicon => (k.SiO2, 40, 47, "% SiO2"),
+        Layer.Aluminium => (k.Al2O3, OnMars ? 5 : 8, OnMars ? 14 : 30, "% Al2O3"),
+        Layer.Silicon => (k.SiO2, OnMars ? 36 : 40, 47, "% SiO2"),
         Layer.NativeIron => (k.FeMetal, 0, 3.0, "% native Fe"),          // up to 3 % on the scale: iron-meteorite spots reach 2-8 %
         Layer.Regolith => (k.Regolith, 2, 15, "m of regolith"),
         Layer.Rocks => (k.Rocks * 100, 0, 50, "% stones"),
@@ -113,7 +114,7 @@ internal static class MiningUi
         dl.AddText(new float2(lx, ly - 18), new ImColor8(255, 255, 255, 230), $"MAP: {Shown}   {l0:0.#} .. {l1:0.#} {unit}   (white edge: drilled core)");
         if (hover != null)
         {
-            string t = $"{(hover.Level >= 2 ? "CORE (exact)" : "SCAN (+-10..25 %)")}\nice {hover.H2O:0.00} % under {hover.IceTop:0.00} m dry\nFeO {hover.FeO:0.0} %  ilmenite {hover.TiO2 / 0.526:0.0} %  native Fe {hover.FeMetal:0.00} %\n"
+            string t = $"{(hover.Level >= 2 ? "CORE (exact)" : "SCAN (+-10..25 %)")}\n{(hover.IceTop < 0.005 ? $"water in its minerals {hover.H2O:0.0} %" : $"ice {hover.H2O:0.00} % under {hover.IceTop:0.00} m dry")}\nFeO {hover.FeO:0.0} %  ilmenite {hover.TiO2 / 0.526:0.0} %  native Fe {hover.FeMetal:0.00} %\n"
                        + $"Al2O3 {hover.Al2O3:0.0} %  SiO2 {hover.SiO2:0.0} %\nregolith {hover.Regolith:0.0} m  stones {hover.Rocks * 100:0} %\nsunlit {hover.Lit * 100:0} % of the time{(hover.Psr ? "  PERMANENT SHADOW" : "")}";
             dl.AddRectFilled(mouse + new float2(16, 12), mouse + new float2(330, 130), new ImColor8(10, 14, 20, 220));
             dl.AddText(mouse + new float2(22, 16), new ImColor8(255, 255, 255, 240), t);
@@ -121,14 +122,20 @@ internal static class MiningUi
     }
 
     // ------------------------------------------------------------------ the tab
+    /// <summary>Machines without printing them: the DEBUG tab (437).</summary>
+    internal static void Debug(Action<string> place)
+    {
+        foreach (var (name, id) in new[] { ("Prospector rover", "prospector"), ("Drum excavator", "excavator"), ("Haul truck", "truck"), ("Bucket-wheel excavator", "bwe") }) { if (ImGui.Button(name)) BaseUi.Say(Deliver(id)); ImGui.SameLine(); }
+        if (ImGui.Button("1 mini hauler in stock")) BaseUi.Say(Drills.DebugHauler()); ImGui.SameLine();
+        if (ImGui.Button("Core hole (studied)")) { place("area:core"); BaseUi.Say("click where the drill will stand"); }
+    }
+
     public static void Tab(Action<string> place)
     {
         if (_msg.Length > 0) Gui.TextColored(in Gui.Orange, _msg);
         // 1. prospecting
         ImGui.Text("1. PROSPECTING - map what the ground holds before digging");
         if (ImGui.Button("Mark a prospecting area")) { place("area:prospect"); Say("drag out the prospecting area in the RTS view"); }
-        ImGui.SameLine();
-        if (ImGui.Button("DEBUG: a prospector rover")) Say(Deliver("prospector"));
         Gui.TextColored(in Gui.Muted, "The rover sweeps the area in lanes 4 m apart (neutron spectrometer: ice; radar: regolith depth, stones; LIBS/XRF: Fe, Ti, Al, Si), then drills cores.");
         // the map
         bool sm = ShowMap;
@@ -142,14 +149,6 @@ internal static class MiningUi
         ImGui.Separator();
         // 2. machines
         ImGui.Text("2. MACHINES");
-        if (ImGui.Button("DEBUG: a drum excavator")) Say(Deliver("excavator"));
-        ImGui.SameLine();
-        if (ImGui.Button("DEBUG: a haul truck")) Say(Deliver("truck"));
-        ImGui.SameLine();
-        if (ImGui.Button("DEBUG: a bucket-wheel excavator")) Say(Deliver("bwe"));
-        if (ImGui.Button("DEBUG: core hole (studied)")) { place("area:core"); Say("click where the drill will stand"); }
-        ImGui.SameLine();
-        if (ImGui.Button("DEBUG: 1 mini hauler in stock")) Say(Drills.DebugHauler());
         foreach (Machine m in All)
         {
             ImGui.PushID(m.Id);
@@ -212,7 +211,7 @@ internal static class MiningUi
             if (ImGui.RadioButton($"aluminium / silicon first##cm{s.Id}", p.CellMode == 2)) p.CellMode = 2; ImGui.SameLine();
             if (ImGui.RadioButton($"sinter feedstock first##cm{s.Id}", p.CellMode == MiningWorld.FeedFirst)) p.CellMode = MiningWorld.FeedFirst; ImGui.SameLine();
             if (ImGui.RadioButton($"plagioclase first##cm{s.Id}", p.CellMode == MiningWorld.PlagFirst)) p.CellMode = MiningWorld.PlagFirst;
-            Gui.TextColored(in Gui.Muted, $"   pools waiting: Fe {p.PoolFe:0.0} kg, Al {p.PoolAl:0.0} kg, Si {p.PoolSi:0.0} kg, Ti {p.PoolTi:0.0} kg; bath: plagioclase {p.CellAn:0} kg, TiO2 {p.CellTiO2:0} kg");
+            Gui.TextColored(in Gui.Muted, $"   pools waiting: Fe {p.PoolFe:0.0} kg, Al {p.PoolAl:0.0} kg, Si {p.PoolSi:0.0} kg, Ti {p.PoolTi:0.0} kg{(p.PoolCu > 0 ? $", Cu {p.PoolCu:0.0} kg" : "")}; bath: plagioclase {p.CellAn:0} kg, TiO2 {p.CellTiO2:0} kg");
             Gui.TextColored(in Gui.Muted, $"   iron from the tailings' FeO: {p.TailFeOKg + p.CellSilFeO:0.0} kg FeO waiting ({p.CellSilKg:0} kg silicate in the cells' bath), iron pool {p.PoolFe:0.0} / {FeIngotKg:0} kg");
             if (!BasePower.JunctionUp(s)) Gui.TextColored(in Gui.Red, "   NO POWER: its junction is not built yet (Receiving stage)");
             else if (BasePower.NetOf(s) is not BasePower.Net net || net.Sites.Count < 2) Gui.TextColored(in Gui.Red, "   NO POWER: not cabled to the solar arrays / a battery bank yet (the Optimus lay the cable: they need cable reels)");

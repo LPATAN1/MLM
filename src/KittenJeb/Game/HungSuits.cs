@@ -57,9 +57,29 @@ internal static class HungSuits
             bool ours = Config.Current.KittenSuits;
             HlsInterior.OldSuits(!ours);
             if (ours) using (Perf.T("draw.hungsuits")) Draw(viewport);
+            Rovers(viewport, viewport.GetCamera());                   // they have no older models to fall back to
         }
         catch (Exception ex) { _failed = true; HlsInterior.OldSuits(true); Log.Error("suits: nothing hangs at the stations any more", ex); }
     }
+
+    /// <summary>The Nomad's lock: the cabin suit to the left, the one for outside to the right (user 01-01-2027). Seen from inside, through its open door, or close by through its windows.</summary>
+    private static void Rovers(IViewport vp, Camera cam)
+    {
+        foreach (Vehicle v in Program.VehiclesInFrame)
+        {
+            if (v.IsDisposed || v is KittenEva || !Rover.RoverOps.Is(v)) continue;
+            double3 ego = cam.GetPositionEgo(v), com = v.CenterOfMassAsmb; double far = ego.Length();
+            if (!(far < 40)) continue;
+            doubleQuat q = v.Asmb2Ego;
+            if (far > 8 && !(Rover.RoverOps.Of(v).Clips["door"].T > 0) && !Rover.RoverScreens.Inside((-ego).Transform(q.Inverse()) + com)) continue;
+            double4x4 w = double4x4.CreateTranslation(-com) * double4x4.CreateFromQuaternion(q) * double4x4.CreateTranslation(ego);
+            bool probe = Program.ReceivesVesselReflectionProbe(vp, v);
+            for (int e = -1; e <= 1; e += 2) Station(vp, e < 0, InRover(e) * w, probe);
+        }
+    }
+
+    /// <summary>A bay of the rover's lock (X along the wall, Y out of it, Z up) in the rover's frame: tools/rover/cabin.py suit_at. 1 left, -1 right.</summary>
+    internal static double4x4 InRover(int e) => new(0, -e, 0, 0, 0, 0, -e, 0, 1, 0, 0, 0, Rover.RoverGeo.SuitX, Rover.RoverGeo.SuitY, Rover.RoverGeo.SuitZ * e, 1);
 
     private static void Draw(IViewport vp)
     {

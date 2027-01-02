@@ -27,6 +27,7 @@ internal static class Scene
     {
         public OceanRenderer Ocean = null!;
         public RenderTarget OceanCopy = null!;
+        public SeaShade? Shade;
         /// <summary>The main view's ocean when this was built: KSA makes another with a new system or renderer.</summary>
         public object? Main;
         public int W, H;
@@ -36,6 +37,7 @@ internal static class Scene
         {
             try { Ocean.Dispose(); } catch (Exception ex) { Log.Debug($"scene dispose ocean: {ex.Message}"); }
             try { OceanCopy.Dispose(); } catch { }
+            Shade?.Dispose();
         }
     }
 
@@ -49,8 +51,8 @@ internal static class Scene
 
     public static string TakeStats()
     {
-        string s = $"ocean {(Enabled ? "on" : _failed ? "FAILED" : "off")}: drawn {_drawn}, copies {Copies.Count} (built {_built}), skies {_skies}{(_late > 0 ? $", LATE {_late}: no sea in them" : "")}";
-        _drawn = _built = _skies = _late = 0;
+        string s = $"ocean {(Enabled ? "on" : _failed ? "FAILED" : "off")}: drawn {_drawn}, copies {Copies.Count} (built {_built}), skies {_skies}, cloud shadows laid {SeaShade.Laid}{(SeaShade.Without > 0 ? $" (none {SeaShade.Without})" : "")}{(_late > 0 ? $", LATE {_late}: no sea in them" : "")}";
+        _drawn = _built = _skies = _late = SeaShade.Laid = SeaShade.Without = 0;
         return s;
     }
 
@@ -72,6 +74,7 @@ internal static class Scene
             h.Patch(AccessTools.Method(typeof(SunbloomRenderer), "Render"), prefix: new HarmonyMethod(typeof(Scene), nameof(SunbloomPrefix)), postfix: new HarmonyMethod(typeof(Scene), nameof(SunbloomPostfix)));
             h.Patch(AccessTools.Method(typeof(Program), "RebuildViewport"), postfix: new HarmonyMethod(typeof(Scene), nameof(RebuildViewportPostfix)));
             h.Patch(AccessTools.Method(typeof(Program), "RebuildRenderer"), postfix: new HarmonyMethod(typeof(Scene), nameof(RebuildRendererPostfix)));
+            SeaShade.Install(h, RebuildRendererPostfix);
             return true;
         }
         catch (Exception ex)
@@ -148,9 +151,11 @@ internal static class Scene
             Program program = Program.Instance;
             var sky = (PlanetTransparenciesRenderer)_skyField!.GetValue(program)!;
             c.OceanCopy = new RenderTarget(gpu, "KittenCam Ocean Color Copy", extent, program.ColorFormat, VkFormat.Undefined, ExhaustBlurMipGenerator.MipCount);
+            var shadows = (KSA.Atmosphere.Rendering.CloudShadowsRenderer)_cloudShadowsField!.GetValue(program)!;
+            c.Shade = SeaShade.Make(shadows, sky.GetCloudRenderer(), gpu.MaxFramesInFlight);
             c.Ocean = new OceanRenderer(gpu, gpu.MaxFramesInFlight, vp.OffscreenTarget, Program.SunShadowSystem, sky.GetAtmosphereRenderer(),
                 (PlanetRenderer)_planetRendererField!.GetValue(program)!, sky.GetCloudRenderer(),
-                (KSA.Atmosphere.Rendering.CloudShadowsRenderer)_cloudShadowsField!.GetValue(program)!, program.TextureSystem, c.OceanCopy);
+                c.Shade?.Shadows ?? shadows, program.TextureSystem, c.OceanCopy);
             return c;
         }
         catch
@@ -212,6 +217,7 @@ internal static class Scene
         _sea = false;
         try
         {
+            if (Copies.TryGetValue(viewport, out Copy? c) && !c.Stale && viewport.GetCamera().NearbyCelestial is { } body) c.Shade?.Lay(body, viewport, frameIndex);
             commandBuffer.PipelineBarrier2(viewport.OffscreenTarget.DepthImage!, ImageBarrierInfo.Presets.DepthStencilAttachmentReadWrite);
             commandBuffer.PipelineBarrier2(viewport.OffscreenTarget.ColorImage!, ImageBarrierInfo.Presets.ColorAttachmentWrite);
             Plumes.Draw(commandBuffer, viewport, frameIndex);

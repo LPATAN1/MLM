@@ -32,12 +32,16 @@ internal static class CraftOrders
     private static bool Earth(Vehicle v) => v.Orbit?.Parent is Celestial { Id: "Earth" };
     private static double Height(Vehicle v) => v.GetPositionCci().Length() - v.Orbit.Parent.MeanRadius;
 
+    private const string Mars = "MARS";
+
     /// <summary>What it is doing by itself, in a line.</summary>
     public static string Doing(Vehicle v)
     {
         Autopilots.TryGet(v, out var ap);
         if (Starlink.IsRunning(v)) return Starlink.Status(v);
+        if (Payload.PayloadDeploy.IsRunning(v)) return (Rideshare.RideOps.Column(v) != null ? "rideshare: " : "payload: ") + Payload.PayloadDeploy.Status(v);
         if (RendezvousMission.Get(v) is { } m) return $"meeting: {m.Status}";
+        if (MarsBase.MarsTrip.Get(v) is { } mt) return $"to {mt.To}: {mt.Status}";
         if (HlsTrip.Active && StarshipControl.IsHls(v)) return $"trip: {HlsTrip.Status}";
         if (PropTransfer.Get(v) is { } job) return job.Status;
         if (ap != null && ap.DriverKind != DriverKind.None) return ap.DriverKind switch { DriverKind.Landing => $"landing, {ap.Landing.Guidance.Phase.ToString().ToLowerInvariant()}: {ap.Landing.Status}", DriverKind.Ascent => $"ascent: {ap.Ascent.Status}", var k => $"{k.ToString().ToLowerInvariant()}: {ap.Driver!.Status}" };
@@ -123,6 +127,14 @@ internal static class CraftOrders
             Add("ORBIT", "TILT", "incl", 0, "", false, $"{_incl:0.0} deg"); If(busy, "ORBIT", "TILT IT SO", "tilt"); If(busy, "ORBIT", "ROUND, NOW", "round now");
         }
 
+        // ---- on the mount: where this flight goes, chosen before the GO / NO GO (user 01-01-2027)
+        if (!booster && ground && (RendezvousLaunch.LaunchOf(v) || PadLaunch.Detect(v) && RendezvousLaunch.HasActivePort(v)))
+        {
+            Vehicle? t = HlsDockFlow.Selected(v);
+            double km = BigSats.BigOps.Aboard(v)?.ShipKm ?? Rideshare.RideOps.Aboard(v)?.ShipKm ?? Config.Current.Ascent.TargetAltitude / 1000;
+            Goes(Add, RendezvousLaunch.LaunchOf(v) ? RendezvousLaunch.Status : null, PadLaunch.Running(v) || Poll.LaunchPoll.Running(v), RendezvousLaunch.ToDepot(v), $"its orbit, {km:0} km", t == null ? "" : $"{Name(t)}, {t.PropellantMass / 1000:0} t", HlsDockFlow.Ships(v).Count);
+        }
+
         // ---- its satellites, and those that are up
         if (!booster)
         {
@@ -133,6 +145,34 @@ internal static class CraftOrders
                 else If(!alone && ground ? "on the ground" : Starlink.NotHere(v) is { Length: > 0 } no ? no.Split(" - ")[0] : "", "STARLINK", $"DEPLOY {sats} SATELLITES", "sats on", 1, "door, two by two, door");
             }
             if (sats > 0 || Groups.Count > 0) Satellites(Add);
+            if (Payload.PayloadBay.Is(v))
+            {
+                bool kit = MarsBase.MarsLift.Has(v), full = Payload.PayloadBay.Payload(v) != null && !kit, open = Payload.PayloadBay.DoorsOpen(v);
+                string not = !alone && ground ? "on the ground" : Payload.PayloadDeploy.NotHere(v) is { Length: > 0 } n2 ? n2.Split(" - ")[0] : "";
+                if (Rideshare.RideOps.Column(v) != null)
+                {
+                    // a rideshare mission: the room is in its mode
+                    int left = Rideshare.RideOps.Left(v); bool on = Payload.PayloadDeploy.IsRunning(v), held = Payload.PayloadDeploy.Held(v);
+                    if (on)
+                    {
+                        if (Payload.PayloadDeploy.Releasing(v)) Add("RIDESHARE", held ? "GO ON" : "HOLD THE COLUMN", held ? "ride go" : "ride hold", held ? 1 : 0, held ? $"{left} still aboard" : "it stays as it is");
+                        else Add("RIDESHARE", "HOLD THE COLUMN", "none", -1, "it does not turn now");
+                        Add("RIDESHARE", "STOP, KEEP THE REST", "bay off", 2, "the doors shut", true);
+                    }
+                    else
+                    {
+                        If(left == 0 ? "the column is empty" : not, "RIDESHARE", $"RELEASE {left} SATELLITES", "bay on", 1, "doors, row by row, doors", true);
+                        If(open ? "" : not, "RIDESHARE", open ? "SHUT THE DOORS" : "OPEN THE DOORS", "bay doors", 0, open ? "they are open" : "15 s");
+                    }
+                }
+                else
+                {
+                    if (Payload.PayloadDeploy.IsRunning(v)) Add("PAYLOAD", "STOP, KEEP IT ABOARD", "bay off", 2, Payload.PayloadDeploy.Status(v), true);
+                    else if (!kit) If(full ? not : "its bay is empty", "PAYLOAD", "DEPLOY PAYLOAD", "bay on", 1, full ? "turn, doors, out, back off" : "", true);
+                    Add("PAYLOAD", "ABOARD", "bay what", -1, "", false, Payload.PayloadDeploy.Line(v));
+                    If(Payload.PayloadDeploy.IsRunning(v) ? "the payload goes out" : open ? "" : not, "PAYLOAD", open ? "SHUT THE DOORS" : "OPEN THE DOORS", "bay doors", 0, open ? "they are open" : "15 s");
+                }
+            }
         }
 
         // ---- meeting another ship
@@ -143,6 +183,7 @@ internal static class CraftOrders
             if (docked > 0)
             {
                 if (PropTransfer.Get(v) != null) Add("DOCK", "STOP THE TRANSFER", "pump off", 2);
+                else if (StarshipControl.IsDepot(v) && PropTransfer.Sides(v, out _, out _, out _)) { bool h = PropTransfer.Hungry(v); Add("DOCK", "FILL THE SHIP", "pump in", h ? 1 : 0, "from the depot", true); Add("DOCK", "FILL THE DEPOT", "pump out", h ? 0 : 1, "she keeps her way home", true); }
                 else if (PropTransfer.Sides(v, out _, out _, out _)) { bool a = Config.Current.Starship.ShipTransferActiveToPassive; Add("DOCK", "PUMP PROPELLANT", "pump on", 1, a ? "from the newcomer" : "to the newcomer", true); Add("DOCK", "WHICH WAY", "pump way", 0, "", false, a ? "from the newcomer" : "to the newcomer"); }
                 Add("DOCK", "UNDOCK", "undock", 2, "", true);
             }
@@ -159,8 +200,40 @@ internal static class CraftOrders
         }
 
         if (hls) Moon(v, ground, landing, Add, If);
+        else if (MarsBase.MarsTrip.Get(v) is { } under) Add(Mars, "STOP THE TRIP", "trip marsoff", 2, under.S == MarsBase.MarsTrip.Step.Ground ? "it stays on Mars" : "it coasts on by itself", true);
+        else if (MarsBase.MarsAscent.Can(v))
+        {
+            If(MarsBase.MarsTrip.WhyNotHome(v), Mars, "GO HOME TO THE EARTH", "trip earth", 1, MarsBase.MarsTrip.OfferHome(v), true);
+            If(MarsBase.MarsAscent.WhyNot(v), Mars, "LIFT OFF TO ORBIT", "trip mars", 1, "the ship alone", true);
+        }
+        else if (!booster && !ground && MarsBase.MarsTrip.Can(v))
+        {
+            string zone = MarsBase.MarsLanding.Zones[Math.Clamp(MarsBase.MarsTrip.ZoneAt, 0, MarsBase.MarsLanding.Zones.Length - 1)].Name;
+            if (v.Orbit?.Parent is Celestial { Id: "Mars" } && !MarsBase.MarsLanding.Falls(v)) If(MarsBase.MarsTrip.WhyNot(v, false), Mars, "LAND ON MARS", "trip marsorbit", 1, "the best place of " + zone, true);
+            else
+            {
+                If(MarsBase.MarsTrip.WhyNot(v, true), Mars, "GO TO MARS, STRAIGHT IN", "trip marsgo", 1, MarsBase.MarsTrip.Offer(v, true), true);
+                If(MarsBase.MarsTrip.WhyNot(v, true, true), Mars, "GO TO MARS, SIX MONTHS", "trip marsfast", 1, MarsBase.MarsTrip.Offer(v, true, true), true);
+                If(MarsBase.MarsTrip.WhyNot(v, false), Mars, "GO TO MARS, ORBIT FIRST", "trip marsorbit", 1, MarsBase.MarsTrip.Offer(v, false), true);
+            }
+            if (MarsBase.MarsTrip.CanHome(v)) If(MarsBase.MarsTrip.WhyNotHome(v), Mars, "GO HOME TO THE EARTH", "trip earth", 1, MarsBase.MarsTrip.OfferHome(v), true);
+            Add(Mars, "LANDING ZONE", "trip marszone", 0, zone);
+        }
         if (booster && ground) Fires(v, Add, If);
         return l;
+    }
+
+    /// <summary>The one thing that stops what this flight is doing now: a launch that waits for its moment, a meeting, the climb. It asks twice.</summary>
+    internal static Order? StopOf(string? launch, string? meeting, bool climbs) =>
+        launch != null ? new("", "CANCEL THE LAUNCH TO THE DEPOT", "depot off", 2, launch, true) : meeting != null ? new("", "STOP THE MEETING", "meet off", 2, meeting, true) : climbs ? new("", "STOP THE ASCENT", "ascent off", 2, "the engines go out", true) : null;
+
+    /// <summary>The flight's goal on the mount: its own orbit, or the depot and which; the LAUNCH button and its GO / NO GO come after. launch: how a launch to the depot stands while it is under way.</summary>
+    internal static void Goes(Action<string, string, string, int, string, bool, string?> add, string? launch, bool counting, bool toDepot, string orbit, string depot, int depots)
+    {
+        if (launch != null) { add("MISSION", "CANCEL THIS LAUNCH", "depot off", 2, launch, true, null); return; }
+        bool free = !counting;
+        add("MISSION", "IT GOES TO", "depot mode", free && (depot.Length > 0 || toDepot) ? 0 : -1, "", false, toDepot ? "the depot, to refuel" : orbit);
+        add("MISSION", "DEPOT", "depot next", free && depots > 1 ? 0 : -1, "", false, depot.Length > 0 ? depot : "none in orbit");
     }
 
     private static List<Vehicle> All() { var l = new List<Vehicle>(); if (Universe.CurrentSystem is { } sys) foreach (Vehicle v in sys.All.OfType<Vehicle>()) if (!v.IsDisposed) l.Add(v); return l; }
@@ -227,7 +300,7 @@ internal static class CraftOrders
             if (HlsSolar.GoalOut(v)) { add("MOON", "PANELS IN", "sun in"); add("MOON", HlsSolar.Horizontal(v) ? "PANELS UPRIGHT" : "PANELS FLAT", HlsSolar.Horizontal(v) ? "sun up" : "sun flat"); }
             else { add("MOON", "PANELS OUT, UPRIGHT", "sun up"); add("MOON", "PANELS OUT, FLAT", "sun flat"); }
         }
-        if (LandingLegs.State(v) is { Length: > 0 } legs) { bool o = legs is "EXTENDED" or "EXTENDING"; when(o && ground ? "it stands on them" : "", "MOON", o ? "LEGS IN" : "LEGS OUT", o ? "legs in" : "legs out", 0, legs.ToLowerInvariant()); }
+        if (LandingLegs.State(v) is { Length: > 0 } legs) { bool o = legs is "EXTENDED" or "EXTENDING"; when(o && ground ? "it stands on them" : "", MarsBase.MarsLegs.Has(v) ? Mars : "MOON", o ? "LEGS IN" : "LEGS OUT", o ? "legs in" : "legs out", 0, legs.ToLowerInvariant()); }
         if (!ground) { bool o = HlsDockFlow.ArmsOut(v) == true; add("MOON", o ? "DOCKING ARMS IN" : "DOCKING ARMS OUT", o ? "arms in" : "arms out"); }
         if (SatelliteControl.Lights(v) is bool lit) add("MOON", lit ? "LIGHTS OFF" : "LIGHTS ON", lit ? "lights off" : "lights on", lit ? 3 : 0);
         if (ground && moon)
@@ -365,6 +438,12 @@ internal static class CraftOrders
             case "sats":
                 if (way == "off") { Starlink.Abort(v); return "The deploy is stopped."; }
                 return Starlink.Start(v) is var s && s.StartsWith("deploying", StringComparison.Ordinal) ? "The satellites go out." : "Not done: " + s;
+            case "ride": return Payload.PayloadDeploy.Pause(v, way == "hold") is { Length: > 0 } np ? "Not done: " + np + "." : way == "hold" ? "The column stands still." : "The column goes on.";
+            case "bay":
+                if (way == "off") return Payload.PayloadDeploy.Abort(v) is { Length: > 0 } ab ? char.ToUpperInvariant(ab[0]) + ab[1..] + "." : "";
+                if (way == "what") return "";
+                if (way == "doors") return Payload.PayloadDeploy.Doors(v, !Payload.PayloadBay.DoorsOpen(v)) is { Length: > 0 } nd ? "Not done: " + nd : Payload.PayloadBay.DoorsOpen(v) ? "The doors open." : "The doors shut.";
+                return Payload.PayloadDeploy.Start(v) is var pd && pd.StartsWith("deploying", StringComparison.Ordinal) ? Rideshare.RideOps.Column(v) != null ? "The satellites go out, row by row." : "The payload goes out." : "Not done: " + pd;
             case "group":
             {
                 var k = Groups.Keys.ToList();
@@ -383,6 +462,15 @@ internal static class CraftOrders
                 Aim(v, _target);
                 return "";
             }
+            case "depot":
+            {
+                if (way == "off") { RendezvousLaunch.Cancel("mission control"); return "The launch to the depot is cancelled."; }
+                var ships = HlsDockFlow.Ships(v);
+                if (HlsDockFlow.Selected(v) is not { } at || ships.Count == 0) { RendezvousLaunch.SetToDepot(v, false); return "Not done: no depot is in orbit."; }
+                if (way == "next") HlsDockFlow.Select(v, ships[(ships.IndexOf(at) + 1) % ships.Count]);
+                else RendezvousLaunch.SetToDepot(v, !RendezvousLaunch.ToDepot(v));
+                return RendezvousLaunch.ToDepot(v) ? "It goes to the depot. Now LAUNCH: the checks, then it waits for its moment." : "It goes to its own orbit. Now LAUNCH: the checks, then the count.";
+            }
             case "meet": case "dock":
             {
                 if (way == "off") { if (a[0] == "meet") RendezvousMission.Stop(v, "stopped from mission control"); else ap.Disengage("mission control"); return "Stopped."; }
@@ -396,10 +484,8 @@ internal static class CraftOrders
             case "pump":
                 if (way == "way") { cfg.ShipTransferActiveToPassive = !cfg.ShipTransferActiveToPassive; Config.Save(); return ""; }
                 if (way == "off") { if (PropTransfer.Get(v) is { } job) PropTransfer.Stop(job, "stopped from mission control"); return "The pumps stop."; }
-                if (!PropTransfer.Sides(v, out Tank[] act, out Tank[] pas, out _)) return "Its tanks are not joined.";
-                bool ap2 = cfg.ShipTransferActiveToPassive;
-                PropTransfer.Start(v, ap2 ? act : pas, ap2 ? pas : act, cfg.ShipTransferRateKgS);
-                return "It is being pumped.";
+                bool fills = way == "in" || way != "out" && !cfg.ShipTransferActiveToPassive;
+                return PropTransfer.Pump(v, fills, cfg.ShipTransferRateKgS) == null ? "Its tanks are not joined." : way == "in" ? "The ship is being filled." : way == "out" ? "The depot is being filled." : "It is being pumped.";
             case "undock":
                 if (PropTransfer.Get(v) is { } pj) PropTransfer.Stop(pj, "undocked");
                 foreach (DockingPort d in v.Parts.DockingPorts.Modules)
@@ -407,6 +493,11 @@ internal static class CraftOrders
                 return "They part.";
             case "trip":
                 if (way == "off") { HlsTrip.Stop("mission control"); return "The trip is stopped."; }
+                if (way == "marsoff") { MarsBase.MarsTrip.Stop(v, "mission control"); return "The trip is stopped."; }
+                if (way is "marsgo" or "marsorbit" or "marsfast") { bool straight = way != "marsorbit", fast = way == "marsfast"; if (MarsBase.MarsTrip.WhyNot(v, straight, fast) is { Length: > 0 } wn) return "Not done: " + wn; Take(v); return MarsBase.MarsTrip.Go(v, straight, fast); }
+                if (way == "marszone") { MarsBase.MarsTrip.ZoneAt = (MarsBase.MarsTrip.ZoneAt + 1) % MarsBase.MarsLanding.Zones.Length; return "Landing zone: " + MarsBase.MarsLanding.Zones[MarsBase.MarsTrip.ZoneAt].Name; }
+                if (way == "earth") { if (MarsBase.MarsTrip.WhyNotHome(v) is { Length: > 0 } wh) return "Not done: " + wh; if (!KsaBridge.OnGround(v)) Take(v); return MarsBase.MarsTrip.GoHome(v); }
+                if (way == "mars") { Take(v); return MarsBase.MarsAscent.LiftOff(v); }
                 if (way != "home") Take(v);
                 return Said(way == "home" ? HlsTrip.StartLiftoff(v) : v.Orbit.Parent is Celestial { Id: "Luna" } ? HlsTrip.StartLanding(v) : HlsTrip.Start(v), "It is being got ready, and asks before each burn.");
             case "sun":

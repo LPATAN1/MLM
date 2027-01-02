@@ -152,7 +152,7 @@ public sealed partial class AscentGuidance
         TargetPlaneNormal = default;
         Meet = null;
         MeetFullM = MeetEndM = double.NaN;
-        MeetThrottle = 1;
+        MeetThrottle = 1; MeetLate = false;
         _throttleQ = 1;
         _lastTime = s.Time;
         _circBurning = false;
@@ -266,7 +266,7 @@ public sealed partial class AscentGuidance
         var el = OrbitMath.Elements(r, v, planet.Mu);
         double ap = el.ApoapsisRadius - planet.Radius;
         double pe = el.PeriapsisRadius - planet.Radius;
-        double rTarget = planet.Radius + Settings.TargetAltitude;
+        double rTarget = planet.Radius + GoalAltitude;
         Diag.DynamicPressure = q;
         Diag.MaxQSeen = System.Math.Max(Diag.MaxQSeen, q);
         Diag.Apoapsis = ap;
@@ -348,7 +348,7 @@ public sealed partial class AscentGuidance
             {
                 Vec3 pro = v.Normalized();
                 bool inAtmo = planet.HasAtmosphere && alt < planet.AtmosphereHeight;
-                if (inAtmo && ap < Settings.TargetAltitude - Settings.ApoapsisHoldTolerance)
+                if (inAtmo && ap < GoalAltitude - Settings.ApoapsisHoldTolerance)
                 {
                     Diag.Status = Inv($"Coast: topping up apoapsis ({ap / 1000:0.0} km)");
                     return Out(GuidanceCommand.Burn(pro, 0.2));
@@ -397,7 +397,7 @@ public sealed partial class AscentGuidance
         double heading = HeadingNow(frame, r, v, planet, el, vSurf);
         Vec3 horiz = frame.Direction(heading, 0);
 
-        if (!Settings.AutoCircularize && ap >= Settings.TargetAltitude)
+        if (!Settings.AutoCircularize && ap >= GoalAltitude)
         {
             Events.Add(s.Time, Inv($"MECO: apoapsis {ap / 1000:0.0} km reached, coasting"));
             Phase = AscentPhase.Coast;
@@ -409,7 +409,7 @@ public sealed partial class AscentGuidance
         // tight: e 0.0015 / 0.002 let it stop anywhere from 243 to 269 km periapsis, a different orbit each flight - the
         // tanker meeting needs the same insertion every time (10-22: 7.5 and 16.4 km off on the same plan)
         bool orbit = el.IsBound && pe > atmoTop + 1000 &&
-                     (pe >= System.Math.Min(Settings.TargetAltitude, ap) * 0.995 || el.Eccentricity < 0.0001);
+                     (pe >= System.Math.Min(GoalAltitude, ap) * 0.995 || el.Eccentricity < 0.0001);
         if (orbit)
         {
             Events.Add(s.Time, Inv($"ORBIT: Ap {ap / 1000:0.0} km, Pe {pe / 1000:0.0} km, e {el.Eccentricity:0.0000}"));
@@ -420,7 +420,7 @@ public sealed partial class AscentGuidance
         double aMax = s.MaxAccel;
         // Apoapsis at the target: when the engines can circularise there, cut now and coast (burn-coast-burn, as a
         // high-thrust stage flies it); low-thrust stages keep burning straight into orbit (direct insertion).
-        if (Settings.AutoCircularize && aMax > 0.05 && ap >= Settings.TargetAltitude - Settings.ApoapsisHoldTolerance && el.IsBound)
+        if (Settings.AutoCircularize && aMax > 0.05 && ap >= GoalAltitude - Settings.ApoapsisHoldTolerance && el.IsBound)
         {
             double rAp = el.ApoapsisRadius;
             double dvCirc = System.Math.Max(OrbitMath.CircularSpeed(planet.Mu, rAp) - OrbitMath.VisViva(planet.Mu, rAp, el.SemiMajorAxis), 0);
@@ -431,7 +431,8 @@ public sealed partial class AscentGuidance
             // the apoapsis AHEAD: right at it the time to it flips to a whole period (3188 s) - that cut the engines with
             // 1900 m/s still to go, the ship turned 15 deg and relit in Circularize 5 s later (10-22 06:21 flight)
             bool apAhead = tAp < 0.5 * el.Period;
-            if (stageCanDoIt && apAhead && double.IsFinite(tb) && double.IsFinite(tAp) && tb < 0.4 * tAp)
+            bool meetCut = Meet != null && !double.IsNaN(MeetFullM) && vCircHere - vh < MeetCutMs && System.Math.Abs(vz) < 15;
+            if (stageCanDoIt && (meetCut || apAhead && double.IsFinite(tb) && double.IsFinite(tAp) && tb < 0.4 * tAp))
             {
                 Events.Add(s.Time, Inv($"MECO: apoapsis {ap / 1000:0.0} km, circularisation {dvCirc:0} m/s ({tb:0} s) at apoapsis in {tAp:0} s"));
                 Phase = AscentPhase.Coast;
@@ -504,7 +505,7 @@ public sealed partial class AscentGuidance
         double ap = el.ApoapsisRadius - planet.Radius;
 
         double atmoTop = planet.HasAtmosphere ? planet.AtmosphereHeight : 0;
-        bool done = (pe >= System.Math.Min(ap, Settings.TargetAltitude) * 0.995 && pe > 0)
+        bool done = (pe >= System.Math.Min(ap, GoalAltitude) * 0.995 && pe > 0)
                     || (el.Eccentricity < 0.0001 && pe > 0)
                     || (_circBurning && pe > atmoTop + 1000 && vh >= OrbitMath.CircularSpeed(planet.Mu, r.Length) - 0.5);
         if (done)
@@ -549,6 +550,12 @@ public sealed partial class AscentGuidance
         // a whole (sub-orbital) period for the next apoapsis while it fell back in (17:29 flight, lost).
         bool pastApoapsis = el.IsBound && vr < 0 && tAp > 0.5 * el.Period;
         bool start = _circBurning || !el.IsBound || !double.IsFinite(tAp) || tAp <= burnTime * 0.5 || tAp > el.Period - burnTime * 0.5 || pastApoapsis;
+        // somebody to meet: lit at the second that ends it right behind, while the ship is near the top of its arc
+        if (!_circBurning && el.IsBound && System.Math.Abs(vr) < 8 && MeetWait(s, r, dvNeeded, aMax) is var wait && !double.IsNaN(wait))
+        {
+            start = wait <= 0;
+            if (!start) { Diag.Status = Inv($"Circularise in {wait:0} s ({dvNeeded:0} m/s), right behind the target"); return GuidanceCommand.Point(dir); }
+        }
         if (!start)
         {
             Diag.Status = Inv($"Circularise in {tAp - burnTime * 0.5:0} s ({dvNeeded:0} m/s)");

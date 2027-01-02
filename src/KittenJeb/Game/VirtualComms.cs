@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using Brutal.ImGuiApi;
 using Brutal.Numerics;
 using HarmonyLib;
@@ -57,6 +58,7 @@ internal static class VirtualComms
     private sealed class Meta
     {
         public int FirstVirtual = -1, VirtualCount, RelayFirst = -1;
+        public int[] Relay = Array.Empty<int>();        // the data relays in this frame, from RelayFirst on: their places in Relays
         // node (minus the first virtual) -> the satellite and its place in _pos
         public VirtualConstellation.VSat[] Sat = Array.Empty<VirtualConstellation.VSat>();
         public int[] Pos = Array.Empty<int>();
@@ -164,22 +166,19 @@ internal static class VirtualComms
     {
         object f = _shown();
         Meta m = MetaOf(f);
-        if (m.RelayFirst < 0 || __0 < m.RelayFirst || __0 >= m.RelayFirst + Relays.Length || _earth == null) return true;
+        if (m.RelayFirst < 0 || __0 < m.RelayFirst || __0 >= m.RelayFirst + m.Relay.Length) return true;
+        int k = m.Relay[__0 - m.RelayFirst]; if (_bodies[k] is not { } body) return true;
         if (_sourceCtor == null)
         {
             Type node = AccessTools.TypeByName("KSA.CommsForecastNode"), kind = AccessTools.TypeByName("KSA.CommsNodeSource");
             _landed = Enum.Parse(kind, "Landed");
             _sourceCtor = AccessTools.Constructor(node, new[] { kind, typeof(Vehicle), typeof(Celestial), typeof(double3) });
         }
-        __result = _sourceCtor!.Invoke(new[] { _landed, null, _earth, RelayCcf(__0 - m.RelayFirst) });
+        __result = _sourceCtor!.Invoke(new[] { _landed, null, body, RelayCcf(k) });
         return false;
     }
 
-    private static double3 RelayCcf(int k)
-    {
-        double lon = Relays[k].LonDeg * Math.PI / 180;
-        return new double3(Math.Cos(lon), Math.Sin(lon), 0) * GeoRadiusM;
-    }
+    internal static double3 RelayCcf(int k) => Relays[k].Dir * Relays[k].Radius;
 
     /// <summary>With KSA's Antenna Power & Gain rule on, a node needs a radio: one for all of ours of a kind, worked out from the range power.</summary>
     private static (double power, int radio, int radios) RadioOf(object frame, CommsRules rules, double rangePowerM)
@@ -264,11 +263,27 @@ internal static class VirtualComms
     // sees ~1,900 km round: 6 pads cover 12 % of the orbit and even 77 real ground sites only 91 % (the South Pacific and
     // the Southern Ocean have no land). What the ISS really does: NASA's TDRS, three geostationary relays (East 41 W,
     // West 174 W, Z 85 E) linked to White Sands (41 W, 174 W) and Guam (174 W, 85 E): from 300 km, 100 % of the orbit.
-    private static readonly (string Name, double LonDeg)[] Relays = { ("TDRS East", -41), ("TDRS West", -174), ("TDRS Z", 85) };
     private const double GeoRadiusM = 42_164_000;
     private const double RelayRangePowerM = 1e11;   // a big dish: 100 million km of "range power" (KSA: range = sqrt(Pa Pb))
-    private static Celestial? _earth;
-    private static CelestialSystem? _earthFor;
+    // 437 (user 02-01-2027: "que se puedan controlar las Starships Lunares desde fuera de oribta terrestre ya que se pierde la conexion"): the range was
+    // enough, the Moon itself was in the way. Four relays round the Moon and four round Mars at the corners of a tetrahedron, 6 radii out: from any
+    // point of the ground, or over it, one is well above the horizon, and they see each other past the body. Mars' have the bigger dish: 400 million km.
+    private const double MarsRangePowerM = 1e13, Tetra = 0.57735026918962576;
+    internal static readonly (string Name, string Body, double3 Dir, double Radius, double Power)[] Relays = MakeRelays();
+    private static (string, string, double3, double, double)[] MakeRelays()
+    {
+        var l = new List<(string, string, double3, double, double)>();
+        foreach (var (name, lon) in new[] { ("TDRS East", -41.0), ("TDRS West", -174.0), ("TDRS Z", 85.0) }) l.Add((name, "Earth", new double3(Math.Cos(lon * Math.PI / 180), Math.Sin(lon * Math.PI / 180), 0), GeoRadiusM, RelayRangePowerM));
+        foreach (var (body, r, power) in new[] { ("Luna", 1_737_400.0 * 6, RelayRangePowerM), ("Mars", 3_389_500.0 * 6, MarsRangePowerM) })
+        {
+            int n = 0;
+            foreach (var d in new[] { new double3(1, 1, 1), new double3(1, -1, -1), new double3(-1, 1, -1), new double3(-1, -1, 1) }) l.Add(($"{(body == "Luna" ? "Lunar" : body)} relay {++n}", body, d * Tetra, r, power));
+        }
+        return l.ToArray();
+    }
+    private static readonly Celestial?[] _bodies = new Celestial?[Relays.Length];
+    private static CelestialSystem? _bodiesFor;
+    private static int[] _there = Array.Empty<int>();
     private static bool _relaysLogged;
 
     private static void AddRelays(object frame, Meta meta, CelestialSystem system, CommsRules rules)
@@ -277,26 +292,26 @@ internal static class VirtualComms
         if (!Config.Current.Starship.GeoRelays) return;
         try
         {
-            if (_earth == null || !ReferenceEquals(_earthFor, system))
+            if (!ReferenceEquals(_bodiesFor, system))
             {
-                _earthFor = system;
-                _earth = system.All.TryGet("Earth", out Astronomical? e) ? e as Celestial : null;
+                _bodiesFor = system;
+                for (int k = 0; k < Relays.Length; k++) _bodies[k] = system.All.TryGet(Relays[k].Body, out Astronomical? e) ? e as Celestial : null;
+                _there = Enumerable.Range(0, Relays.Length).Where(k => _bodies[k] != null).ToArray();
             }
-            if (_earth == null) return;
+            if (_there.Length == 0) return;
             int n0 = _fCount(frame);
-            _ensure(frame, n0 + Relays.Length);
+            _ensure(frame, n0 + _there.Length);
             var nodes = _fNodes(frame); var veh = _fVehicle(frame);
-            var (power, radio, radios) = RadioOf(frame, rules, RelayRangePowerM);
-            var ccf2cce = _earth.GetCcf2Cce();
-            double3 c = _earth.GetPositionEcl();
-            for (int k = 0; k < Relays.Length; k++)
+            var near = RadioOf(frame, rules, RelayRangePowerM); var far = RadioOf(frame, rules, MarsRangePowerM);
+            for (int i = 0; i < _there.Length; i++)
             {
-                nodes[n0 + k] = new CommsNode(c + RelayCcf(k).Transform(ccf2cce), power, CommsNodeType.Vehicle, CanRelay: true, FirstRadio: radio, RadioCount: radios);
-                veh[n0 + k] = null;
+                int k = _there[i]; Celestial body = _bodies[k]!; var (power, radio, radios) = Relays[k].Power == MarsRangePowerM ? far : near;
+                nodes[n0 + i] = new CommsNode(body.GetPositionEcl() + RelayCcf(k).Transform(body.GetCcf2Cce()), power, CommsNodeType.Vehicle, CanRelay: true, FirstRadio: radio, RadioCount: radios);
+                veh[n0 + i] = null;
             }
-            _fCount(frame) = n0 + Relays.Length;
-            meta.RelayFirst = n0;
-            if (!_relaysLogged) { _relaysLogged = true; Log.Info($"comms: {Relays.Length} geostationary data relays (TDRS East 41 W, West 174 W, Z 85 E) in the network"); }
+            _fCount(frame) = n0 + _there.Length;
+            meta.RelayFirst = n0; meta.Relay = _there;
+            if (!_relaysLogged) { _relaysLogged = true; Log.Info($"comms: {_there.Length} data relays in the network: {string.Join(", ", _there.Select(k => Relays[k].Name))}"); }
         }
         catch (Exception ex) { meta.RelayFirst = -1; Log.Debug($"comms: relays: {ex.Message}"); }
     }

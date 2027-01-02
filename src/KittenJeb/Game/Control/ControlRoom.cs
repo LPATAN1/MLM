@@ -11,6 +11,7 @@ using KittenJeb.Game.Starfactory;
 using KittenJeb.Core.Math;
 using KittenJeb.Modules;
 using KittenJeb.Util;
+using KittenJeb.Game.Payload;
 using KSA;
 
 namespace KittenJeb.Game.Control;
@@ -222,7 +223,7 @@ internal static class ControlRoom
                 catch (Exception ex) { s.Answer = "Not done: " + ex.Message; Log.Error($"control room: '{ov.Id}' '{a[2]}'", ex); }
                 break;
             }
-            case "follow": { string[] w = what[7..].Split('|'); Follow(w[0], w[1]); break; }
+            case "follow": { string[] w = what[7..].Split('|'); Choose(w[0], w[1]); break; }
             case "poll": if (v != null) LaunchPoll.Press(v, a[1]); break;
             case "launch": if (v != null) LaunchPoll.Start(v); break;
             case "abort": if (v != null) { Log.Info($"'{v.Id}': the count stopped from mission control"); if (LaunchPoll.Running(v)) LaunchPoll.CallOff(v, false); else PadLaunch.Abort(v); } break;
@@ -254,6 +255,24 @@ internal static class ControlRoom
         Log.Info($"control room: follows {string.Join(" + ", new[] { ship, boost }.Where(s => s.Length > 0))}");
     }
 
+    /// <summary>The flight that is followed: all the mod's windows are about it while the room is open (user 01-01-2027).</summary>
+    internal static Vehicle? Subject => On ? V(_ship) ?? V(_boost) : null;
+
+    /// <summary>The player picks a flight: it takes the controls too, unless the one that has them is being flown (KSA turns and burns only the craft that is flown).</summary>
+    internal static void Choose(string ship, string boost)
+    {
+        Follow(ship, boost);
+        if (Subject is not { } v || ReferenceEquals(Program.ControlledVehicle, v)) return;
+        if (Program.ControlledVehicle is { IsDisposed: false } old && Busy(old)) { Log.Info($"control room: '{old.Id}' keeps the controls, it is being flown"); return; }
+        Log.Info($"control room: '{v.Id}' has the controls now");
+        Program.ControlledVehicle = v;
+    }
+    private static bool Busy(Vehicle v) => PadLaunch.Running(v) || RendezvousMission.Get(v) != null || VehicleControl.EngineOn(v) && VehicleControl.Throttle(v) > 0 || Autopilots.TryGet(v, out var ap) && ap is { DriverKind: not DriverKind.None };
+
+    /// <summary>Those that can be followed: not what is kept in the Gigabay, ship or booster (user 12-31: "aunque esten en los bays me salen"). On a pad, a stand or the road, at Massey's, caught or flying: yes.</summary>
+    internal static List<Craft> Followed(List<Craft> all, Func<string, bool> inBay) => all.Where(c => !inBay(c.Vehicle)).ToList();
+    private static bool InBay(string vehicle) => vehicle.Length > 0 && (Starfactory.PlantOps.Works?.PlaceOf(vehicle) >= 0 || Starfactory.PlantOps.MoveOf(vehicle) is { Hangs: true });
+
     /// <summary>All our flights: a ship and its booster are one while they stand together, and after they part until either is on the ground again. Each one's last flight names the other.</summary>
     internal static List<(string ship, string boost)> Pairs(List<Craft> all)
     {
@@ -274,7 +293,7 @@ internal static class ControlRoom
     private static Scene Shows()
     {
         Craft1 One(Side s, Vehicle? v) => new(s.There, s.Ground, s.Alt, s.Vert, s.Down, ControlCams.Seen(v));
-        return new Scene(Data.T, Data.Apart, One(Data.Ship, ControlCams.Ship), One(Data.Boost, ControlCams.Boost), Data.Test, ControlCams.CrewUp(ControlCams.Pad));
+        return new Scene(Data.T, Data.Apart, One(Data.Ship, ControlCams.Ship), One(Data.Boost, ControlCams.Boost), Data.Test, ControlCams.CrewUp(ControlCams.Pad), V(_ship) is { } bay && Payload.PayloadDeploy.IsRunning(bay));
     }
 
     private static void Read()
@@ -286,7 +305,7 @@ internal static class ControlRoom
         // every craft that is somewhere to be seen, at the stands too (user 12-28); first those on a pad, then those that fly
         static int Rank(Craft c) => c.State switch { "pad" => 0, "flight" => 1, "arms" => 2, _ => 3 };
         var out_ = Fleet.Crafts.Where(c => MissionMenu.World(c) != null).OrderBy(Rank).ThenBy(c => c.Name, StringComparer.Ordinal).ToList();
-        var pairs = Pairs(out_).OrderBy(p => Math.Min(p.ship.Length > 0 ? Rank(Fleet.Named(p.ship)!) : 9, p.boost.Length > 0 ? Rank(Fleet.Named(p.boost)!) : 9)).ToList();
+        var pairs = Pairs(Followed(out_, InBay)).OrderBy(p => Math.Min(p.ship.Length > 0 ? Rank(Fleet.Named(p.ship)!) : 9, p.boost.Length > 0 ? Rank(Fleet.Named(p.boost)!) : 9)).ToList();
         // whom to follow: whoever was chosen, with whatever is on it or left it now; if it is gone what the player flies, else the first of the list
         int mine = pairs.FindIndex(p => _ship.Length > 0 && p.ship == _ship);
         if (mine < 0) mine = pairs.FindIndex(p => _boost.Length > 0 && p.boost == _boost);
@@ -305,6 +324,7 @@ internal static class ControlRoom
         Vehicle? one = sv ?? bv;
         d.Title = string.Join(" + ", new[] { _ship, _boost }.Where(s => s.Length > 0));
         if (d.Title.Length == 0) d.Title = "STARBASE";
+        if (d.Ship.Ride is { } rm) d.Title += "  " + rm.Name.ToUpperInvariant();
         d.Flights.Clear();
         foreach (var (s, b) in pairs)
         {
@@ -331,7 +351,10 @@ internal static class ControlRoom
         d.Counting = one != null && PadLaunch.Running(one);
         bool stands = one != null && d.One.Ground && !d.Counting && !LaunchPoll.Running(one) && PadLaunch.Detect(one) && PadLaunch.Enabled(one);
         d.NoLaunch = stands ? GroundOps.WhyNoLaunch(one!) : "";
+        if (stands && RendezvousLaunch.LaunchOf(one!)) d.NoLaunch = "it waits for its moment: " + RendezvousLaunch.Status;
         d.CanLaunch = stands && d.NoLaunch.Length == 0;
+        d.ToDepot = one != null && RendezvousLaunch.ToDepot(one);
+        d.Stop = sv == null ? null : CraftOrders.StopOf(RendezvousLaunch.LaunchOf(sv) ? RendezvousLaunch.Status : null, RendezvousMission.Get(sv)?.Status, Autopilots.TryGet(sv, out var climb) && climb is { DriverKind: DriverKind.Ascent });
         if (one != null && LaunchPoll.Seen(one) is { } poll)
         {
             d.Rows.AddRange(poll.Rows); d.Buttons.AddRange(poll.Buttons); d.Dots.AddRange(poll.Dots); d.Dots2.AddRange(poll.Dots2);
@@ -440,7 +463,8 @@ internal static class ControlRoom
     /// <summary>What the telemetry shows beyond the flight's own numbers.</summary>
     private static void More(Side s, Vehicle v)
     {
-        var tanks = v.Parts.Modules.Get<Tank>().ToArray().Where(t => t.FullPart.Template.Id is var id && !id.StartsWith("KJGSE_", StringComparison.Ordinal) && id.StartsWith("KJV3_BOOSTER", StringComparison.Ordinal) == s.Booster).ToArray();
+        var hers = PropTransfer.Hers(v, s.Kind == "depot", out _);
+        var tanks = v.Parts.Own<Tank>().ToArray().Where(t => t.FullPart.Template.Id is var id && !id.StartsWith("KJGSE_", StringComparison.Ordinal) && id.StartsWith("KJV3_BOOSTER", StringComparison.Ordinal) == s.Booster && (hers == null || hers(t.FullPart))).ToArray();
         (s.Lox, s.Ch4, s.LoxT, s.Ch4T) = PropTransfer.Load(v, tanks);
         s.Thrust = s.Burns ? PadLaunch.Thrust(v).thrust : 0;
         s.Pitch = 90; s.Mach = double.NaN; s.Q = 0;
@@ -464,10 +488,12 @@ internal static class ControlRoom
         if (v == null) { s.Dots.Clear(); s.Burns = false; s.Orders.Clear(); s.Call = null; return; }
         Hud.FlightHud.Info i = Hud.FlightHud.Of(v);
         s.Ground = i.Ground || GroundHold.Is(v); s.Speed = s.Ground ? 0 : i.Speed; s.Alt = s.Ground ? 0 : i.Alt; s.Vert = s.Ground ? 0 : i.Vertical; s.Throttle = i.Throttle;
+        bool waits = KindOf(name) == "depot";          // docked: the depot's page is about the depot, the ship's about the ship
+        if (waits) Hud.FlightHud.Propellant(v, i, true);
         s.Prop = s.Booster ? i.Booster : i.Ship; s.PropT = i.PropT; s.Ap = i.Ap; s.Pe = i.Pe; s.Say = i.Status.Length > 0 ? i.Status : i.Situation; s.Where = i.Situation;
         s.Caught = Fleet.Named(name)?.State == "arms";
         // each its own engines: while they fly together the ship's do not burn
-        if (s.Booster) EngineModes.Dots(v, i.EnginesOn, s.Dots); else EngineModes.ShipDots(v, i.EnginesOn, s.Dots);
+        if (s.Booster) EngineModes.Dots(v, i.EnginesOn, s.Dots); else EngineModes.ShipDots(v, i.EnginesOn, s.Dots, waits);
         s.Engines = s.Dots.Count; s.Lit = s.Dots.Count(q => q.State == 2); s.Burns = i.EnginesOn && s.Lit > 0;
         if (!s.Burns) s.Throttle = 0;
         s.Kind = s.Booster ? "booster" : KindOf(name);
@@ -494,6 +520,20 @@ internal static class ControlRoom
         s.Call = Autopilots.TryGet(v, out var ap) && ap != null && StarshipControl.IsBooster(v) == s.Booster ? ap.Landing.Called() : null;
         s.Sats = s.Booster ? 0 : Starlink.Count(v);
         s.Rack = CraftOrders.Rack(v, s.Sats);
+        s.Ride = s.Booster ? null : RideOf(v);
+    }
+    /// <summary>The rideshare column aboard, null: there is none.</summary>
+    private static RideView? RideOf(Vehicle v)
+    {
+        if (Rideshare.RideOps.Column(v) is not { } col || Rideshare.RideOps.Aboard(v) is not { } r) return null;
+        int k = Rideshare.RideOps.KindOf(col), levels = Rideshare.RideClock.Col(k).Levels, n = Rideshare.RideClock.Count(k); double t = Rideshare.RideOps.Clock(col); int gone = Rideshare.RideClock.Out(k, t);
+        var there = new bool[n];
+        for (int i = 0; i < n; i++) { var (f, l, _) = Rideshare.RideClock.Nth(k, i); there[f * levels + l] = i >= gone; }
+        double turned = Rideshare.RideClock.Angle(k, t);
+        Contract? c = Money.On ? Money.S.Contracts.Find(q => q.Kind == Contracts.Ride && q.What == r.Name && q.State is "active" or "done" && q.What == r.Name) : null;
+        var (home, last) = Rideshare.RideOps.Homes(r.N);
+        return new RideView(r.Name, Rideshare.RideBook.Client(r), r.Orbit, k, there, (int)Math.Round(-turned / 60) % 6, turned, c?.Reward ?? 0, c?.State == "done", Payload.PayloadDeploy.Held(v), Payload.PayloadDeploy.IsRunning(v), gone, home,
+            gone > 0 && home < gone ? Dur.Of(last - KsaBridge.Now) : "");
     }
     private static int Near(Vehicle v)
     {

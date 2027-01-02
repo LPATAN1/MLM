@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using KittenJeb.Modules;
 using KittenJeb.Util;
+using KittenJeb.Game.Payload;
 using KSA;
 
 namespace KittenJeb.Game;
@@ -111,7 +112,7 @@ internal static class HlsSolar
     /// <summary>A landing-ring thruster is lit.</summary>
     private static bool RingOn(Vehicle v)
     {
-        var span = v.Parts.Modules.Get<EngineController>();
+        var span = v.Parts.Own<EngineController>();
         for (int i = 0; i < span.Length; i++) if (span[i].IsActive && HlsRing.IsRing(span[i])) return true;
         return false;
     }
@@ -158,7 +159,7 @@ internal static class HlsSolar
 
     private static bool AnyEngineOn(Vehicle v)
     {
-        var span = v.Parts.Modules.Get<EngineController>();
+        var span = v.Parts.Own<EngineController>();
         for (int i = 0; i < span.Length; i++)
             if (span[i].IsActive) return true;
         return false;
@@ -189,7 +190,7 @@ internal static class HlsSolar
                 if (!LandWaiting(v, StowBeforeBrakeS)) Retract(v, "the deorbit is coming");
                 return;
             }
-            var span = v.Parts.Modules.Get<EngineController>();
+            var span = v.Parts.Own<EngineController>();
             int n = 0;
             for (int i = 0; i < span.Length; i++)
             {

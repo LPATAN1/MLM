@@ -69,13 +69,18 @@ public sealed class ManeuverLogic
     // 0.25 s here was 6.8 m/s on the light ship: Hcc2 ended before the engines lit (no throttle in its whole CSV)
     private const double SaveRcsTailSeconds = 0.05;
 
+    /// <summary>A burn up to this (m/s) is a push of the RCS with the ship as it stands: no turn, no engine (436; user 02-01-2027: "por que no usa los propios rcs si es un empujon tan simple"). 0: always the engines.</summary>
+    public double PushMost { get; set; }
+    private const double PushSeconds = 90, PushLook = 8;
+    private bool _pushFailed, _pushing; private double _pushLook, _pushWas, _pushSign = 1; private Vec3 _pushHold;
+
     private bool _burnStarted;
     private double _rcsSince = double.NaN;
 
     public void Reset()
     {
         State = ManeuverState.Idle;
-        _burnStarted = false;
+        _burnStarted = _pushFailed = _pushing = false; _pushSign = 1; _pushHold = Vec3.Zero;
         _rcsSince = double.NaN;
         Status = "";
     }
@@ -96,7 +101,11 @@ public sealed class ManeuverLogic
             return GuidanceCommand.Point(dvTarget.LengthSquared > 0 ? dvTarget.Normalized() : s.ThrustAxis);
         }
 
-        Vec3 dir = dvToGo.Normalized();
+        if (!_burnStarted && !_pushFailed && Push(s, dvToGo, dvTarget, timeToNode) is { } push) return push;
+
+        // until the engines light it aims at the burn as it was asked: the jets of the turn push the ship about, and aimed at what is left of a burn of 1.6 m/s it ran after
+        // its own pushes (436; S93 02-01-2027 02:10: 28 deg/s, 165 s and 17 t of propellant)
+        Vec3 dir = _burnStarted || dvTarget.LengthSquared < 1e-12 || timeToNode - BurnTimeEstimate * 0.5 <= 0 ? dvToGo.Normalized() : dvTarget.Normalized();
         double err = Vec3.Angle(s.ThrustAxis, dir) * MathUtil.Rad2Deg;
         double timeToIgnition = timeToNode - BurnTimeEstimate * 0.5;
 
@@ -168,6 +177,26 @@ public sealed class ManeuverLogic
         _burnStarted = true;
         Status = string.Create(CultureInfo.InvariantCulture, $"Burning: {dv:0.0} m/s to go, {BurnTime(dv, s):0.0} s");
         return GuidanceCommand.Burn(dir, thr);
+    }
+
+    /// <summary>The whole burn with the RCS, the nose where it is. Null: it is for the engines (too big, no jets, or they do not move it).</summary>
+    private GuidanceCommand? Push(in VehicleState s, Vec3 dvToGo, Vec3 dvTarget, double timeToNode)
+    {
+        double a = System.Math.Min(s.RcsAxialAccel, s.RcsLateralAccel), dv = dvToGo.Length; if (!(PushMost > 0) || dvTarget.Length > PushMost || !(a > 0)) return null;
+        double take = dv / a; if (!_pushing && take > PushSeconds) return null; if (_pushHold.LengthSquared < 0.5) _pushHold = s.ThrustAxis;
+        var hold = GuidanceCommand.Point(_pushHold); BurnTimeEstimate = take;
+        if (!_pushing && timeToNode > take / 2)
+        {
+            WarpFor = timeToNode - take / 2; State = ManeuverState.Waiting; Status = string.Create(CultureInfo.InvariantCulture, $"Waiting: RCS push in {WarpFor:0} s, {dv:0.00} m/s, no turn"); return hold;
+        }
+        if (!_pushing) { _pushing = true; _pushLook = s.Time; _pushWas = dv; }
+        else if (s.Time - _pushLook > PushLook)
+        {
+            // it must be getting less: the other way round once, and then the engines
+            if (dv > _pushWas - 0.1 * a * PushLook) { if (_pushSign > 0 && dv > _pushWas + 0.1 * a * PushLook) _pushSign = -1; else { _pushFailed = true; _pushing = false; return null; } }
+            _pushLook = s.Time; _pushWas = dv;
+        }
+        State = ManeuverState.Burning; Status = string.Create(CultureInfo.InvariantCulture, $"RCS push: {dv:0.00} m/s to go"); hold.Translate = dvToGo.Normalized() * _pushSign; return hold;
     }
 
     /// <summary>Burn duration from the rocket equation (accounts for mass loss).</summary>

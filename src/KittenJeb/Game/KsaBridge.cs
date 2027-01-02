@@ -4,6 +4,7 @@ using Brutal.Numerics;
 using KittenJeb.Core.Guidance;
 using KittenJeb.Core.Math;
 using KittenJeb.Core.Physics;
+using KittenJeb.Game.Payload;
 using KSA;
 using KSA.Rendering.Water.Data;
 
@@ -396,7 +397,7 @@ internal static class KsaBridge
         double best = 0;
         try
         {
-            foreach (Tank t in vehicle.Parts.Modules.Get<Tank>())
+            foreach (Tank t in vehicle.Parts.Own<Tank>())
                 if (TankTemplate != null && TankTemplate(t) is CylindricalTankTemplate c)
                     best = System.Math.Max(best, 2 * (double)c.OuterRadius);
         }
@@ -532,6 +533,24 @@ internal static class KsaBridge
             return false;
         }
     }
+
+    private sealed class Stood { public double At = double.NegativeInfinity, Wall = double.NegativeInfinity; }
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Vehicle, Stood> StoodAt = new();
+
+    /// <summary>
+    /// It stands there, for whatever acts on a ship that has LEFT the ground (shuts its bay, takes its lift in). A ship on its own legs hangs from their springs and KSA sees no contact at all; the springs'
+    /// own flag goes off for a moment each time it is parked for a warp or woken from it (S93 on Mars, 01-01-2027: in one such moment the lift went home with four StarAnts on it). So: on the ground
+    /// a moment ago and not moving is on the ground.
+    /// </summary>
+    public static bool Stands(Vehicle v)
+    {
+        Stood s = StoodAt.GetOrCreateValue(v);
+        double now = Now, wall = Environment.TickCount64 / 1000.0;
+        if (OnGround(v)) { s.At = now; s.Wall = wall; return true; }
+        try { return Stands(now - s.At, wall - s.Wall, v.GetSurfaceSpeed()); } catch { return false; }
+    }
+    /// <summary>Since it was last seen on the ground (s of the game, s of the clock) and its speed over it (m/s).</summary>
+    internal static bool Stands(double since, double wall, double speed) => since >= 0 && (speed < 1 && (since < 10 || wall < 3) || speed < 3 && since < 1.5);          // (a hop on its springs is no take-off: 428)
 
     /// <summary>Really in the water: ocean flag AND the lowest point below sea level.</summary>
     private static bool FloatingInOcean(Vehicle vehicle)
@@ -764,7 +783,7 @@ internal static class KsaBridge
     /// <summary>True when there is any engine (active or not yet staged) on the vehicle.</summary>
     public static int EngineCount(Vehicle vehicle)
     {
-        try { return vehicle.Parts.Modules.Get<EngineController>().Length; }
+        try { return vehicle.Parts.Own<EngineController>().Length; }
         catch { return 0; }
     }
 
@@ -802,7 +821,7 @@ internal static class KsaBridge
             for (int i = 0; i < seqs.Length; i++)
             {
                 Sequence s = seqs[i];
-                if (s.Activated || s.Parts.IsEmpty) continue;
+                if (s.Activated || s.Parts.IsEmpty || Payload.PayloadBay.Hers(vehicle, s)) continue;
                 foreach (Part p in s.Parts)
                     if (p.SubtreeModules.Get<Decoupler>().Length > 0) return true;
                 return false;
@@ -822,7 +841,7 @@ internal static class KsaBridge
             for (int i = 0; i < seqs.Length; i++)
             {
                 Sequence s = seqs[i];
-                if (s.Activated || s.Parts.IsEmpty) continue;
+                if (s.Activated || s.Parts.IsEmpty || Payload.PayloadBay.Hers(vehicle, s)) continue;
                 bool engines = false;
                 foreach (Part p in s.Parts)
                 {
@@ -845,7 +864,7 @@ internal static class KsaBridge
         bool outerActive = false;
         try
         {
-            var span = vehicle.Parts.Modules.Get<EngineController>();
+            var span = vehicle.Parts.Own<EngineController>();
             for (int i = 0; i < span.Length; i++)
             {
                 EngineController c = span[i];
@@ -869,7 +888,7 @@ internal static class KsaBridge
         int n = 0;
         try
         {
-            var span = vehicle.Parts.Modules.Get<EngineController>();
+            var span = vehicle.Parts.Own<EngineController>();
             for (int i = 0; i < span.Length; i++)
             {
                 if (!span[i].IsActive) continue;
@@ -890,7 +909,7 @@ internal static class KsaBridge
         int n = 0;
         try
         {
-            var span = vehicle.Parts.Modules.Get<EngineController>();
+            var span = vehicle.Parts.Own<EngineController>();
             for (int i = 0; i < span.Length; i++)
             {
                 EngineController c = span[i];
@@ -906,6 +925,24 @@ internal static class KsaBridge
         return n;
     }
 
+    /// <summary>What the vacuum engines that still work give and eat in space, lit or not.</summary>
+    public static (double thrust, double flow) VacuumEngines(Vehicle vehicle)
+    {
+        double f = 0, m = 0;
+        try
+        {
+            var span = vehicle.Parts.Own<EngineController>();
+            for (int i = 0; i < span.Length; i++)
+            {
+                string id = (span[i].TemplateId ?? "").ToUpperInvariant();
+                if (!(id.Contains("_VAC") || id.Contains("R1V") || id.Contains("RVAC")) || EngineModes.Dead(span[i])) continue;
+                f += span[i].VacuumData.ThrustMax.Length(); m += span[i].VacuumData.MassFlowRateMax;
+            }
+        }
+        catch (Exception ex) { Util.Log.Debug($"vacuum engines: {ex.Message}"); }
+        return (f, m);
+    }
+
     /// <summary>Vacuum engines (Raptor Vacuum & co: controller ids with _VAC / R1V / RVAC) on or off - a Starship
     /// lands on its sea-level engines only.</summary>
     public static int SetVacuumEngines(Vehicle vehicle, bool on)
@@ -913,7 +950,7 @@ internal static class KsaBridge
         int n = 0;
         try
         {
-            var span = vehicle.Parts.Modules.Get<EngineController>();
+            var span = vehicle.Parts.Own<EngineController>();
             for (int i = 0; i < span.Length; i++)
             {
                 EngineController c = span[i];
@@ -938,7 +975,7 @@ internal static class KsaBridge
         int n = 0;
         try
         {
-            var span = vehicle.Parts.Modules.Get<EngineController>();
+            var span = vehicle.Parts.Own<EngineController>();
             for (int i = 0; i < span.Length; i++)
             {
                 EngineController c = span[i];
@@ -961,7 +998,7 @@ internal static class KsaBridge
         int n = 0;
         try
         {
-            var span = vehicle.Parts.Modules.Get<EngineController>();
+            var span = vehicle.Parts.Own<EngineController>();
             for (int i = 0; i < span.Length; i++) if (span[i].IsActive) n++;
         }
         catch { }

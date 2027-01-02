@@ -63,7 +63,7 @@ internal static class SciPlace
     public static int DefaultTip(Kind k) => IsTool(k) ? 1 : 0;
 
     /// <summary>A carried model's box in its own frame (m), measured from the models (tools/hls/props_glb, 12-16); the cases with their lid shut.</summary>
-    private static (double3 lo, double3 hi) Model(Kind k) => k switch
+    internal static (double3 lo, double3 hi) Model(Kind k) => k switch
     {
         Kind.Cart => (new(-0.50, -0.72, 0), new(0.50, 0.61, 0.62)),
         Kind.Station => (new(-0.266, -0.211, 0), new(0.266, 0.185, 0.320)),

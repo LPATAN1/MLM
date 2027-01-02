@@ -26,6 +26,8 @@ internal static partial class GameHud
     private static List<Goal> Goals()
     {
         Action Build(string cat) => () => { _open = cat; _research = false; };
+        // (428: on Mars, its own: the way home. It asked there for the Moon's refinery and drill)
+        if (OnMars) return MarsBase.MarsGoals.Steps(MarsBase.MarsGoals.Read("Mars")).Select(m => new Goal(m.Title, m.Hint, m.Have, m.Need, m.Build.Length > 0 ? Build(m.Build) : null)).ToList();
         Action Res(string id = "") => () => { _research = true; if (ResearchTree.All.TryGetValue(id, out ResearchNode? n)) { _rSel = id; _rBranch = n.Branch; } };
         int zones(ZoneKind k) => Sites.Count(s => s.Kind == "zone" && s.Zone == k && s.Complete);
         // 12-24: the better ones count too (a colony with towers or a reactor was asked for four small arrays)
@@ -100,7 +102,7 @@ internal static partial class GameHud
     private static string _goalsJust = "";
     private static double _goalsJustAt;
     private static readonly HashSet<string> _goalsDone = new();
-    private static bool _goalsInit;
+    private static bool _goalsInit, _goalsMars;
 
     /// <summary>The OBJECTIVES panel under the RESEARCH button: the next three, the one just done ticked for a few seconds.</summary>
     private static bool GoalsPanel(IGameViewport vp, ImDrawListPtr dl)
@@ -108,6 +110,7 @@ internal static partial class GameHud
         if (!Rects.TryGetValue(PResources, out var rr)) return false;
         var all = Goals();
         double wall = Environment.TickCount64 / 1000.0;
+        if (_goalsMars != OnMars) { _goalsMars = OnMars; _goalsInit = false; }          // another world, other goals: what was done there is no news
         // the ones already done when the colony is loaded: ticked quietly; the ones done from then on: announced
         foreach (Goal g in all.Where(x => x.Have >= x.Need))
             if (_goalsDone.Add(g.Title) && _goalsInit) { _goalsJust = g.Title; _goalsJustAt = wall; BaseUi.Say($"OBJECTIVE DONE: {g.Title}"); }
@@ -121,7 +124,7 @@ internal static partial class GameHud
         _goalsRect = (a, b);
         Glass(dl, a, b, 10, RRun);
         bool over = In(a, b);
-        Header(dl, a, b, "OBJECTIVES", RRun, "star", $"{doneN}/{all.Count}", 12, 28);
+        Header(dl, a, b, OnMars ? "MARS: THE WAY HOME" : "OBJECTIVES", RRun, "star", $"{doneN}/{all.Count}", 12, 28);
         float y = a.Y + 32;
         if (wall - _goalsJustAt < 6 && _goalsJust.Length > 0)
         {
@@ -195,6 +198,11 @@ internal static partial class GameHud
         "drill_t1" => new[] { ("POWER", "-15 kW", Warn), ("ORE", "500 kg/h", Good), ("NEEDS", "a core hole", Teal) },
         "drill_t2" => new[] { ("POWER", "-260 kW", Warn), ("ORE", "24 t/h", Good), ("NEEDS", "a core hole", Teal) },
         "splitter" => new[] { ("POWER", "-50 to 400 kW", Warn), ("MAKES", "O2 and H2", Good) },
+        MarsBase.MarsWorks.FarmId => new[] { ("POWER", "-20 MW a line, spare", Warn), ("MAKES", "96 t a day a line, 3 lines", Good), ("NEEDS", "13 modules, 4 more a line", Teal) },
+        "mars_plant" => new[] { ("POWER", "-0.25 to 2.5 MW spare", Warn), ("MAKES", "1 to 9 t a day", Good), ("NEEDS", "5 units from Earth", Teal) },
+        "mars_sqd" => new[] { ("POWER", "-1.5 to 25 kW", Warn), ("FILLS", "any ship V3", Good), ("FROM", "the Earth", Muted) },
+        "mars_pad" => new[] { ("NEEDS", "only robots", Good), ("DECK", "28 m", Teal) },
+        "mars_rtg" => new[] { ("POWER", "+2.4 kW steady", Good), ("FROM", "the Earth", Muted) },
         "asm_prospector" => new[] { ("MAPS", "ice and ores", Good), ("BATTERY", "6 kWh + sun", Teal) },
         "asm_excavator" => new[] { ("CARRIES", "90 kg", Good), ("BATTERY", "8 kWh", Warn) },
         "asm_truck" => new[] { ("CARRIES", "20 t", Good), ("NEEDS", "a big digger or drill T2", Teal) },

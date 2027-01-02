@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using Brutal.Numerics;
 using HarmonyLib;
+using KittenJeb.Game.MarsBase;
 using KittenJeb.Util;
 using System.Collections.Generic;
 using KSA.Deformation;
@@ -20,10 +21,11 @@ internal static class CargoLift
         return null;
     }
 
-    public static bool Has(Vehicle v) => Find(v) != null;
+    public static bool Has(Vehicle v) => Find(v) != null || MarsLift.Has(v);          // (01-01: the Martian V3 Cargo's lift goes by the same clock)
 
     public static double Time(Vehicle v)
     {
+        if (MarsLift.Has(v)) return MarsLift.Of(v).T;
         var a = Find(v);
         if (a == null) return 0;
         if (v.Parts.States.TryGetTypeList(out ModuleStateful<KeyframeAnimationModule, KeyframeAnimationModule.State, EmptyStruct, EmptyStruct>.StateList al))
@@ -31,19 +33,76 @@ internal static class CargoLift
         return a.TimeGoal;
     }
 
-    public static double Goal(Vehicle v) => Find(v)?.TimeGoal ?? 0;
+    public static double Goal(Vehicle v) => MarsLift.Has(v) ? MarsLift.Of(v).Goal : Find(v)?.TimeGoal ?? 0;
 
     public static bool Moving(Vehicle v) => System.Math.Abs(Goal(v) - Time(v)) > 1e-2;
 
     public static void GoTo(Vehicle v, double t)
     {
+        if (t < Time(v) - 0.01 && Time(v) >= CargoLiftGeo.Lowered - 0.01)
+        {
+            if (Rover.RoverCargo.On(v)) { UI.MainWindow.Notify("The rover is on the lift: drive it off first"); return; }
+            if (Occupied(v) is { Length: > 0 } who) { UI.MainWindow.Notify($"{who} is still on the lift"); return; }
+        }
+        if (t > CargoLiftGeo.ArmsOut + 0.01 && Math.Abs(Time(v) - CargoLiftGeo.ArmsOut) < 0.02 && Of(v).Auto == Auto.None && Below(v) is { Length: > 0 } low) { UI.MainWindow.Notify($"{low} is where the lift comes down"); return; }
+        Move(v, t);
+    }
+
+    private static void Move(Vehicle v, double t)
+    {
+        if (MarsLift.Has(v)) { MarsLift.GoTo(v, t); return; }
         if (Find(v) is { } a) a.TimeGoal = (float)System.Math.Clamp(t, 0, CargoLiftGeo.End);
     }
 
     public static void Stop(Vehicle v) => GoTo(v, Time(v));
 
+    /// <summary>Who is on the platform or its ramps, down on the ground: a crate, a StarAnt, a rover. "": nobody, it can go up.</summary>
+    public static string Occupied(Vehicle ship)
+    {
+        if (_floors.FirstOrDefault(x => x.Ship == ship && x.Down) is not Floor f || Universe.CurrentSystem == null) return "";
+        foreach (Vehicle k in Universe.CurrentSystem.All.OfType<Vehicle>())
+            if (On(f, k, RampRun) && StarAntCarry.OfAnt(k)?.Boarding != true) return k.Id;
+        if (Of(ship) is { OffCrate: { } c, OffStep: < 3 }) return c;          // its team has it and is not past the ramps yet
+        return "";
+    }
+
+    /// <summary>By itself: first the arms out, then down only with nobody under it. True: it is past that.</summary>
+    private static bool Descends(Vehicle v, Lift l, bool moving, string text)
+    {
+        if (Time(v) > CargoLiftGeo.ArmsOut + 0.01 || Goal(v) >= CargoLiftGeo.End - 0.01) return true;
+        if (moving) return false;
+        if (Time(v) < CargoLiftGeo.ArmsOut - 0.01) { GoTo(v, CargoLiftGeo.ArmsOut); return false; }          // (stopped by hand)
+        string below = Below(v);
+        l.Text = below.Length > 0 ? $"waiting: {below} is where the lift comes down" : text;
+        if (below.Length == 0) GoTo(v, CargoLiftGeo.End);
+        return false;
+    }
+
+    /// <summary>Who stands where the platform comes down. "": nobody.</summary>
+    private static string Below(Vehicle ship)
+    {
+        if (_floors.FirstOrDefault(x => x.Ship == ship) is not Floor f || f.Down || Universe.CurrentSystem == null) return "";
+        string crate = "";
+        foreach (Vehicle k in Universe.CurrentSystem.All.OfType<Vehicle>())
+        {
+            if (!On(f, k, 0.9)) continue;
+            if (!StarAnt.Is(k) || StarAntCarry.OfAnt(k) != null) { crate = k.Id; continue; }
+            if (crate.Length == 0) crate = k.Id;
+            if (StarAnt.OrderOf(k) == null) StarAnt.Order(k, StarAnt.CcfOf(k) + f.Z * (PlatHalfZ + RampRun + 5));          // a free unit steps aside by itself
+        }
+        return crate;
+    }
+
+    private static bool On(Floor f, Vehicle k, double more)
+    {
+        if (k is KittenEva || k.IsDisposed || !(IsCrate(k) || StarAnt.Is(k) || Rover.RoverOps.Is(k))) return false;
+        double3 d = StarAnt.CcfOf(k) - f.Centre;
+        double z = double3.Dot(d, f.Z), half = IsCrate(k) ? 1.0 : 0.5;          // past the ramp's end by its own half
+        return d.Length() < 90 && Math.Abs(double3.Dot(d, f.Y)) < PlatHalfY + (f.NoSides ? 0.3 : more) + half && z > -PlatHalfZ - half && z < PlatHalfZ + more + half;
+    }
+
     /// <summary>Metres the platform is below its height on the arms.</summary>
-    public static double Down(Vehicle v) =>
+    public static double Down(Vehicle v) => MarsLift.Has(v) ? MarsLift.Down(MarsLift.Of(v)) :
         CargoLiftGeo.Drop * System.Math.Clamp((Time(v) - CargoLiftGeo.ArmsOut) / (CargoLiftGeo.Lowered - CargoLiftGeo.ArmsOut), 0, 1);
 
     // ------------------------------------------------------------------ the platform as ground for the StarAnts (it has no collider: they stand on what StarAnt.Step reads)
@@ -51,7 +110,7 @@ internal static class CargoLift
     {
         public double3 Centre, Y, Z, Up;
         public double GroundR, TopH;
-        public bool Down, Ramps;
+        public bool Down, Ramps, NoSides, NoBack;          // NoBack: no ramp at the ship's side (the Martian one: the hull is there)
         public Vehicle Ship = null!;
     }
 
@@ -69,7 +128,8 @@ internal static class CargoLift
             double3 d = ccf - f.Centre;
             double y = Math.Abs(double3.Dot(d, f.Y)), z = Math.Abs(double3.Dot(d, f.Z));
             if (y <= PlatHalfY && z <= PlatHalfZ) { height = f.GroundR + f.TopH; return true; }
-            if (!f.Ramps) continue;
+            if (!f.Ramps || f.NoBack && double3.Dot(d, f.Z) < -PlatHalfZ) continue;
+            if (f.NoSides && y > PlatHalfY) continue;
             double over = Math.Max(y - PlatHalfY, z - PlatHalfZ);
             if (over > 0 && over < RampRun && Math.Min(y - PlatHalfY, z - PlatHalfZ) <= 0) { height = f.GroundR + f.TopH * (1 - over / RampRun); return true; }
         }
@@ -103,6 +163,33 @@ internal static class CargoLift
         return null;
     }
 
+    internal const double PlatY = PlatHalfY, PlatZ = PlatHalfZ;
+
+    /// <summary>Where this ship's platform is, or will be once down: its middle on the ground, along it, and out away from the ship. sides: it has ramps there too.</summary>
+    public static bool LandingSpot(Vehicle v, out double3 mid, out double3 y, out double3 z, out bool sides)
+    {
+        sides = !(MarsLift.Has(v) && MarsLegs.Has(v));
+        if (PlatformPose(v, out mid, out y, out z, out _)) return true;
+        y = z = default;
+        if (!Has(v) || v.Parent is not Celestial) return false;
+        doubleQuat q = StarAnt.Body2Ccf(v);
+        double3 at = new(0, 0, CargoLiftGeo.OutZ), ya = new(0, 1, 0), za = new(0, 0, 1);
+        if (MarsLift.KitOf(v) is { } kit) (at, ya, za) = MarsLift.Spot(kit.PositionVehicleAsmb, kit.Asmb2VehicleAsmb, MarsLegs.Has(v));
+        mid = StarAnt.CcfOf(v) + (at - v.CenterOfMassAsmb).Transform(q); y = ya.Transform(q); z = za.Transform(q);
+        return true;
+    }
+
+    /// <summary>On a platform, the way its loads lie along it, the nearer of the two to this one. Null off the platforms.</summary>
+    public static double3? AlongPlatform(double3 ccf, double3 y)
+    {
+        foreach (Floor f in _floors)
+        {
+            double3 d = ccf - f.Centre;
+            if (Math.Abs(double3.Dot(d, f.Y)) <= PlatHalfY && Math.Abs(double3.Dot(d, f.Z)) <= PlatHalfZ) return double3.Dot(f.Y, y) >= 0 ? f.Y : -f.Y;
+        }
+        return null;
+    }
+
     private static void UpdateFloors()
     {
         var list = new List<Floor>();
@@ -117,17 +204,11 @@ internal static class CargoLift
                 // where the clip has really put it: the subpart's origin is the middle of its floor (tools/hls/build_cargo.py)
                 double3 inAsmb = default;
                 bool found = false;
-                foreach (Part p in v.Parts.Parts)
+                if (PlatformMatrix(v) is double4x4 m)
                 {
-                    foreach (Part sp in p.SubParts)
-                        if (sp.Id == CargoLiftGeo.Nose + "_Platform1")
-                        {
-                            double4x4 m = sp.ComputeMatrixAsmb2VehicleAsmb();
-                            inAsmb = new double3(m.M41, m.M42, m.M43);
-                            found = true;
-                            break;
-                        }
-                    if (found) break;
+                    inAsmb = new double3(m.M41, m.M42, m.M43);
+                    found = true;
+                    if (MarsLift.Has(v)) { y = new double3(m.M21, m.M22, m.M23).Transform(q); z = new double3(m.M31, m.M32, m.M33).Transform(q); }          // its doors look the other way
                 }
                 if (!found)
                 {
@@ -140,7 +221,7 @@ internal static class CargoLift
                 bool ramps = t >= CargoLiftGeo.End - 0.5;
                 list.Add(new Floor
                 {
-                    Centre = centre, Y = y, Z = z, Up = x, GroundR = terrain, TopH = r - c.MeanRadius - terrain, Ramps = ramps, Ship = v, Down = t >= CargoLiftGeo.Lowered - 0.01,
+                    Centre = centre, Y = y, Z = z, Up = x, GroundR = terrain, TopH = r - c.MeanRadius - terrain, Ramps = ramps, Ship = v, Down = t >= CargoLiftGeo.Lowered - 0.01, NoBack = MarsLift.Has(v), NoSides = MarsLift.Has(v) && MarsLegs.Has(v),
                 });
                 if (ramps && !_floorLogged)
                 {
@@ -152,7 +233,7 @@ internal static class CargoLift
     }
 
     // ------------------------------------------------------------------ the whole unloading and taking back, by itself (user 11-05)
-    private enum Auto { None, Fetch, Lowering, Back, Riders, Raising }
+    private enum Auto { None, Fetch, Lowering, Back, Riders, Raising, Clearing }          // (saved by number: new ones at the end)
 
     /// <summary>What one cargo ship has left aboard and what its lift is doing. 12-24 (user: "imaginate que tengo 20 HLS 20 Cargo en una base"): it was one for
     /// the whole game - with the first ship's crates on the ground, a second one had "nothing left aboard".</summary>
@@ -169,11 +250,14 @@ internal static class CargoLift
         public double CheckAt;
         public bool Picked, Fetching;
         public float BaseKg;
+        public bool Loaded;                            // back from a save: its weight is still to be put right (Update), its height to be looked at
+        public double SunkAt = double.NaN;
         // the crate its units are taking off the lift by themselves
         public string? OffCrate;
         public readonly List<string> OffAnts = new();
         public int OffStep;
         public double OffSince;
+        public int OffTries;
     }
 
     private static System.Runtime.CompilerServices.ConditionalWeakTable<Vehicle, Lift> _lifts = new();
@@ -203,14 +287,14 @@ internal static class CargoLift
     public static string Unload(Vehicle v)
     {
         Lift l = Of(v);
-        if (!KsaBridge.OnGround(v)) return "only once landed";
+        if (!KsaBridge.Stands(v)) return "only once landed";
         if (l.Auto != Auto.None) return "busy: " + l.Text;
         if (CratesOut(v) >= 2 && AntsAboard(v) == 0) return "nothing left aboard";
-        if (!OnPlatform(v) && CratesOut(v) < 2 && !CanFetch(v))
+        // (426: also with both places empty: after a rover alone its StarAnts came out under it)
+        if (!OnPlatform(v) && (CratesOut(v) < 2 ? !CanFetch(v) : Occupied(v).Length > 0))
         {
-            GoTo(v, CargoLiftGeo.DoorsOpen);
-            l.Auto = Auto.Fetch;
-            l.Text = "platform going in for the next crate";
+            l.Auto = Auto.Clearing;
+            l.Text = "waiting for the lift to be clear";
             return "";
         }
         l.Auto = Auto.Fetch;
@@ -225,6 +309,7 @@ internal static class CargoLift
     {
         Lift l = Of(v);
         if (l.Auto != Auto.Riders) return;
+        if (Rover.RoverCargo.On(v)) { UI.MainWindow.Notify("The rover is on the lift: drive it off first"); return; }
         // aboard from here, as they come down (user 11-06: no warp while four vehicles rode the lift up): the platform's own model of them goes up with it, at the lift's warp
         if (StarAntCarry.BoardingOf(v) is { } riders) StarAntCarry.EndBoarding(riders);
         foreach (Vehicle u in l.Boarding)
@@ -235,7 +320,7 @@ internal static class CargoLift
             }
         l.Boarding.Clear();
         Log.Info($"'{v.Id}': {l.Ants} StarAnt(s) aboard, going up");
-        GoTo(v, CargoLiftGeo.ArmsOut);
+        Move(v, CargoLiftGeo.ArmsOut);
         l.Auto = Auto.Raising;
         l.Text = "taking them up";
     }
@@ -249,7 +334,7 @@ internal static class CargoLift
                 centre = f.Centre;
                 y = f.Y;
                 z = f.Z;
-                halfY = PlatHalfY + (f.Ramps ? RampRun : 0);
+                halfY = PlatHalfY + (f.Ramps && !f.NoSides ? RampRun : 0);
                 halfZ = PlatHalfZ + (f.Ramps ? RampRun : 0);
                 return true;
             }
@@ -272,7 +357,7 @@ internal static class CargoLift
         l.Boarding.AddRange(list);
         l.Auto = Auto.Back;
         l.Text = "lift going down for the units";
-        GoTo(v, CargoLiftGeo.End);
+        GoTo(v, Time(v) > CargoLiftGeo.ArmsOut + 0.01 ? CargoLiftGeo.End : CargoLiftGeo.ArmsOut);
         return "";
     }
 
@@ -287,16 +372,24 @@ internal static class CargoLift
         bool moving = Moving(v);
         switch (l.Auto)
         {
+            case Auto.Clearing:
+                // the next crate: the platform goes in for it once the last thing is off it, never before (user 01-01-2027: "ni se espera a que salgan los Starant")
+                if (Occupied(v) is { Length: > 0 } on) { l.Text = $"waiting: {on} is still on the lift"; break; }
+                Move(v, CargoLiftGeo.DoorsOpen);
+                l.Auto = Auto.Fetch;
+                l.Text = "platform going in for the next crate";
+                break;
             case Auto.Fetch:
                 if (OnPlatform(v) || CratesOut(v) >= 2)
                 {
-                    GoTo(v, CargoLiftGeo.End);
+                    GoTo(v, Time(v) > CargoLiftGeo.ArmsOut + 0.01 ? CargoLiftGeo.End : CargoLiftGeo.ArmsOut);          // and there it looks at what is below (Descends)
                     l.Auto = Auto.Lowering;
                     l.Text = "doors, arms, lift, ramps";
                 }
                 else if (!Fetching(v) && !moving && CanFetch(v)) Fetch(v);
                 break;
             case Auto.Lowering:
+                if (!Descends(v, l, moving, "doors, arms, lift, ramps")) break;
                 if (!moving && Time(v) >= CargoLiftGeo.End - 0.01)
                 {
                     string msg = OnPlatform(v) && CratesOut(v) < 2 ? Release(v) : "none";
@@ -306,6 +399,7 @@ internal static class CargoLift
                 }
                 break;
             case Auto.Back:
+                if (!Descends(v, l, moving, l.Boarded ? "units boarding" : "lift going down for the units")) break;
                 if (!moving && Time(v) >= CargoLiftGeo.End - 0.01)
                 {
                     StarAntCarry.Job? job = StarAntCarry.BoardingOf(v);
@@ -356,12 +450,26 @@ internal static class CargoLift
     }
 
     /// <summary>A new vehicle's place, up by this much: KSA puts them on the terrain, and the platform is 0.48 m over it (11-05: they started under it).</summary>
-    private static Orbit Raised(Orbit o, double rise)
+    /// <summary>The platform's top over the ground under it.</summary>
+    public static double TopOf(Vehicle ship) => _floors.FirstOrDefault(x => x.Ship == ship)?.TopH ?? 0;
+
+    /// <summary>The platform's frame (X up, Y along the ship's side, Z away from it; its origin the middle of its floor) in its ship's, wherever the clip has it.</summary>
+    public static double4x4? PlatformMatrix(Vehicle v)
+    {
+        if (MarsLift.Has(v)) return MarsLift.Platform(v)?.ComputeMatrixAsmb2VehicleAsmb();
+        foreach (Part p in v.Parts.Parts) foreach (Part sp in p.SubParts) if (sp.Id == CargoLiftGeo.Nose + "_Platform1") return sp.ComputeMatrixAsmb2VehicleAsmb();
+        return null;
+    }
+
+    internal static Orbit Raised(Orbit o, double rise)
     {
         var sv = o.StateVectors;
         double3 up = sv.PositionCci / sv.PositionCci.Length();
         return Orbit.CreateFromStateCci(o.Parent, sv.StateTime, sv.PositionCci + up * rise, sv.VelocityCci, o.OrbitLineColor);
     }
+
+    /// <summary>New vehicles are put down with the game at its own pace: under warp their first step is a long one.</summary>
+    private static void Slowly() { if (Universe.GetSimulationSpeed() > 1.01) Universe.SetSimulationSpeed(1, false); }
 
     private static bool Over(Floor f, double3 ccf)
     {
@@ -453,10 +561,10 @@ internal static class CargoLift
                 if (wall - l.OffSince < 1.0) return;               // a moment for them to stand on the platform
                 string msg = StarAntCarry.Start(crate, ants);
                 Log.Info($"cargo lift: the units lift '{crate.Id}' by themselves{(msg.Length > 0 ? ": " + msg : "")}");
-                l.OffStep = msg.Length > 0 ? 3 : 1;
+                if (msg.Length > 0) Again(l, wall); else l.OffStep = 1;
                 break;
             case 1:
-                if (job == null) { l.OffStep = 3; break; }
+                if (job == null) { Again(l, wall); break; }
                 if (job.Stage == StarAntCarry.Stage.Carry && !job.HasGoal)
                 {
                     StarAntCarry.MoveOut(job);
@@ -466,9 +574,23 @@ internal static class CargoLift
                 break;
             case 2:
                 // off it and waiting: the player's from here (a blueprint, or anything else they say)
-                if (job == null || job.Stage == StarAntCarry.Stage.Carry && !job.HasGoal && OutwardZ(job.Pose) == null) { l.OffStep = 3; l.OffCrate = null; Log.Info("cargo lift: off the lift, waiting for its blueprint"); }
+                if (job == null && OutwardZ(StarAnt.CcfOf(crate)) != null) { Again(l, wall); break; }
+                if (job == null || job.Stage == StarAntCarry.Stage.Carry && !job.HasGoal && OutwardZ(job.Pose) == null)
+                {
+                    l.OffStep = 3; l.OffCrate = null; Log.Info("cargo lift: off the lift, waiting for its blueprint");
+                    if (Ships().FirstOrDefault(v => Of(v) == l) is { } ship && CratesOut(ship) < 2)
+                        Base.BaseUi.Say($"{crate.Id} is off the lift: right click where it goes. {(Econ.Cargo.BayOf(ship.Id, 1) == Econ.Cargo.Bay.Supplies ? "The supplies are" : "One more crate is")} still aboard: UNLOAD again");
+                }
                 break;
         }
+    }
+
+    /// <summary>The team did not manage: it tries again twice, then it is the player's.</summary>
+    private static void Again(Lift l, double wall)
+    {
+        if (++l.OffTries < 3) { Log.Info($"cargo lift: '{l.OffCrate}' is still on the lift, its team tries again ({l.OffTries})"); l.OffStep = 0; l.OffSince = wall + 2; return; }
+        l.OffStep = 3;
+        Base.BaseUi.Say($"{l.OffCrate} is still on the lift: select 4 StarAnts and right click the ground where it goes");
     }
     private static readonly HashSet<string> _antsComing = new();
 
@@ -522,6 +644,11 @@ internal static class CargoLift
         public string[] Boarding { get; set; } = Array.Empty<string>();
         public bool Boarded { get; set; }
         public string Text { get; set; } = "";
+        // the Martian one's clock: its pieces are not a clip that KSA keeps
+        public double T { get; set; }
+        public double Goal { get; set; }
+        public double H { get; set; }
+        public double Drop { get; set; }
     }
 
     internal static List<SavedLift> SaveAll() => Ships().Select(v =>
@@ -532,6 +659,7 @@ internal static class CargoLift
         {
             Id = v.Id, Out = crates, Picked = l.Picked, Aboard = ants, BaseKg = l.BaseKg, Auto = (int)l.Auto, Ship = l.Auto != Auto.None ? v.Id : null,
             Boarding = l.Boarding.Where(b => !b.IsDisposed).Select(b => b.Id).ToArray(), Boarded = l.Boarded, Text = l.Text,
+            T = MarsLift.Has(v) ? MarsLift.Of(v).T : 0, Goal = MarsLift.Has(v) ? MarsLift.Of(v).Goal : 0, H = MarsLift.Has(v) ? MarsLift.Of(v).H : 0, Drop = MarsLift.Has(v) ? MarsLift.Of(v).Drop : 0,
         };
     }).ToList();
 
@@ -563,6 +691,19 @@ internal static class CargoLift
         l.Boarded = s.Boarded;
         l.Text = s.Text;
         l.Fetching = false;
+        l.Loaded = true;
+        l.SunkAt = Environment.TickCount64 / 1000.0 + 4;             // (her legs are looked at anew every 3 s)
+        if (MarsLift.Has(v) && s.Drop > 0) { var m = MarsLift.Of(v); m.T = s.T; m.Goal = s.Goal; m.H = s.H; m.HGoal = 0; m.Drop = s.Drop; }
+    }
+
+    private static double _adoptAt;
+    /// <summary>A ship with the Mars lift that nobody wrote a load down for (put together in KSA's own editor): what is chosen in CARGO now, once. It had two crates of robots whatever was chosen.</summary>
+    private static void AdoptStep()
+    {
+        double wall = Environment.TickCount64 / 1000.0;
+        if (wall - _adoptAt < 3) return;
+        _adoptAt = wall;
+        foreach (Vehicle v in Ships()) if (MarsLift.Has(v) && CratesOut(v) == 0 && Econ.Fleet.Adopt(v.Id)) Log.Info($"'{v.Id}': no load was written down for its crates: the one chosen now");
     }
 
     /// <summary>A game loaded: everything kept in here is from the old one.</summary>
@@ -576,6 +717,9 @@ internal static class CargoLift
     /// <summary>Called once per frame.</summary>
     public static void FrameUpdate()
     {
+        AdoptStep();
+        MarsLift.Update();
+        MarsAscent.Update();
         UpdateFloors();
         StarAntSave.ApplyPending();
         AutoStep();
@@ -644,7 +788,14 @@ internal static class CargoLift
 
     public static int CratesOut(Vehicle v) { Refresh(v); return Of(v).Out; }
     public static bool OnPlatform(Vehicle v) { Refresh(v); return Of(v) is var l && (l.Out == 0 || (l.Out == 1 && l.Picked)); }
-    public static bool Hanging(Vehicle v) { Refresh(v); return Of(v) is var l && (l.Out == 0 || (l.Out == 1 && !l.Picked)); }
+    public static bool Hanging(Vehicle v) { Refresh(v); return Of(v) is var l && (l.Out == 0 || (l.Out == 1 && !l.Picked)) && Econ.Cargo.BayOf(v.Id, 1) != Econ.Cargo.Bay.Empty; }
+    /// <summary>Are its StarAnts to be seen on the platform? They travel under the first crate; under a rover there is no room: they go on with what comes after it, or when the platform has been in again.</summary>
+    public static bool AntsShow(Vehicle v)
+    {
+        if (AntsAboard(v) <= 0 || Rover.RoverCargo.Carries(v)) return false;
+        Lift l = Of(v);
+        return l.AntSerial > 0 || l.Out == 0 || l.Picked || l.Auto is Auto.Lowering or Auto.Back or Auto.Raising || Econ.Cargo.BayOf(v.Id, 0) != Econ.Cargo.Bay.Rover;
+    }
     public static bool CanFetch(Vehicle v) => CratesOut(v) == 1 && !Of(v).Picked && !Of(v).Fetching && Time(v) <= CargoLiftGeo.DoorsOpen + 0.01 && !Moving(v);
     public static bool Fetching(Vehicle v) => Of(v).Fetching;
 
@@ -669,6 +820,7 @@ internal static class CargoLift
 
     private static double HoistTime(Vehicle v)
     {
+        if (MarsLift.Has(v)) return MarsLift.Of(v).H;
         var a = FindHoist(v);
         if (a == null) return 0;
         if (v.Parts.States.TryGetTypeList(out ModuleStateful<KeyframeAnimationModule, KeyframeAnimationModule.State, EmptyStruct, EmptyStruct>.StateList al))
@@ -681,6 +833,7 @@ internal static class CargoLift
     public static string Fetch(Vehicle v)
     {
         if (!CanFetch(v)) return "the platform must be back inside, arms in";
+        if (MarsLift.Has(v)) { MarsLift.Of(v).HGoal = CargoLiftGeo.HoistEnd; Of(v).Fetching = true; return ""; }
         if (FindHoist(v) is not { } h) return "no hoist on this ship";
         h.TimeGoal = (float)CargoLiftGeo.HoistEnd;
         Of(v).Fetching = true;
@@ -697,14 +850,20 @@ internal static class CargoLift
             // down on the platform: from here it is the platform's crate, in the same place; the hanging one and its cables stop being drawn
             l.Picked = true;
             l.Fetching = false;
-            if (FindHoist(v) is { } h) h.TimeGoal = 0;
+            if (MarsLift.Has(v)) MarsLift.Of(v).HGoal = 0;
+            else if (FindHoist(v) is { } h) h.TimeGoal = 0;
         }
+        if (Environment.TickCount64 / 1000.0 >= l.SunkAt) l.SunkAt = StandStill.OnHerFeet(v) ? double.NaN : Environment.TickCount64 / 1000.0 + 2;
         // the crates are in the nose's mass: each one let go comes off it
         foreach (Part p in v.Parts.Parts)
         {
-            if (p.Template.Id != CargoLiftGeo.Nose) continue;
+            if (p.Template.Id != CargoLiftGeo.Nose && !MarsLift.IsKit(p)) continue;
             foreach (InertMass im in p.Modules.Get<InertMass>())
             {
+                // the first look at a ship, or one back from a save: what it has let go went before. The place KSA saved is already that of the lighter ship's centre of mass, so it is that
+                // place that stays and the hull that moves; the other way round (428) she sank 0.6 m into the ground at every load (S93, 24.2, 23.5, 22.9 m)
+                bool before = l.Loaded || l.BaseKg <= 0;
+                l.Loaded = false;
                 if (l.BaseKg <= 0) l.BaseKg = im.MassPropertiesAsmb.Props.Mass;
                 float want = l.BaseKg - (float)(CratesOut(v) * CargoLiftGeo.CrateKg + (CargoLiftGeo.AntsAboard - AntsAboard(v)) * CargoLiftGeo.AntKg);
                 if (Math.Abs(im.MassPropertiesAsmb.Props.Mass - want) > 1)
@@ -712,7 +871,7 @@ internal static class CargoLift
                     var mp = im.MassPropertiesAsmb;
                     mp.Props.Mass = want;
                     p.SetInertMassPropertiesAsmb(in mp);
-                    v.UpdateVehicleConfiguration();
+                    if (before) v.UpdateVehicleConfiguration(); else HullStays(v, v.UpdateVehicleConfiguration);
                     Log.Info($"'{v.Id}': nose mass now {want / 1000:0.0} t ({CratesOut(v)} crate(s) off)");
                 }
                 break;
@@ -721,21 +880,51 @@ internal static class CargoLift
         }
     }
 
+    /// <summary>What changes a ship's weight, and her hull where it was. KSA keeps the place of the centre of mass, and with a load off it moves inside the hull: the ship stood 0.43 m lower at once, and hopped on her
+    /// legs (428, S93 on Mars).</summary>
+    private static void HullStays(Vehicle v, Action change)
+    {
+        PhysicsStates ps = v.GetPhysicsStatesMutable();
+        double3 was = double3.Unpack(ps.Props.CenterOfMassAsmb);
+        PhysicsStates.GetStatesCcf(in ps.Origin, in ps.Kinematic, out double3 at, out double3 _, out doubleQuat turn);
+        change();
+        ps = v.GetPhysicsStatesMutable();
+        double3 want = Tower.Moved(at, was, double3.Unpack(ps.Props.CenterOfMassAsmb), turn);
+        if (ps.Props.Situation.IsOnRails() && v.Parent is Celestial) { ps.UpdateFromSurface(ps.Origin.Time, v.Parent, want, turn, ps.Props.Situation); return; }
+        PhysicsStates.GetStatesCcf(in ps.Origin, in ps.Kinematic, out double3 now, out double3 _, out doubleQuat q);
+        double3 d = want - now;
+        if (d.Length() is > 1e-4 and < 20) ps.Kinematic.PositionPhys += d.Transform(q.Inverse()).Transform(ps.Kinematic.Body2Phys);
+    }
+
+    /// <summary>The way the crate lies as it is let go: along the platform that holds it. Until 427 along the ship: on the Moon it is the same, but the Martian lift travels a quarter turn round in the bay, and the crate came
+    /// out across its platform, 0.92 m off the StarAnts under it, its open side where there is no ramp.</summary>
+    internal static double3 LongSide(double3? platform, double3 ship) => platform ?? ship;
+
     /// <summary>Let go: the crate on the platform becomes a vehicle of its own on the ground. Only the look on the platform goes away: the
     /// nose's mass does not count it yet.</summary>
     public static string Release(Vehicle v)
     {
-        if (!KsaBridge.OnGround(v)) return "only once landed";
+        if (!KsaBridge.Stands(v)) return "only once landed";
         if (Time(v) < CargoLiftGeo.Lowered - 0.01) return "the platform is not on the ground";
         Lift l = Of(v);
         int n = CratesOut(v);
         if (n >= 2) return "no crate left";
         if (n == 1 && !l.Picked) return "no crate on the platform: fetch the next one";
         if (v.Orbit.Parent is not Celestial c) return "no body here";
+        if (MarsLift.Has(v) && Universe.CurrentSystem?.HomeBody == c) return "not at home";
         Econ.Fleet.KeepLoad(v.Id);
         bool supply = Econ.Cargo.BayOf(v.Id, n) == Econ.Cargo.Bay.Supplies;
+        if (n == 0 && Econ.Cargo.BayOf(v.Id, 0) == Econ.Cargo.Bay.Rover)
+        {
+            string no = Rover.RoverCargo.LetGo(v);
+            if (no.Length > 0) return no;
+            l.Out = Econ.Cargo.BayOf(v.Id, 1) == Econ.Cargo.Bay.Empty ? 2 : 1;
+            l.Picked = false;
+            return "";                                                    // (its StarAnts come down with the second load)
+        }
         PartTemplate? tpl = ModLibrary.Get<PartTemplate>(CargoLiftGeo.CratePart);
         if (tpl == null) return "crate part not found";
+        Slowly();
         try
         {
             var root = new Part(tpl.Id, tpl);
@@ -749,11 +938,12 @@ internal static class CargoLift
             double3 zCci = new double3(0, 0, 1).Transform(v.Body2Cce).Transform(cci2cce.Inverse());
             double3 at = v.Orbit.StateVectors.PositionCci + zCci * CargoLiftGeo.OutZ;
             // on the platform as it is: straight down from a ship leaning 2.3 degrees, the centre of mass 20 m up, it was 0.8 m off (11-05)
-            if (_floors.FirstOrDefault(x => x.Ship == v) is Floor onFloor) at = onFloor.Centre.Transform(c.GetCcf2Cce()).Transform(cci2cce.Inverse());
+            double3? along = null;
+            if (_floors.FirstOrDefault(x => x.Ship == v) is Floor onFloor) { at = onFloor.Centre.Transform(c.GetCcf2Cce()).Transform(cci2cce.Inverse()); along = onFloor.Y.Transform(c.GetCcf2Cce()); }
             var (lat, lon) = KsaBridge.LatLonOf(c, KsaBridge.V(at));
             var st = Vehicle.GetInitialKinematicStateForLocation(c, Universe.GetNextSimStep().NextTime, lat, lon, min, max, double3.Unpack(in mp.Offset), new byte4(255, 200, 0, 255));
-            // squared with the ship: its long side (Y) along the ship's Y
-            double3 wanted = new double3(0, 1, 0).Transform(v.Body2Cce).Transform(st.Body2Cce.Inverse());
+            // squared with the platform: its long side (Y) along the platform's Y
+            double3 wanted = LongSide(along, new double3(0, 1, 0).Transform(v.Body2Cce)).Transform(st.Body2Cce.Inverse());
             doubleQuat yaw = doubleQuat.CreateFromAxisAngle(new double3(1, 0, 0), Math.Atan2(wanted.Z, wanted.Y));
             st.Body2Cce = st.Body2Cce * yaw;
             st.BodyRates = st.BodyRates.Transform(yaw.Inverse());
@@ -766,14 +956,15 @@ internal static class CargoLift
             if (l.Out == 2) l.Picked = false;
             Log.Info($"'{v.Id}': crate let go at {lat:0.00000},{lon:0.00000}");
             SpawnAnts(v);
-            // the supply crate comes down after the units: the four nearest free ones go and take it off the lift (user 12-23: "que hagan como con la caja de Optimus")
-            if (supply && _lastSpawned.Count == 0)
+            // the second crate comes down after the units: the four nearest free ones go and take it off the lift (user 12-23: "que hagan como con la caja de Optimus"; 426: whatever it holds)
+            if (_lastSpawned.Count == 0)
             {
                 double3 here = StarAnt.CcfOf(v);
                 var near = Base.BaseWorld.Vehicles().Where(u => u is not KittenEva && !u.IsDisposed && StarAnt.Is(u) && StarAntCarry.OfAnt(u) == null
                     && StarAnt.OrderOf(u) == null && (StarAnt.CcfOf(u) - here).Length() < 250).OrderBy(u => (StarAnt.CcfOf(u) - here).Length()).Take(4).ToList();
                 if (near.Count == 4) _lastSpawned.AddRange(near.Select(u => u.Id));
-                Base.BaseUi.Say(near.Count == 4 ? "supply crate down: 4 StarAnts take it off the lift, then choose where it goes" : "supply crate down: select 4 StarAnts and right click the ground where it goes");
+                string what = supply ? "supply crate" : "Optimus crate";
+                Base.BaseUi.Say(near.Count == 4 ? $"{what} down: 4 StarAnts take it off the lift, then choose where it goes" : $"{what} down: select 4 StarAnts and right click the ground where it goes");
             }
             if (_lastSpawned.Count > 0)
             {
@@ -781,6 +972,7 @@ internal static class CargoLift
                 l.OffAnts.Clear();
                 l.OffAnts.AddRange(_lastSpawned);
                 l.OffStep = 0;
+                l.OffTries = 0;
                 l.OffSince = Environment.TickCount64 / 1000.0;
             }
             return "";
@@ -816,6 +1008,7 @@ internal static class CargoLift
                 }
             }
             l.Out = Math.Max(l.Out, n);
+            if (l.Out == 1 && Econ.Cargo.BayOf(v.Id, 1) == Econ.Cargo.Bay.Empty) l.Out = 2;          // nothing in the second place: none left, also in a game without the count
             if (!l.AntsCounted)
             {
                 l.AntsCounted = true;
@@ -853,12 +1046,20 @@ internal static class CargoLift
         catch (Exception ex) { Log.Error("cargo lift: hook failed", ex); }
     }
 
-    private static bool CratePrefix(PartModelDynamic __instance)
+    private static bool CratePrefix(PartModelDynamic __instance, ref PartModelDynamic.PerInstanceData __0, IViewport? __2, int __3)
     {
         string? id = __instance.Template?.Key;   // KSA 6067: template Id became Key
         if (Drawn is not Vehicle v) return true;         // in the editor: a full ship
-        if (id == CargoLiftGeo.CrateModel) return OnPlatform(v);
-        if (id == CargoLiftGeo.AntsModel) return AntsAboard(v) > 0;
+        if (id != null && id.StartsWith("KJ_ROVER_", StringComparison.Ordinal)) { __0.StateBitFlag &= ~(1 << 7); return Rover.RoverOps.Shows(v, id, __2); }
+        if (id != null && SupplyCrate.For(v, id) && SupplyCrate.Model() is { } own)
+        {
+            // the supplies' container instead of the robots' crate: in the same place, once (its body stands for every piece)
+            bool seen = id == CargoLiftGeo.CrateModel ? OnPlatform(v) : id == CargoLiftGeo.ShelfModel ? Hanging(v) : id == SupplyCrate.BodyModel;
+            if (seen && __2 != null) own.AddInstance(__0, __2, __3);
+            return false;
+        }
+        if (id == CargoLiftGeo.CrateModel) return OnPlatform(v) && !Rover.RoverCargo.Carries(v);
+        if (id == CargoLiftGeo.AntsModel) return AntsShow(v);
         if (id == CargoLiftGeo.ShelfModel || (id != null && id.StartsWith(CargoLiftGeo.HoistModelPrefix, StringComparison.Ordinal))) return Hanging(v);
         return true;
     }

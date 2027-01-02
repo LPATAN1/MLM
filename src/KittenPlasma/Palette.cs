@@ -46,6 +46,15 @@ internal static class Palette
         return p == Co2 ? "CO2" : p == Titan ? "N2/CH4" : p == Hydrogen ? "H2/He" : "air (settings)";
     }
 
+    /// <summary>How easily a world's air glows against our own: the airspeed it starts to ionise at and the heating it needs, as shares of the Earth's,
+    /// and the speed by which the gas has its full colour (slower, the Earth's air goes orange).
+    /// Carbon dioxide breaks up and shines at some 2 km/s, and a ship comes into Mars's air at 3.4 - 7 km/s, not at 7.8.</summary>
+    internal static (double speed, double flux, double colour) Ease(Celestial? body)
+    {
+        var p = body == null ? null : For(((IObjectId)body).Id ?? "");
+        return p == Co2 ? (0.62, 0.38, 0.42) : p == Titan ? (0.7, 0.5, 0.5) : (1, 1, 1);
+    }
+
     /// <summary>Replaces the block's colours with the world's own, when it has some.</summary>
     internal static void Apply<T>(ref T block, Celestial? body) where T : struct
     {
@@ -59,7 +68,7 @@ internal static class Palette
             float k = Scale[i];
             // (the gas is seen through metres of itself: a purer colour than the list's)
             float P(int j) => i == 1 ? p[i][j] : p[i][j] * p[i][j];
-            c[1 + i] = new float4(P(0) * k, P(1) * k, P(2) * k, 0);
+            c[1 + i] = new float4(P(0) * k, P(1) * k, P(2) * k, c[1 + i].W);          // (W is the trail's strength: it was wiped away from home)
         }
     }
 }

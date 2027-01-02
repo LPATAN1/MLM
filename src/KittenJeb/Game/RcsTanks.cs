@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using HarmonyLib;
 using KittenJeb.Util;
+using KittenJeb.Game.Payload;
 using KSA;
 
 namespace KittenJeb.Game;
@@ -40,7 +41,7 @@ internal static class RcsTanks
             var list = new List<TankMixCandidate>();
             int filled = 0, roles = 0;
             _template ??= AccessTools.Field(typeof(Tank), "_template");
-            foreach (Tank tank in tree.Modules.Get<Tank>())
+            foreach (Tank tank in tree.Own<Tank>())
             {
                 // a saved vehicle keeps each tank's roles from the SAVE (Tank.ApplySaveData), not from the part:
                 // Starship main tanks saved before their RCS existed stay "Engine" only and the methalox RCS starves

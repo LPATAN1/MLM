@@ -36,9 +36,11 @@ internal static class Perf
         long dt = Stopwatch.GetTimestamp() - start;
         _ticks[name] = (_ticks.TryGetValue(name, out long t) ? t : 0) + dt;
         _frameMine += dt;
+        if (dt > _worst) { _worst = dt; _worstName = name; }
     }
 
-    private static long _frameMine;
+    private static long _frameMine, _worst;
+    private static string _worstName = "";
     private static double _avgMs = double.NaN, _hitchLogAt = double.NegativeInfinity;
     private static int _hitches;
     // the .NET garbage collector, frame by frame: a full collection on the game's ~11 GB heap is the suspect of the
@@ -51,7 +53,8 @@ internal static class Perf
     private static void Hitch(Vehicle v, double ms)
     {
         double mine = _frameMine * 1000.0 / Stopwatch.Frequency;
-        _frameMine = 0;
+        string most = _worst > 0 ? string.Create(CultureInfo.InvariantCulture, $" (most: {_worstName} {_worst * 1000.0 / Stopwatch.Frequency:0.0})") : "";
+        _frameMine = 0; _worst = 0;
         int g0 = System.GC.CollectionCount(0), g1 = System.GC.CollectionCount(1), g2 = System.GC.CollectionCount(2);
         System.TimeSpan pause = System.GC.GetTotalPauseDuration();
         int d0 = g0 - _gc0, d1 = g1 - _gc1, d2 = g2 - _gc2;
@@ -73,7 +76,7 @@ internal static class Perf
                          + $"process {Process.GetCurrentProcess().WorkingSet64 / 1e9:0.0} GB, load {info.MemoryLoadBytes / 1e9:0.0}/{info.TotalAvailableMemoryBytes / 1e9:0.0} GB";
                 }
                 catch { gc = "GC ?"; }
-                Log.Debug(string.Create(CultureInfo.InvariantCulture, $"HITCH: frame {ms:0} ms (usual {_avgMs:0.0} ms), KittenJeb {mine:0.0} ms of it, on '{v.Id}' ({_hitches} so far); {gc}; warp x{Universe.GetSimulationSpeed():0}"));
+                Log.Debug(string.Create(CultureInfo.InvariantCulture, $"HITCH: frame {ms:0} ms (usual {_avgMs:0.0} ms), KittenJeb {mine:0.0} ms of it{most}, on '{v.Id}' ({_hitches} so far); {gc}; warp x{Universe.GetSimulationSpeed():0}"));
             }
             return;
         }

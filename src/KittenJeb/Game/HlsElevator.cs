@@ -6,6 +6,7 @@ using BepuPhysics;
 using HarmonyLib;
 using KittenJeb.Core.Math;
 using KittenJeb.Util;
+using KittenJeb.Game.Payload;
 using KSA;
 
 namespace KittenJeb.Game;
@@ -217,7 +218,7 @@ internal static class HlsElevator
 
     public static bool AnyEngineOn(Vehicle v)
     {
-        var span = v.Parts.Modules.Get<EngineController>();
+        var span = v.Parts.Own<EngineController>();
         for (int i = 0; i < span.Length; i++)
             if (span[i].IsActive) return true;
         return false;
@@ -579,7 +580,7 @@ internal static class HlsElevator
             // no engine with the elevator out: the cage hangs past the hull to the ground
             if (!Stowed(v))
             {
-                var span = v.Parts.Modules.Get<EngineController>();
+                var span = v.Parts.Own<EngineController>();
                 int n = 0;
                 for (int i = 0; i < span.Length; i++)
                 {

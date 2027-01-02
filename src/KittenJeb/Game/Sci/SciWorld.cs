@@ -101,6 +101,8 @@ internal sealed class RockSpot
     public Rock R;
     public double3 At;
     public double Yaw, Scale;
+    public bool Under;                                   // under something built: looked at now and then
+    public long LookAt;
 }
 
 /// <summary>
@@ -467,32 +469,88 @@ internal static class SciWorld
     }
 
     // ------------------------------------------------------------------ rocks
-    /// <summary>The stones around a landing site (deterministic: the same field each visit), ~60 within 15-160 m.</summary>
-    public static List<RockSpot> RocksNear(Celestial body, double3 ccf)
+    /// <summary>The stones lie on the whole ground, in tiles of 80 m with five each: always the same ones in a place, for whoever comes by, and wherever that is. (Until 433 they lay round the middle of a cell
+    /// of 0.004 rad: up to 9 km from the rover on Mars, so the tongs had nothing to pick up.)</summary>
+    public const double StoneTile = 80, StoneReach = 165;
+    private const int PerTile = 5;
+    public static List<RockSpot> RocksNear(Celestial body, double3 ccf) => StonesAt(body.Id, body.MeanRadius, ccf, p => SciFrames.Ground(body, p));
+
+    internal static List<RockSpot> StonesAt(string body, double radius, double3 ccf, Func<double3, double3> ground)
     {
-        var (n, e, up) = SciFrames.Compass(ccf);
-        double lat = Math.Asin(Math.Clamp(up.Z, -1, 1));
-        double lon = Math.Atan2(up.Y, up.X);
-        long ci = (long)Math.Round(lat / 0.004), cj = (long)Math.Round(lon / 0.004);
-        string key = $"{body.Id}:{ci}:{cj}";
-        if (Rocks.TryGetValue(key, out var list)) return list;
+        double3 up = double3.Normalize(ccf);
+        double lat = Math.Asin(Math.Clamp(up.Z, -1, 1)), lon = Math.Atan2(up.Y, up.X);
+        int rows = Math.Max(4, (int)Math.Round(Math.PI * radius / StoneTile));
+        int Cols(int r) => Math.Max(1, (int)Math.Round(2 * Math.PI * Math.Cos(((r + 0.5) / rows - 0.5) * Math.PI) * radius / StoneTile));
+        int Row(double la) => Math.Clamp((int)((la / Math.PI + 0.5) * rows), 0, rows - 1);
+        int row = Row(lat), col = Math.Clamp((int)((lon / (2 * Math.PI) + 0.5) * Cols(row)), 0, Cols(row) - 1);
+        string here = $"{body}:near:{row}:{col}";
+        if (Rocks.TryGetValue(here, out var list)) return list;
+        if (Rocks.Count > 1500) Rocks.Clear();               // a long drive: what lies behind is laid again when they come back
         list = new List<RockSpot>();
-        double clat = ci * 0.004, clon = cj * 0.004;
-        double3 cup = new(Math.Cos(clat) * Math.Cos(clon), Math.Cos(clat) * Math.Sin(clon), Math.Sin(clat));
-        double3 centre = SciFrames.Ground(body, cup * body.MeanRadius);
-        var (cn, ce, _) = SciFrames.Compass(centre);
-        var rnd = new Random((int)(ci * 73856093 ^ cj * 19349663));
-        bool polar = Math.Abs(lat) > 80 * Math.PI / 180;
-        for (int i = 0; i < 70; i++)
+        for (int r = Math.Max(0, row - 3); r <= Math.Min(rows - 1, row + 3); r++)
         {
-            double a = rnd.NextDouble() * 2 * Math.PI, r = 15 + Math.Sqrt(rnd.NextDouble()) * 150;
-            double3 p = SciFrames.Ground(body, centre + cn * (r * Math.Cos(a)) + ce * (r * Math.Sin(a)));
-            double u = rnd.NextDouble();
-            Rock kind = polar && u < 0.10 ? Rock.Ice : u < 0.16 ? Rock.Glass : u < 0.45 ? Rock.Breccia : u < 0.80 ? Rock.Anorthosite : Rock.Basalt;
-            list.Add(new RockSpot { Key = $"{key}:{i}", R = kind, At = p, Yaw = rnd.NextDouble() * 6.28, Scale = 0.6 + rnd.NextDouble() * 0.9 });
+            int n = Cols(r), mid = (int)((lon / (2 * Math.PI) + 0.5) * n), k = n <= 24 ? n / 2 : 3;
+            for (int q = mid - k; q <= mid + k; q++)
+            {
+                int c = ((q % n) + n) % n;
+                if (q > mid - k && n <= 2 * k && c == (((mid - k) % n) + n) % n) continue;         // round a pole: a row with few tiles, each once
+                string key = $"{body}:t:{r}:{c}";
+                if (!Rocks.TryGetValue(key, out var tile)) Rocks[key] = tile = Tile(key, body, r, c, rows, n, radius, ground);
+                list.AddRange(tile);
+            }
         }
-        Rocks[key] = list;
-        return list;
+        return Rocks[here] = list;
+    }
+
+    private static List<RockSpot> Tile(string key, string body, int r, int c, int rows, int cols, double radius, Func<double3, double3> ground)
+    {
+        var tile = new List<RockSpot>();
+        var rnd = new Random(unchecked(r * 73856093 ^ c * 19349663));
+        bool mars = body == "Mars";
+        for (int i = 0; i < PerTile; i++)
+        {
+            double la = ((r + rnd.NextDouble()) / rows - 0.5) * Math.PI, lo = ((c + rnd.NextDouble()) / cols - 0.5) * 2 * Math.PI, u = rnd.NextDouble();
+            bool polar = Math.Abs(la) > 80 * Math.PI / 180;
+            // Mars: lava plains and what the impacts welded; its ice is just under the soil from the middle latitudes on, so now and then a lump lies about
+            Rock kind = mars ? Math.Abs(la) > 35 * Math.PI / 180 && u < 0.08 ? Rock.Ice : u < 0.36 ? Rock.Breccia : Rock.Basalt
+                : polar && u < 0.10 ? Rock.Ice : u < 0.16 ? Rock.Glass : u < 0.45 ? Rock.Breccia : u < 0.80 ? Rock.Anorthosite : Rock.Basalt;
+            double3 p = new double3(Math.Cos(la) * Math.Cos(lo), Math.Cos(la) * Math.Sin(lo), Math.Sin(la)) * radius;
+            tile.Add(new RockSpot { Key = $"{key}:{i}", R = kind, At = ground(p), Yaw = rnd.NextDouble() * 6.28, Scale = 0.6 + rnd.NextDouble() * 0.9 });
+        }
+        return tile;
+    }
+
+    /// <summary>The stones that can be seen and picked up from a ship or a rover: those not taken, and not under a ship nor under what has been built.</summary>
+    public static IEnumerable<RockSpot> Stones(Celestial body, Vehicle host)
+    {
+        double3 c = SciFrames.Ccf(host);
+        bool ship = !Rover.RoverOps.Is(host);
+        foreach (RockSpot r in RocksNear(body, c))
+        {
+            double d = (r.At - c).Length();
+            if (d > StoneReach || ship && d < StoneReach && SideM(r.At, c) < 11 || TakenRocks.Contains(r.Key) || Buried(body, r)) continue;
+            yield return r;
+        }
+    }
+
+    /// <summary>How far to the side of a point (a ship's place is high over its feet).</summary>
+    private static double SideM(double3 at, double3 c) { double3 up = double3.Normalize(c), d = at - c; return (d - up * double3.Dot(d, up)).Length(); }
+
+    private static bool Buried(Celestial body, RockSpot r)
+    {
+        long now = Environment.TickCount64;
+        if (now < r.LookAt) return r.Under;
+        r.LookAt = now + 3000 + (r.Key.GetHashCode() & 1023);
+        r.Under = false;
+        foreach (Base.BaseWorld.Site s in Base.BaseWorld.Sites)
+        {
+            if (s.Kind == "pipe" || s.Body != body.Id) continue;
+            bool zone = s.Kind == "zone";
+            double hx = zone ? s.ZoneHx : s.Bp.PadHalf.X, hy = zone ? s.ZoneHy : s.Bp.PadHalf.Y;
+            double rad = Math.Sqrt(hx * hx + hy * hy) + (zone ? 0 : Math.Abs(s.Bp.PadCentre.X) + Math.Abs(s.Bp.PadCentre.Y) + (s.Bp.HasPad ? Base.BaseWorld.Berm(s) : 0)) + 0.5;
+            if ((s.Origin - r.At).Length() < rad) { r.Under = true; break; }
+        }
+        return r.Under;
     }
 
     public static Sample NewSample(Rock r, double kg, Celestial body, double3 at, double doc, string holder)

@@ -9,6 +9,7 @@ using HarmonyLib;
 using KittenJeb.Core.Guidance;
 using KittenJeb.Modules;
 using KittenJeb.Util;
+using KittenJeb.Game.Payload;
 using KSA;
 
 namespace KittenJeb.Game;
@@ -45,11 +46,13 @@ internal static class OrderMemo
     {
         new(typeof(HlsTrip), "_v _phase _sub _burnT _coastUntil _wantPeri _earliest _dv _status _detail _engineSet _brakeGo _landEngaged _asked _skipPass _liftoffGo _homeExit _homePeri _homeNormal _planeBurns", "_lastLog"),
         new(typeof(HlsPoll), "Open Title Detail Deadline Result", "Items _w _off _drag _grip Ink Line LineHi White Grey Dim Blue GoC NoC Amber"),
+        new(typeof(MarsBase.MarsTrip), "Trips StraightIn Fast ZoneAt", "Working Looks LooksStraight LooksFast LooksHome _logWall _target _need _what"),
         new(typeof(RendezvousMission), "MissionList", "_passiveBusy _lowPe _atmBody _atmTop _lastWarpIn"),
-        new(typeof(RendezvousLaunch), "State LastWhy Plan Pad Target _port Status _insertAt _siteCcf _saved Prepared Prep _asked", "_prepWarpCap"),
+        new(typeof(RendezvousLaunch), "State LastWhy Plan Pad Target _port Status _insertAt _siteCcf _saved Prepared Prep _asked _toDepot _before", "_prepWarpCap"),
         new(typeof(PadLaunch), "LastLaunch", "NoWater HoldSeconds States"),
         new(typeof(PropTransfer), "_jobs", "Recompute _failed"),
         new(typeof(Starlink), "Running Exiting _capLogAt", "Out UpdateState Releases EditorOpened PadChecked"),
+        new(typeof(Payload.PayloadDeploy), "Running Exiting", "_capLogAt _scanAt UpdateState Releases"),
         new(typeof(SatelliteControl), "PendingDeploy", "Debug _dbgAt _awake SnapOpen EditQueue LightEdits WheelCount ShipWheelsOff"),
         new(typeof(ConstellationControl), "Groups DeorbitOne _diagAt _autoAt", "Diag"),
         new(typeof(ConstellationPlanner), "Planned ByGroup _warpUntil"),
@@ -188,7 +191,7 @@ internal static class OrderMemo
                 if (!Same(taken, Json(DeepMemo.Take(Activator.CreateInstance(t.Value, true)!)))) r.Tables[t.Key] = taken;
             }
         var dead = new List<Rocket>();
-        foreach (EngineController e in v.Parts.Modules.Get<EngineController>()) foreach (Rocket k in EngineModes.AllOf(e)) if (EngineModes.HealthOf(k) <= 0) dead.Add(k);
+        foreach (EngineController e in v.Parts.Own<EngineController>()) foreach (Rocket k in EngineModes.AllOf(e)) if (EngineModes.HealthOf(k) <= 0) dead.Add(k);
         if (dead.Count > 0 && DeepMemo.Write(typeof(List<Rocket>), dead, out object? w)) r.Dead = w;
         r.Capped = HlsRing.IsCapped(v);
         r.Venting = Vent.Active(v) && !Vent.Emptying(v);
@@ -313,7 +316,7 @@ internal static class OrderMemo
 
     private static string Name(DriverKind k) => k switch
     {
-        DriverKind.Ascent or DriverKind.HlsAscent => "ascent",
+        DriverKind.Ascent or DriverKind.HlsAscent or DriverKind.MarsAscent => "ascent",
         DriverKind.Maneuver => "burn",
         DriverKind.Rendezvous => "approach",
         DriverKind.Docking => "docking",
@@ -325,10 +328,12 @@ internal static class OrderMemo
     private static void After(IEnumerable<Vehicle> all, List<string> on)
     {
         HlsTrip.Resumed(on);
+        MarsBase.MarsTrip.Resumed(on);
         RendezvousMission.Resumed(on);
         RendezvousLaunch.Resumed();
         PropTransfer.Resumed(on);
         Starlink.Resumed(on);
+        Payload.PayloadDeploy.Resumed(on);
         foreach (Vehicle v in all)
         {
             if (PadFueling.IsOn(v)) PadFueling.Set(v, true);

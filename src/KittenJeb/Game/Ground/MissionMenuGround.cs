@@ -440,9 +440,50 @@ internal static partial class MissionMenu
             return;
         }
         if (CrewFoot(dl, pad, a, b)) return;
+        if (GoalFoot(dl, pad, a, b)) return;
         string nof = GroundOps.WhyNoFuel(pad);
         BigButton(dl, V(a.X + 14, b.Y - 76), V(b.X - 14, b.Y - 42), "Refuel", nof.Length == 0, true, () => GroundOps.Refuel(pad));
         Txt(dl, V(a.X + 14, b.Y - 30), Grey, Fit(filling ? "Time acceleration works while it fills." : nof.Length > 0 ? Cap(nof) : $"Fills ship and booster, {Money.Str(Fleet.Propellant)}.", b.X - a.X - 28, 12), 12);
+    }
+
+    /// <summary>A ship with the refuelling port stands on the mount: where this flight goes, its propellant, and the launch.</summary>
+    private static bool GoalFoot(ImDrawListPtr dl, int pad, float2 a, float2 b)
+    {
+        if (GroundOps.Look(pad) is not { Stack: true, Tower: { } v } || !PadLaunch.Detect(v) || !(RendezvousLaunch.LaunchOf(v) || RendezvousLaunch.HasActivePort(v))) return false;
+        bool under = RendezvousLaunch.LaunchOf(v), busy = PadLaunch.Running(v) || Poll.LaunchPoll.Running(v);
+        var ships = HlsDockFlow.Ships(v); Vehicle? t = HlsDockFlow.Selected(v);
+        string nof = GroundOps.WhyNoFuel(pad), nol = GroundOps.WhyNoLaunch(v);
+        double km = BigSats.BigOps.Aboard(v)?.ShipKm ?? Rideshare.RideOps.Aboard(v)?.ShipKm ?? Config.Current.Ascent.TargetAltitude / 1000;
+        GoalDraw(dl, a, b, RendezvousLaunch.ToDepot(v), $"Orbit, {km:0} km", t == null ? "" : GroundOps.NameOf(t.Id), ships.Count, under ? RendezvousLaunch.Status : null, busy,
+            nof, nol, what =>
+            {
+                switch (what)
+                {
+                    case "orbit": RendezvousLaunch.SetToDepot(v, false); break;
+                    case "depot": if (RendezvousLaunch.ToDepot(v) && t != null && ships.Count > 1) HlsDockFlow.Select(v, ships[(ships.IndexOf(t) + 1) % ships.Count]); else RendezvousLaunch.SetToDepot(v, true); break;
+                    case "fuel": GroundOps.Refuel(pad); break;
+                    case "launch": Poll.LaunchPoll.Start(v); break;
+                    case "cancel": RendezvousLaunch.Cancel("missions window"); break;
+                }
+            });
+        return true;
+    }
+
+    /// <summary>launch: how a launch to the depot stands, null if none is under way.</summary>
+    internal static void GoalDraw(ImDrawListPtr dl, float2 a, float2 b, bool toDepot, string orbit, string depot, int depots, string? launch, bool busy, string noFuel, string noLaunch, Action<string> act)
+    {
+        float x0 = a.X + 14, x1 = b.X - 14, m = (x0 + x1) / 2;
+        if (launch != null)
+        {
+            BigButton(dl, V(x0, b.Y - 76), V(x1, b.Y - 42), "Cancel this launch", true, false, () => act("cancel"));
+            Txt(dl, V(x0, b.Y - 30), Grey, Fit("To the depot: " + launch, x1 - x0, 12), 12);
+            return;
+        }
+        Pick(dl, V(x0, b.Y - 82), V(m - 4, b.Y - 58), Fit(orbit, m - x0 - 12, 12), !toDepot, () => { if (!busy) act("orbit"); });
+        Pick(dl, V(m + 4, b.Y - 82), V(x1, b.Y - 58), Fit(depot.Length == 0 ? "No depot in orbit" : $"Refuel at {depot}" + (toDepot && depots > 1 ? " >" : ""), x1 - m - 12, 12), toDepot, () => { if (!busy && depot.Length > 0) act("depot"); });
+        BigButton(dl, V(x0, b.Y - 52), V(m - 4, b.Y - 24), "Fill her up", noFuel.Length == 0 && !busy, noLaunch.Length > 0, () => act("fuel"));
+        BigButton(dl, V(m + 4, b.Y - 52), V(x1, b.Y - 24), "Launch", noLaunch.Length == 0 && !busy, true, () => act("launch"));
+        Txt(dl, V(x0, b.Y - 18), Grey, Fit(busy ? "The checks or the count are running." : noLaunch.Length > 0 ? Cap(noLaunch) : toDepot ? "GO / NO GO, then it waits for its moment, climbs and docks." : "GO / NO GO, then the count.", x1 - x0, 12), 12);
     }
 
     private static bool World(string id, bool booster) => GroundOps.Find(id) is { } v && Fleet.CountCached(v).Boosters > 0 == booster;
@@ -558,9 +599,35 @@ internal static partial class MissionMenu
             yy += 30;
         }
         int sats = sel.Sats > 0 ? _gSats : 0;
+        bool bay = sel.Made.Upper == Fleet.Upper.Bay;
+        if (bay)
+        {
+            SmallButton(dl, V(x + w - 84, yy - 2), V(x + w, yy + 22), "Payload", true, () => OpenPayloads(2));
+            Txt(dl, V(x, yy + 2), Dim, "PAYLOAD", 12);
+            Txt(dl, V(x + 66, yy + 1), White, Fit(Loads[2].Length > 0 ? Loads[2] : "none", w - 160, 13), 13);
+            yy += 30;
+        }
+        bool takes = RefuelPort.Takes(sel.Made.Upper) && !Built(sel.Craft), port = takes && Ports[2];
+        bool legged = MarsBase.MarsLegs.Takes(sel.Made.Upper), legs = legged && LegsOn[2];
+        void Tick(bool[] which, string what, double price)
+        {
+            float2 p0 = V(x, yy - 2), p1 = V(x + w, yy + 22);
+            if (In(p0, p1)) Rect(dl, p0, p1, Card);
+            PortTick(dl, V(x + 2, yy + 2), which[2], false);
+            string cost = Money.Str(price);
+            Txt(dl, V(x + 26, yy + 1), which[2] ? White : Grey, Fit(what, w - 36 - W(cost, 13), 13), 13);
+            Txt(dl, V(x + w - W(cost, 13), yy + 1), Grey, cost, 13);
+            if (Hit(p0, p1)) which[2] = !which[2];
+            yy += 30;
+        }
+        if (takes) Tick(Ports, "Refuelling port, for a depot", RefuelPort.Usd);
+        if (legged) Tick(LegsOn, "Mars landing legs", MarsBase.MarsLegs.Usd);
+        double fitP = port ? RefuelPort.Usd : 0, fitL = legs ? MarsBase.MarsLegs.Usd : 0, fit = fitP + fitL;
         Stand? on = GroundOps.StandForNew(boost);
-        double usd = sats * Fleet.Sat + (sel.Made.Upper == Fleet.Upper.Cargo ? Cargo.Price(Cargo.Plan) : 0), hard = boost ? Fleet.Booster : Fleet.PriceOf(sel.Made.Upper);
+        double usd = sats * Fleet.Sat + (sel.Made.Upper == Fleet.Upper.Cargo ? Cargo.Price(Cargo.Plan) : bay ? LoadUsd(Loads[2]) : 0) + fit, hard = boost ? Fleet.Booster : Fleet.PriceOf(sel.Made.Upper);
         string no = Busy ? "a pad is being set up" : on == null ? $"no {(boost ? "booster" : "ship")} stand is empty" : "";
+        string badLoad = bay ? WhyNotLoad(Loads[2]) : "";
+        if (badLoad.Length > 0) no = badLoad;
         Txt(dl, V(x, yy), Dim, "2  WHICH ONE", 12);
         yy += 20;
         void Row(string t, string side, bool can, Action act, string say = "Roll out")
@@ -574,9 +641,9 @@ internal static partial class MissionMenu
         }
         string next = boost ? Fleet.NextBooster() : Fleet.NextShip();
         double own = plant ? EnginesPaid(boost ? Fleet.Upper.None : sel.Made.Upper) : 0;
-        if (plant) Row($"Build {next}", $"{Money.Str(usd + hard - own)}, about {Dur.Of(Starfactory.PlantOps.Whole(boost, sats) / Starfactory.PlantOps.Works!.Pace)}", Money.CanPay(usd + hard - own), () => { Order(sel, sats); _gWorks = 1; }, "Build");
+        if (plant) Row($"Build {next}", $"{Money.Str(usd + hard - own)}, about {Dur.Of(Starfactory.PlantOps.Whole(boost, sats) / Starfactory.PlantOps.Works!.Pace)}", badLoad.Length == 0 && Money.CanPay(usd + hard - own), () => { Order(sel, sats); _gWorks = 1; }, "Build");
         Row(plant ? $"{next} at once" : $"New {next}", plant ? $"{Money.Str(usd + hard)}, without watching" : Money.Str(usd + hard), no.Length == 0 && Money.CanPay(usd + hard), () => RollOut(sel, null, sats));
-        foreach (Craft c in Fleet.Ready(boost ? Fleet.Upper.None : sel.Made.Upper, false, true).Take(5)) { Craft q = c; Row($"{c.Name}, {(c.Flights == 0 ? "never flown" : Flights(c.Flights))}", usd > 0 ? Money.Str(usd) : "in the hangar, free", no.Length == 0 && Money.CanPay(usd), () => RollOut(sel, q, sats)); }
+        foreach (Craft c in Fleet.Ready(boost ? Fleet.Upper.None : sel.Made.Upper, false, true).Take(5)) { Craft q = c; double her = usd - (c.Port ? fitP : 0) - (c.Legs ? fitL : 0); Row($"{c.Name}, {(c.Flights == 0 ? "never flown" : Flights(c.Flights))}", her > 0 ? Money.Str(her) : "in the hangar, free", no.Length == 0 && Money.CanPay(her), () => RollOut(sel, q, sats)); }
         Txt(dl, V(x, b.Y - 24), no.Length > 0 ? Warn : Dim, Fit(no.Length > 0 ? Cap(no) : $"At once: on {on!.Name.ToLowerInvariant()}, {GroundOps.Yard!.PlaceName(on.Spot.Length > 0 ? on.Spot : "Y0")}", w, 12), 12);
     }
 
@@ -627,7 +694,7 @@ internal static partial class MissionMenu
         string name = here.Length > 0 ? GroundOps.NameOf(here) : jb?.Name ?? mv?.Name ?? "";
         int kind = here.Length > 0 ? Starfactory.PlantOps.KindOf(here) : jb?.Kind ?? mv?.Kind ?? 0, sats = here.Length > 0 ? Starfactory.PlantOps.SatsIn(at) : 0;
         Txt(dl, V(x, yy), White, name, 17);
-        string sort = (Fleet.Upper)kind switch { Fleet.Upper.None => "Booster", Fleet.Upper.Hls => "Moon lander", Fleet.Upper.Cargo => "Cargo ship", Fleet.Upper.Depot => "Depot", _ => sats > 0 ? $"Ship, {sats} satellites" : "Ship, no satellites" };
+        string sort = (Fleet.Upper)kind switch { Fleet.Upper.None => "Booster", Fleet.Upper.Hls => "Moon lander", Fleet.Upper.Cargo => "Cargo ship", Fleet.Upper.Depot => "Depot", _ => InBay(here, jb) is { } pay ? "Ship V3 Cargo, " + (pay.Length > 0 ? pay : "empty bay") : sats > 0 ? $"Ship, {sats} satellites" : "Ship, no satellites" };
         Txt(dl, V(x + W(name, 17) + 12, yy + 4), Grey, $"{sort}, place {at + 1}", 13);
         yy += 26;
         string doing = mv != null ? Cap(Starfactory.PlantWorks.Says(mv)) : jb != null ? Cap(w.Says(jb)) : "";
@@ -653,6 +720,21 @@ internal static partial class MissionMenu
             yy += 42;
             yy = TestButtons(dl, at, x, yy, wd);
             if (kind != (int)Fleet.Upper.Ship) return;
+            if (Fleet.In(here) is [{ Booster: false } hull])
+            {
+                bool tanker = Built(BuildOf(hull)), has = tanker || hull.Port;
+                Txt(dl, V(x, yy + 9), has ? Good : Grey, Fit(tanker ? "Refuelling port, part of her" : has ? "Refuelling port, fitted" : "No refuelling port", wd - 150, 13), 13);
+                if (!tanker) BigButton(dl, V(x + wd - 140, yy), V(x + wd, yy + 32), has ? "Take it off" : $"Fit, {Money.Str(RefuelPort.Usd)}", !Busy && (has || Money.CanPay(RefuelPort.Usd)), !has, () => { if (RefitPort(at, !has) is { Length: > 0 } why) Note(why); });
+                yy += 40;
+                if (MarsBase.MarsLegs.Takes(hull.Kind))
+                {
+                    bool legs = hull.Legs; double usdL = MarsBase.MarsLegs.Usd;
+                    Txt(dl, V(x, yy + 9), legs ? Good : Grey, Fit(legs ? "Mars legs (EXPERIMENTAL), fitted" : "No Mars legs (EXPERIMENTAL)", wd - 150, 13), 13);
+                    BigButton(dl, V(x + wd - 140, yy), V(x + wd, yy + 32), legs ? "Take them off" : $"Fit, {Money.Str(usdL)}", !Busy && (legs || Money.CanPay(usdL)), !legs, () => { if (RefitPort(at, !legs, true) is { Length: > 0 } why) Note(why); });
+                    yy += 40;
+                }
+            }
+            if (InBay(here, null) is { } had) { BayBox(dl, at, had, x, yy, wd); return; }
             int room = Starfactory.PlantOps.MaxSats - sats;
             if (room <= 0) { Txt(dl, V(x, yy), Grey, "Its dispenser is full.", 13); return; }
             Txt(dl, V(x, yy + 2), Dim, "STARLINK", 12);
@@ -663,7 +745,7 @@ internal static partial class MissionMenu
             BigButton(dl, V(x, yy), V(x + wd, yy + 34), $"Load {_gFill} Starlink, {Money.Str(usd)}", no.Length == 0, true, () => Starfactory.PlantOps.Fill(at, _gFill));
             return;
         }
-        BigButton(dl, V(x, yy), V(x + half, yy + 34), "Go and look", GroundCam.WhyNot.Length == 0, false, () => { Starfactory.PlantOps.SeePlace(at); _mini = true; });
+        BigButton(dl, V(x, yy), V(x + half, yy + 34), "Go and look", GroundCam.WhyNot.Length == 0, false, () => { if (jb is { Lift: true }) Starfactory.PlantOps.SeeLift(at); else Starfactory.PlantOps.SeePlace(at); _mini = true; });
         if (jb is { Swap.Count: > 0 }) BigButton(dl, V(x + half + 8, yy), V(x + wd, yy + 34), "Engines", true, false, () => { _gEngines = true; _pick.Clear(); });
         if (mv is { Stage: "wait" }) BigButton(dl, V(x + half + 8, yy), V(x + wd, yy + 34), "Leave it where it is", true, false, () => Starfactory.PlantOps.Cancel(mv));
     }
@@ -681,7 +763,7 @@ internal static partial class MissionMenu
     {
         SmallButton(dl, V(x, yy), V(x + 62, yy + 25), "Back", true, () => _gEngines = false);
         if (Starfactory.EngineBook.In(at) is not { } c) { Txt(dl, V(x + 74, yy + 4), Grey, "It is not in the books.", 13); return; }
-        var lay = Starfactory.PlantSite.Layout((int)c.Kind);
+        var lay = Starfactory.PlantSite.Layout(c.Hull);
         Txt(dl, V(x + 74, yy + 2), White, $"{c.Name}, engines", 17);
         yy += 32;
         if (lay.Length == 0) return;
@@ -750,7 +832,7 @@ internal static partial class MissionMenu
             double d = w.Done(j);
             Rect(dl, V(x, yy), V(x + wd, yy + 66), Card);
             Txt(dl, V(x + 10, yy + 6), White, j.Name, 15);
-            Txt(dl, V(x + 66, yy + 8), Grey, Fit(j.Swap.Count > 0 ? "engines, in the Gigabay" : j.Booster ? "Booster" : ((Fleet.Upper)j.Kind) switch { Fleet.Upper.Hls => "Moon lander", Fleet.Upper.Cargo => "Cargo ship", Fleet.Upper.Depot => "Depot", _ => j.Sats > 0 ? $"Ship, {j.Sats} satellites" : "Ship" }, wd - 150, 12), 12);
+            Txt(dl, V(x + 66, yy + 8), Grey, Fit(j.Swap.Count > 0 ? "engines, in the Gigabay" : j.Booster ? "Booster" : ((Fleet.Upper)j.Kind) switch { Fleet.Upper.Hls => "Moon lander", Fleet.Upper.Cargo => "Cargo ship", Fleet.Upper.Depot => "Depot", _ => BayJob(j) is { } pay ? "Ship V3 Cargo" + (pay.Length > 0 ? ", " + pay : "") : j.Sats > 0 ? $"Ship, {j.Sats} satellites" : "Ship" }, wd - 150, 12), 12);
             string pc = $"{d * 100:0} %";
             Txt(dl, V(x + wd - 10 - W(pc, 13), yy + 7), White, pc, 13);
             Rect(dl, V(x + 10, yy + 28), V(x + wd - 10, yy + 32), Line);
@@ -789,7 +871,7 @@ internal static partial class MissionMenu
         if (c.Build.Length > 0 && Find(c.Build) != null) return c.Build;
         string noted = KittenJeb.Core.Crafts.ShipNumber.CraftOf(Config.Current.Starship.ShipCrafts, c.Name) ?? "";
         if (Find(noted) != null) return noted;
-        return c.Kind switch { Fleet.Upper.Hls => "HLS_FULL_STACK", Fleet.Upper.Cargo => CargoStack, Fleet.Upper.Depot => "KJ_DEPOT_STACK", _ => StarlinkCraft };
+        return c.Kind switch { Fleet.Upper.Hls => "HLS_FULL_STACK", Fleet.Upper.Cargo => CargoStack, Fleet.Upper.Depot => "KJ_DEPOT_STACK", Fleet.Upper.Bay => BayStack, _ => StarlinkCraft };
     }
 
     /// <summary>One stage out of a saved stack.</summary>
@@ -831,19 +913,23 @@ internal static partial class MissionMenu
         bool booster = b.Craft.Length == 0;
         if (Busy || GroundOps.StandForNew(booster) is not { } stand) return;
         Fleet.Upper kind = booster ? Fleet.Upper.None : b.Made.Upper;
-        double usd = sats * Fleet.Sat + (kind == Fleet.Upper.Cargo ? Cargo.Price(Cargo.Plan) : 0) + (old != null ? 0 : booster ? Fleet.Booster : Fleet.PriceOf(kind));
+        string pay = kind == Fleet.Upper.Bay ? Loads[2] : "";
+        if (WhyNotLoad(pay) is { Length: > 0 } bad) { Note(bad); return; }
+        bool port = PortFor(b), legs = LegsOn[2] && MarsBase.MarsLegs.Takes(kind);
+        double usd = (port && old?.Port != true ? RefuelPort.Usd : 0) + (legs && old?.Legs != true ? MarsBase.MarsLegs.Usd : 0) + sats * Fleet.Sat + (kind == Fleet.Upper.Cargo ? Cargo.Price(Cargo.Plan) : 0) + LoadUsd(pay) + (old != null ? 0 : booster ? Fleet.Booster : Fleet.PriceOf(kind));
         if (!Money.CanPay(usd)) { Note("not enough money"); return; }
         string name = old?.Name ?? (booster ? Fleet.NextBooster() : Fleet.NextShip());
+        if (kind == Fleet.Upper.Bay) MarsBase.MarsBook.Bought(name, pay);
         _flyFirst = null; _readyText = $"{name} is on {stand.Name.ToLowerInvariant()}. STACK takes it to a tower."; _status = "";
         Todo.Enqueue(($"{name} rolls out", () =>
         {
-            string no = Make(booster ? "HLS_FULL_STACK" : b.Craft, booster, kind, name, old, sats, kind == Fleet.Upper.Cargo ? Cargo.Plan.Copy() : null, stand);
+            string no = Make(booster ? "HLS_FULL_STACK" : b.Craft, booster, kind, name, old, sats, kind == Fleet.Upper.Cargo ? Cargo.Plan.Copy() : null, stand, default, pay, false, port, null, legs);
             if (no.Length > 0) { _status = no; Todo.Clear(); return false; }
             Money.Pay(usd, $"{name}: {(old != null ? "made ready" : "built")}");
             // with a Starfactory a new one has no engines yet, however it was made: they are in the store
             if (old == null && Starfactory.PlantOps.Works is { } w && Fleet.Named(name) is { } made)
             {
-                for (int i = 0; i < Starfactory.PlantWorks.EnginesOf(booster); i++) w.Store.Add(new Starfactory.PEngine { No = w.NextEngine++, Vac = w.VacAt((int)kind, i) });
+                for (int i = 0; i < Starfactory.PlantWorks.EnginesOf(booster); i++) w.Store.Add(new Starfactory.PEngine { No = w.NextEngine++, Vac = w.VacAt((int)Fleet.HullOf(kind), i) });
                 Starfactory.EngineBook.Unfitted(made);
                 Money.Say($"{name} has no engines yet: they are in the store. Mount them in the Gigabay.");
             }
@@ -853,12 +939,20 @@ internal static partial class MissionMenu
     }
 
     /// <summary>The real vehicle, made on a stand, or in its place at the Gigabay. "" done, else why not.</summary>
-    private static string Make(string craft, bool booster, Fleet.Upper kind, string name, Craft? old, int sats, Cargo.Load? load, Stand? stand, GPose at = default)
+    private static string Make(string craft, bool booster, Fleet.Upper kind, string name, Craft? old, int sats, Cargo.Load? load, Stand? stand, GPose at = default, string payload = "", bool lift = false, bool port = false, Payload.PayloadBay.Carried? hers = null, bool legs = false)
     {
         if (stand is { Load.Length: > 0 } || !GroundSite.Ready(out _)) return "The stand is taken.";
         Celestial earth = GroundSite.Earth!;
         PartTree? tree = LoadStage(craft, sats, booster);
         if (tree == null) return $"'{craft}' did not load (see the log).";
+        port |= old?.Port == true;
+        if (port && !booster && RefuelPort.Takes(kind) && RefuelPort.Fit(tree) is { Length: > 0 } bare) return bare;
+        legs |= old?.Legs == true;
+        if (legs && !booster && MarsBase.MarsLegs.Takes(kind) && MarsBase.MarsLegs.Fit(tree) is { Length: > 0 } lame) return lame;
+        // what stands in her bay goes over as it is; else a new one from the list
+        if (hers != null) { if (Payload.PayloadBay.PutOn(tree, hers.Tree, hers.Joint, (hers.P, hers.Q)) is { Length: > 0 } off) return $"{payload}: {off}"; Payload.PayloadBay.Sleep(tree, null); }
+        else if (payload.Length > 0 && Payload.PayloadBook.Into(tree, payload) is { Length: > 0 } bad) return $"{payload}: {bad}";
+        if (lift) Payload.PayloadBay.Opened(tree);                       // the lift stands in its doors
         tree.ApplyTankAssignments();
         var mp = tree.ComputeInertMassPropertiesAsmb() + tree.ComputePropellantMassPropertiesAsmb();
         var (min, max) = tree.ComputeBoundingBoxAsmb();
@@ -871,9 +965,12 @@ internal static partial class MissionMenu
         v.UpdatePerFrameData();
         Craft c = old ?? Fleet.Build(kind, name);
         c.Vehicle = v.Id; c.State = "ground";
+        if (!booster && RefuelPort.Takes(kind)) c.Port = port;
+        if (!booster && MarsBase.MarsLegs.Takes(kind)) c.Legs = legs;
         if (!booster) { c.Build = craft; NumberUsed(v.Id, CraftName(craft, sats)); }
-        if (load != null) Money.S.Loads[v.Id] = load;
-        if (stand != null) GroundOps.Deliver(v, stand); else GroundOps.Deliver(v, at, old == null ? "finished in the Gigabay" : $"loaded with {sats} satellites in the Gigabay");
+        if (load != null) Fleet.SetLoad(c.Name, v.Id, load);
+        c.Payload = payload;
+        if (stand != null) GroundOps.Deliver(v, stand); else GroundOps.Deliver(v, at, old == null ? "finished in the Gigabay" : payload.Length > 0 ? $"loaded with {payload} in the Gigabay" : lift ? "its payload taken out in the Gigabay" : $"loaded with {sats} satellites in the Gigabay");
         _madeId = v.Id;
         Log.Info($"ground: '{v.Id}' {(stand != null ? "rolled out on " + stand.Name : "made in the Gigabay")} ({v.Parts.Count} parts)");
         return "";
@@ -888,28 +985,34 @@ internal static partial class MissionMenu
         if (!j.Booster && Find(j.Build) == null) return $"its saved build '{j.Build}' is missing";
         Cargo.Load? load = null;
         if ((Fleet.Upper)j.Kind == Fleet.Upper.Cargo) { try { load = System.Text.Json.JsonSerializer.Deserialize<Cargo.Load>(j.Extra); } catch { } load ??= Cargo.Plan.Copy(); }
-        string no = Make(j.Booster ? "HLS_FULL_STACK" : j.Build, j.Booster, (Fleet.Upper)j.Kind, j.Name, null, j.Sats, load, null, at);
+        string no = Make(j.Booster ? "HLS_FULL_STACK" : j.Build, j.Booster, BayJob(j) != null ? Fleet.Upper.Bay : (Fleet.Upper)j.Kind, j.Name, null, j.Sats, load, null, at, "", false, j.Port, null, j.Legs);
         if (no.Length == 0) { id = _madeId; _flyFirst = null; _status = ""; }
         return no;
     }
 
+    /// <summary>The payload a new ship was ordered with: the lift brings it once she stands in her place.</summary>
+    internal static string PayloadFor(Starfactory.PJob j) => BayJob(j) ?? "";
+
     private static string _madeId = "";
 
     /// <summary>A ship in the Gigabay gets satellites: the same ship made again with them, exactly where it stands. "" begun (Busy till it is done), else why not.</summary>
-    internal static string Refit(string vehicle, int sats, GPose at)
+    internal static string Refit(string vehicle, int sats, GPose at, string payload = "", bool lift = false, bool port = false, int place = -1)
     {
         if (Busy) return "a pad is being set up";
         if (_builds.Count == 0) Scan();
         if (Fleet.In(vehicle) is not [{ Booster: false } ship] || GroundOps.Find(vehicle) is null) return "the ship is not in the books";
         string craft = BuildOf(ship);
-        if (Find(craft) is not { Sats: > 0 }) craft = StarlinkCraft;
+        if (port) { if (sats > 0 && Find(craft) is not { Sats: > 0 }) craft = StarlinkCraft; }
+        else if (payload.Length > 0 || lift) craft = Find(craft) is { Made.Upper: Fleet.Upper.Bay } ? craft : BayStack;
+        else if (Find(craft) is not { Sats: > 0 }) craft = StarlinkCraft;
         if (Find(craft) == null) return $"its saved build '{craft}' is missing";
         if (Program.ControlledVehicle is { } me && me.Id == vehicle && !AllVehicles().Any(o => o != me)) return "nothing else to control meanwhile";
         bool aboard = false;
+        Payload.PayloadBay.Carried? hers = null;
         _status = "";
         _flyFirst = null;
-        _readyText = $"{ship.Name} has {sats} satellites.";
-        Todo.Enqueue(($"{ship.Name}: its dispenser", () =>
+        _readyText = lift ? "" : port ? $"{ship.Name} {_refitSay}." : payload.Length > 0 ? $"{ship.Name} has {payload} in its bay." : $"{ship.Name} has {sats} satellites.";
+        Todo.Enqueue((payload.Length > 0 || lift ? $"{ship.Name}: its bay" : $"{ship.Name}: its dispenser", () =>
         {
             if (GroundOps.Find(vehicle) is not { } v) return true;
             if (Program.ControlledVehicle == v)
@@ -918,20 +1021,48 @@ internal static partial class MissionMenu
                 aboard = true;
                 return false;
             }
+            if (port) { hers = Payload.PayloadBay.Copy(v); if (payload.Length > 0 && hers == null) { _status = $"{payload} could not be taken over."; Todo.Clear(); _refitUndo?.Invoke(); Money.Say($"{ship.Name}: {_status}", false); return false; } Starfactory.LiftOps.Ghost.Keep(v, ship.Name); }
             ship.Vehicle = ""; ship.State = "hangar";                // whatever happens now, the ship is not lost
             Tower.LetGo(v);
             InputEvents.VehicleDestroyBuffer.Add(new InputEvents.VehicleDestroyData { Vehicle = v, Recovered = true });
             return true;
         }));
-        Todo.Enqueue(($"{ship.Name}: {sats} satellites", () =>
+        Todo.Enqueue((payload.Length > 0 || lift ? $"{ship.Name}: {(payload.Length > 0 ? payload : "its empty bay")}" : $"{ship.Name}: {sats} satellites", () =>
         {
             if (GroundOps.Find(vehicle) != null) return false;
-            string no = Make(craft, false, ship.Kind, ship.Name, ship, sats, null, null, at);
+            string no = Make(craft, false, ship.Kind, ship.Name, ship, sats, null, null, at, payload, lift, false, hers);
             if (no.Length > 0) { Log.Warn($"plant: {ship.Name}: {no}"); Money.Say($"{ship.Name} is in the hangar: {no}", false); }
             else if (aboard && GroundOps.Find(_madeId) is { } made) Program.GetMainCamera().SetFollow(made, tidalLocking: true, changeControl: true);
+            if (place >= 0 && Starfactory.PlantOps.Works is { } pw) { pw.Berths[place] = ship.Vehicle; if (ship.Vehicle.Length == 0) Starfactory.LiftOps.Ghost.Drop(); }
             return true;
         }));
         _stepAt = 0;
+        return "";
+    }
+
+    private static string _refitSay = ""; private static Action? _refitUndo;
+    private static bool PortFor(Build b) => Ports[2] && RefuelPort.Takes(b.Made.Upper) && !Built(b.Craft);
+
+    /// <summary>The refuelling port onto the ship of a place of the Gigabay, or off her: the same ship made again. "" begun, else why not.</summary>
+    internal static string RefitPort(int place, bool on, bool legs = false)
+    {
+        if (Starfactory.PlantOps.Works is not { } w) return "the Starfactory is not there";
+        if (Starfactory.PlantOps.WhyNotFetch(place) is { Length: > 0 } busy) return busy;
+        string id = w.Berths[place];
+        if (Fleet.In(id) is not [{ Booster: false } ship] || !RefuelPort.Takes(ship.Kind)) return "only a ship V3 takes the refuelling port";
+        if (legs && !MarsBase.MarsLegs.Takes(ship.Kind)) return "only a ship V3 Cargo takes the landing legs";
+        if (!legs && Built(BuildOf(ship))) return "she is a tanker, it is part of her";
+        if ((legs ? ship.Legs : ship.Port) == on) return "";
+        double cost = legs ? MarsBase.MarsLegs.Usd : RefuelPort.Usd; string what = legs ? "Mars landing legs" : "refuelling port";
+        void Put(bool there) { if (legs) ship.Legs = there; else ship.Port = there; }
+        if (on && !Money.CanPay(cost)) return "not enough money";
+        string pay = ship.Payload;
+        Put(on);
+        _refitSay = on ? $"has the {what}" : $"has no {what} any more"; _refitUndo = () => Put(!on);
+        string no = Refit(id, Starfactory.PlantOps.SatsIn(place), Starfactory.PlantOps.PoseIn(place), pay, false, true, place);
+        if (no.Length > 0) { Put(!on); return no; }
+        Starfactory.PlantOps.Swapping = id;                  // her place is kept for her meanwhile
+        if (on) Money.Pay(cost, $"{ship.Name}: {what}"); else Money.Gain(cost, $"{ship.Name}: {what} taken off", false);
         return "";
     }
 
@@ -940,12 +1071,19 @@ internal static partial class MissionMenu
         if (Starfactory.PlantOps.Works is not { } w) return;
         bool booster = b.Craft.Length == 0;
         Fleet.Upper kind = booster ? Fleet.Upper.None : b.Made.Upper;
-        double usd = sats * Fleet.Sat + (kind == Fleet.Upper.Cargo ? Cargo.Price(Cargo.Plan) : 0) + (booster ? Fleet.Booster : Fleet.PriceOf(kind)) - EnginesPaid(kind);
+        string pay = kind == Fleet.Upper.Bay ? Loads[2] : "";
+        if (WhyNotLoad(pay) is { Length: > 0 } bad) { Note(bad); return; }
+        bool port = PortFor(b), legs = LegsOn[2] && MarsBase.MarsLegs.Takes(kind);
+        double usd = (port ? RefuelPort.Usd : 0) + (legs ? MarsBase.MarsLegs.Usd : 0) + sats * Fleet.Sat + (kind == Fleet.Upper.Cargo ? Cargo.Price(Cargo.Plan) : 0) + LoadUsd(pay) + (booster ? Fleet.Booster : Fleet.PriceOf(kind)) - EnginesPaid(kind);
         if (!Money.CanPay(usd)) { Note("not enough money"); return; }
         string name = booster ? Fleet.NextBooster() : Fleet.NextShip();
         Money.Pay(usd, $"{name}: ordered");
-        var (sl, vac) = w.Missing((int)kind);
-        Starfactory.PJob j = w.Order((int)kind, name, b.Craft, sats, usd);
+        int hull = (int)Fleet.HullOf(kind);
+        var (sl, vac) = w.Missing(hull);
+        Starfactory.PJob j = w.Order(hull, name, b.Craft, sats, usd);
+        j.Port = port;
+        j.Legs = legs;
+        if (kind == Fleet.Upper.Bay) { j.Extra = "bay:" + pay; MarsBase.MarsBook.Bought(name, pay); }
         if (kind == Fleet.Upper.Cargo) j.Extra = System.Text.Json.JsonSerializer.Serialize(Cargo.Plan);
         Note(sl + vac == 0 ? $"{name} is ordered, its engines are in the store" : $"{name} is ordered, and {sl + vac} engines for it");
     }
@@ -953,6 +1091,7 @@ internal static partial class MissionMenu
     /// <summary>What the engines nobody waits for take off the price of a new vehicle.</summary>
     private static double EnginesPaid(Fleet.Upper kind)
     {
+        kind = Fleet.HullOf(kind);
         if (Starfactory.PlantOps.Works is not { } w) return 0;
         int n = Starfactory.PlantWorks.EnginesOf(kind == Fleet.Upper.None), v = 0;
         for (int i = 0; i < n; i++) if (w.VacAt((int)kind, i)) v++;
@@ -1047,23 +1186,31 @@ internal static partial class MissionMenu
         _readyText = $"{ship.Name} stands on {booster.Name}, {GroundOps.PadName(pad)}. REFUEL fills them.";
         // the build read beforehand; then the loose ones off and the stack on between two frames (user 12-27: "por unos segundos desaparece la torre con el stack")
         PartTree? tree = null;
+        string pay = ship.Payload;
         bool asked = false, placed = false, ok = false;
         Todo.Enqueue(($"{ship.Name} joined to {booster.Name}", () =>
         {
             if (asked) return placed && (ok || Todo.Count == 0);
             tree = LoadBuild(craft, sats);
             if (tree == null) { _status = $"'{craft}' did not load."; Todo.Clear(); return false; }
+            // what stands in its bay goes over as it is, whatever its builder has done to the saved one since
+            if (Payload.PayloadBay.Copy(GroundOps.Find(was)) is { } hers)
+            {
+                string bad = Payload.PayloadBay.PutOn(tree, hers.Tree, hers.Joint, (hers.P, hers.Q));
+                if (bad.Length > 0) { _status = $"its payload: {bad}."; Todo.Clear(); return false; }
+                Payload.PayloadBay.Sleep(tree, null);
+            }
             asked = true;
             StackSwap.Ask(() => { bool clear = _clear; _clear = true; try { ClearPad(pad, true, true); } finally { _clear = clear; } return Gone; }, () => { try { ok = Place(); } finally { placed = true; } return ok ? GroundOps.Find(ship.Vehicle) : null; });
             return false;
         }));
         bool Place()
         {
-            if (!PlaceStack(pad, craft, sats, tree)) return false;
+            if (!PlaceStack(pad, craft, sats, tree, pay)) return false;
             _flyFirst = null;          // the camera and the controls went over with it
             ship.Build = craft;
             if (GroundOps.Find(ship.Vehicle) is not { } v) return true;
-            if (load != null) Money.S.Loads[v.Id] = load;
+            if (load != null) Fleet.SetLoad(ship.Name, v.Id, load);
             GroundOps.S.Dry.Add(v.Id);
             PropTransfer.Fill(v, PropTransfer.Propellant(v), 0, 1e8);
             return true;

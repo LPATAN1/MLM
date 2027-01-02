@@ -22,7 +22,7 @@ internal readonly record struct Craft1(bool There, bool Ground, double Alt, doub
 }
 
 /// <summary>Test: what is followed stands at Massey's. CrewUp: a crew that goes aboard is up at the access arm, no more by the cars.</summary>
-internal readonly record struct Scene(double T, bool Apart, Craft1 Ship, Craft1 Boost, bool Test = false, bool CrewUp = false);
+internal readonly record struct Scene(double T, bool Apart, Craft1 Ship, Craft1 Boost, bool Test = false, bool CrewUp = false, bool Bay = false);
 
 /// <summary>Chooses what the wall's three pictures show, as a broadcast does, while AUTO is on. Off (its button, or a camera chosen by hand) all three stay as they are: nothing changes but what the player presses
 /// (user 12-29: they changed "sin tocar nada y con AUTO en off": only the picture chosen by hand stood still, and not even that one once its camera was gone for a moment).</summary>
@@ -47,6 +47,7 @@ internal sealed class Director
             Craft1 a = s.Boost.Landing ? s.Boost : s.Ship;
             return (s.Boost.Landing ? "booster " : "ship ") + (a.Alt < 1800 ? "catch" : "down");
         }
+        if (s.Bay) return "bay";          // its payload goes out
         if (s.Apart) return "apart";
         bool ground = s.Ship.There ? s.Ship.Ground : s.Boost.Ground;
         if (!double.IsNaN(s.T) && s.T is > -12 and < 9) return "liftoff";
@@ -64,6 +65,7 @@ internal sealed class Director
             case "liftoff": return (new[] { "s:pad" }, new[] { "s:tower" }, new[] { "s:track" });
             case "up": return (new[] { far, "c:B:0", "c:S:0", "v:S", "c:B:1", "c:S:1" }, new[] { "c:B:0", "c:B:1", "v:S" }, new[] { "c:S:0", "c:S:1", far });
             case "apart": return (new[] { "c:S:E", "c:B:0", "v:S", "v:B", "c:S:0", "c:S:1", "c:B:1" }, new[] { "c:B:0", "c:B:1", "v:B", far }, new[] { "c:S:1", "c:S:2", "v:S", far });
+            case "bay": return (new[] { "c:S:P", "v:S" }, new[] { "v:S", "c:S:0" }, new[] { "c:S:1", "c:S:2" });
             case "booster down": return (new[] { "s:track", "c:B:0", "v:B" }, new[] { "c:B:0", "c:B:1", "v:B" }, new[] { "c:S:0", "v:S", "s:tower" });
             case "ship down": return (new[] { "s:track", "c:S:0", "v:S" }, new[] { "c:S:0", "c:S:1", "v:S" }, new[] { "s:tower", "v:S" });
             case "booster catch": return (new[] { "s:tower" }, new[] { "c:B:0", "v:B" }, new[] { "s:track", "v:B" });
@@ -79,6 +81,7 @@ internal sealed class Director
         if (want[0] == 'v') return cams.Find(c => c.Id[0] == 'v' && c.Group == want[2])?.Id ?? "";
         var of = cams.Where(c => c.Id[0] == 'c' && c.Group == want[2]).ToList();
         if (want[4] == 'E') return of.Find(c => c.Kind == 2 && c.Name.Contains("LOW"))?.Id ?? of.Find(c => c.Kind == 2)?.Id ?? "";
+        if (want[4] == 'P') return of.Find(c => c.Name.Contains("PAYLOAD"))?.Id ?? "";
         // the first of each kind, then the seconds
         var turn = of.GroupBy(c => c.Kind).SelectMany(g => g.Select((c, k) => (c, k))).OrderBy(q => q.k).ThenBy(q => q.c.Kind).Select(q => q.c.Id).ToList();
         int i = want[4] - '0';

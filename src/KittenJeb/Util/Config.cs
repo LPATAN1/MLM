@@ -481,6 +481,10 @@ public sealed class EditorSettings
 
 public sealed class StarshipSettings
 {
+    /// <summary>The player's own ascent target (m, deg) while a rideshare mission's is in its place; 0: it is not.</summary>
+    public double RideKeptAlt { get; set; }
+    public double RideKeptIncl { get; set; }
+
     /// <summary>Ship: vent the propellant above ShipVentTargetT before the deorbit, as soon as LAND is engaged in orbit.</summary>
     public bool ShipVentOnDeorbit { get; set; } = true;
 
@@ -497,7 +501,11 @@ public sealed class StarshipSettings
     /// <summary>Rendezvous launch: the insertion orbit this far under the target's (km): the lower orbit catches up.</summary>
     public double RdvInsertBelowKm { get; set; } = 50;
     /// <summary>What a target still gains (m) after a climb's engines cut, learned flight by flight (AscentMeet).</summary>
-    public double RdvMeetTailM { get; set; } = 804.132235;   // learned 12-17 (ship 956 m, HLS 906 m)
+    public double RdvMeetTailM { get; set; } = 804.132235;   // learned 12-17 (ship 956 m, HLS 906 m); fixed since 407
+    /// <summary>... and what is learned now: how much further behind than asked the last climbs ended (m).</summary>
+    public double RdvMeetTrimM { get; set; }
+    /// <summary>The load of RdvActiveCraft (t): the heavier, the later it reaches orbit.</summary>
+    public double RdvActiveLoadT { get; set; }
 
     /// <summary>Time warp during the rendezvous' RCS trims (1-10). Measured 10-16: x4-x10 still give the jets' full push
     /// (60 mm/s2), x30 under half, so 10 is the top.</summary>

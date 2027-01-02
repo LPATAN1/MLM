@@ -118,6 +118,7 @@ internal static partial class MissionMenu
         for (int i = 0; i < 2; i++) if (Choice[i].Length > 0 && Find(Choice[i]) == null) Choose(i, "");
         bool launched = Program.ControlledVehicle != null && Program.ControlledVehicle != _flownBefore;
         if (_editorOurs) { Visible = !launched; }
+        if (!double.IsNaN(_speedBefore)) { if (!launched && Universe.GetSimulationSpeed() == 0) Universe.SetSimulationSpeed(_speedBefore, false); _speedBefore = double.NaN; }
         _editorOurs = false;
         _flownBefore = null;
         return false;

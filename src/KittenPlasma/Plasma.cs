@@ -180,8 +180,9 @@ internal static class Plasma
         double speed = vAirCci.Length();
         double qdot = 1.7415e-4 * Math.Sqrt(Math.Max(rho, 0) / 9.0) * speed * speed * speed;
         // the eye (and a camera) sees it by ratios: a first violet breath about 120 km up at orbital speed, plain at 100, dazzling at 86 (12-23)
-        double onset = Math.Max(s.GasStartFlux, 100), full = Math.Max(s.GasFullFlux, onset * 2);
-        double intensity = qdot > onset ? Math.Clamp(Math.Log(qdot / onset) / Math.Log(full / onset), 0, 1) * Smooth(s.IonisationSpeed, s.IonisationSpeed + 1800, speed) : 0;
+        var (easeV, easeQ, _) = s.PlanetColors ? Palette.Ease(parent) : (1, 1, 1);
+        double onset = Math.Max(s.GasStartFlux * easeQ, 100), full = Math.Max(s.GasFullFlux * easeQ, onset * 2);
+        double intensity = qdot > onset ? Math.Clamp(Math.Log(qdot / onset) / Math.Log(full / onset), 0, 1) * Smooth(s.IonisationSpeed * easeV, (s.IonisationSpeed + 1800) * easeV, speed) : 0;
         bool forced = s.ForceIntensity >= 0;
         if (forced) intensity = Math.Clamp(s.ForceIntensity, 0, 1);
         pv.HeatFlux = qdot;

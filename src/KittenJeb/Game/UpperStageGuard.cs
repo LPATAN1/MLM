@@ -1,6 +1,7 @@
 using System;
 using System.Runtime.CompilerServices;
 using KittenJeb.Util;
+using KittenJeb.Game.Payload;
 using KSA;
 
 namespace KittenJeb.Game;
@@ -35,7 +36,7 @@ internal static class UpperStageGuard
         {
             if (Released.TryGetValue(v, out var r) && r.Value) return;
             if (!StarshipControl.IsBooster(v) || !StarshipControl.IsShipStage(v)) return;
-            var span = v.Parts.Modules.Get<EngineController>();
+            var span = v.Parts.Own<EngineController>();
             int n = 0;
             for (int i = 0; i < span.Length; i++)
             {
@@ -65,7 +66,7 @@ internal static class UpperStageGuard
         int n = 0;
         try
         {
-            var span = v.Parts.Modules.Get<EngineController>();
+            var span = v.Parts.Own<EngineController>();
             for (int i = 0; i < span.Length; i++)
             {
                 EngineController c = span[i];

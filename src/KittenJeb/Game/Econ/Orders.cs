@@ -14,6 +14,7 @@ internal static class Orders
         {
             case "deliver:reactor": return Money.S.Modules > 0 ? 0 : Cargo.Ordered(Cargo.Module);
             case "deliver:kit": var (_, kg, usd) = Cargo.Sum(Cargo.FirstBase()); return usd + kg * Cargo.FreightPerKg;
+            case "deliver:rover": return Rover.RoverCargo.Usd + Rover.RoverGeo.Kg * Cargo.FreightPerKg;
             case "ship:hls": return Fleet.Hls + Fleet.Propellant + Fleet.Fill * (Fleet.Tankers);
             default: return 0;
         }
@@ -21,7 +22,7 @@ internal static class Orders
 
     public static string Tag(string id)
     {
-        if (id is not ("deliver:reactor" or "deliver:kit" or "ship:hls")) return "";
+        if (id is not ("deliver:reactor" or "deliver:kit" or "deliver:rover" or "ship:hls")) return "";
         if (id == "deliver:reactor" && Money.S.Modules > 0) return $"{Money.S.Modules} in the base";
         double p = Price(id);
         return p > 0 ? Money.Str(p) : "from the cargo";
@@ -34,11 +35,12 @@ internal static class Orders
         bool ok;
         string said;
         if (id == "deliver:kit") said = ColonyKit.Land(out ok);
+        else if (id == "deliver:rover") said = Rover.RoverCargo.Order(out ok);
         else if (id == "ship:hls") { said = BasePads.DeployHls(); ok = said.Contains("going into", StringComparison.Ordinal); }
         else { said = Nuclear.Deliver(); ok = said.StartsWith("the reactor module is down", StringComparison.Ordinal); }
         if (!ok) return said;
         if (id == "deliver:reactor" && Money.S.Modules > 0) { Money.S.Modules--; return said; }
-        Money.Pay(p, id switch { "deliver:kit" => "Starter cargo ordered", "ship:hls" => "HLS sent to lunar orbit", _ => "T4 reactor module ordered" });
+        Money.Pay(p, id switch { "deliver:kit" => "Starter cargo ordered", "ship:hls" => "HLS sent to lunar orbit", "deliver:rover" => "Nomad rover ordered", _ => "T4 reactor module ordered" });
         return p > 0 ? $"{said}   -{Money.Str(p)}" : said;
     }
 }

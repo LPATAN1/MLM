@@ -73,9 +73,26 @@ internal static class HallPlume
         }
     }
 
+    /// <summary>A small thruster's glow for somebody else (Rideshare).</summary>
+    internal static VolumetricExhaustInstance? New() { _template ??= Ksa6067Compat.FindExhaust(TemplateId); return _template == null ? null : new VolumetricExhaustInstance(_template); }
+    /// <summary>One puff for this frame, its exit and axis in the camera's frame. False: nothing is left of it.</summary>
+    internal static bool Puff(VolumetricExhaustInstance inst, VolumetricExhaustRenderer renderer, double3 exit, double3 axis, bool firing, double simDt)
+    {
+        var gas = new GasProperties { Gamma = Gamma, SpecificGasConstant = GasR };
+        var inlet = new GasConditions { Pressure = ChamberP, Temperature = ChamberT };
+        var exhaust = new GasConditions { Pressure = ExitP, Temperature = ExitT };
+        float mach = RocketDesign.SolveMachNumberFromAreaRatio(gas, AreaRatio), threshold = RocketNozzle.ComputeMinGasVisibilityDensity(_template!, ExitRadius);
+        inst.LastPlumeData = RocketNozzle.ComputePlumeData(in gas, in exhaust, in inlet, inlet.Pressure, BeamSpeed, 0f, ExitRadius, ExitRadius / MathF.Sqrt(AreaRatio), mach, threshold);
+        float3 p = float3.Pack(in exit), ax = float3.Pack(in axis);
+        inst.UpdateState(Universe.GetElapsedSeconds(), firing, simDt, in gas, in exhaust, BeamSpeed, p, ax, p, ax, 0f, float3.Zero, 0f);
+        if (inst.IsLive) _hierarchy!(renderer).AddSource(inst);
+        return inst.IsLive;
+    }
+
     private static void Postfix(Vehicle __instance, Camera camera, VolumetricExhaustRenderer renderer, double frameDeltaTime)
     {
         if (_failed || renderer.Disabled) return;
+        try { Rideshare.RideDraw.Glow(__instance, camera, renderer, frameDeltaTime); } catch (Exception ex) { Log.Debug($"rideshare glow: {ex.Message}"); }
         try
         {
             Vehicle v = __instance;

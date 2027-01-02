@@ -9,6 +9,7 @@ using KittenJeb.Core.Math;
 using KittenJeb.Core.Physics;
 using KittenJeb.Game;
 using KittenJeb.Util;
+using KittenJeb.Game.Payload;
 using KSA;
 
 namespace KittenJeb.Modules;
@@ -412,6 +413,20 @@ internal sealed partial class LandingModule : AutopilotModule
         Guidance.Settings.ApproachLateralSpeed = walking ? 4.0 : 2.0;
     }
 
+    /// <summary>Down on the legs of a Martian ship (their springs feel the ground).</summary>
+    private bool OnMarsLegs => _legsDeployed && Guidance.Phase is LandingPhase.Touchdown or LandingPhase.Landed && Game.MarsBase.MarsLegs.Standing(Vehicle);
+
+    /// <summary>Standing on her legs: engines off and no jets, as the lunar ship. The rate hold of every landing until now fought the feet with the RCS: S93 was turned at 29 degrees
+    /// a second, rocked to 16, used up what it had left and fell over two minutes after a touch at 0.5 m/s (01-01-2027).</summary>
+    private void MarsSteady(ref GuidanceCommand cmd)
+    {
+        cmd = GuidanceCommand.Free;
+        if (_hlsSettled) return;
+        _hlsSettled = true;
+        int off = KsaBridge.ShutdownEngines(Vehicle);
+        Log.Info($"'{Vehicle.Id}': on its legs: {LegSuspension.Get(Vehicle)?.GroundedLast ?? 0} feet on the ground, {off} engine controller(s) off, no jets from here on");
+    }
+
     private void HlsSteady(in VehicleState s, PlanetModel planet, ref GuidanceCommand cmd)
     {
         var d = Guidance.Diag;
@@ -516,7 +531,7 @@ internal sealed partial class LandingModule : AutopilotModule
         if (_catch is { } c) (r.Tower, r.Pad) = (c.tower.Id, StarbasePad.PadOf(c.tower));
         r.Guidance = System.Text.Json.JsonSerializer.SerializeToElement(StateMemo.Take(Guidance));
         var own = StateMemo.Take(this, Kept.Contains);
-        if (_shipOff is { } off && !EngineModes.Dead(off)) own["shipOff"] = System.Array.IndexOf(Vehicle.Parts.Modules.Get<EngineController>().ToArray(), off);
+        if (_shipOff is { } off && !EngineModes.Dead(off)) own["shipOff"] = System.Array.IndexOf(Vehicle.Parts.Own<EngineController>().ToArray(), off);
         r.Module = System.Text.Json.JsonSerializer.SerializeToElement(own);
     }
 
@@ -540,7 +555,7 @@ internal sealed partial class LandingModule : AutopilotModule
         if (r.Module is { } own)
         {
             m = StateMemo.Give(this, own);
-            if (own.TryGetProperty("shipOff", out var k) && Vehicle.Parts.Modules.Get<EngineController>() is var all && k.GetInt32() is >= 0 and var at && at < all.Length) _shipOff = all[at];
+            if (own.TryGetProperty("shipOff", out var k) && Vehicle.Parts.Own<EngineController>() is var all && k.GetInt32() is >= 0 and var at && at < all.Length) _shipOff = all[at];
         }
         if (_boosterSet is { } set && StarshipControl.IsBooster(Vehicle)) EngineModes.Set(Vehicle, set, light: true);
         Log.Info(string.Create(CultureInfo.InvariantCulture, $"'{Vehicle.Id}': goes on where it was: {Guidance.Phase}, {Guidance.Diag.HeightBottom:0} m above its place, {now - r.Time:0.00} s after the save ({n} + {m} things remembered)"));
@@ -710,6 +725,8 @@ internal sealed partial class LandingModule : AutopilotModule
                 ss.TouchdownSpeed = Config.Current.Starship.ShipCatchTouchdownSpeed;
                 ss.TerminalDescentSlope = Config.Current.Starship.ShipCatchDescentSlope;
             }
+            if (_catchPreset == null) Game.MarsBase.MarsLanding.Tune(Vehicle, ss, s.Mass, SiteNow().Length);
+            Game.MarsBase.MarsLanding.TuneFast(Vehicle, ss);
             Guidance.Settings = ss;
             Log.Info($"'{Vehicle.Id}': Starship ship: belly flop on {Flaps.Get(Vehicle)?.Units.Length ?? 0} flaps, flip + landing burn");
             // KSA has no lift: a ballistic entry peaks at a ~ v^2 sin(g) / (2 e H) whatever the mass, and q = a m / CdA -
@@ -786,9 +803,9 @@ internal sealed partial class LandingModule : AutopilotModule
         if (memo != null) Recall(memo, s.Time);
         if (_sea) SeaSettings(); else if (_onItsOwn) OwnSettings();
         // from orbit: vent the propellant above the proven return reserve first (as the real ship), then deorbit
-        if (_ship && Guidance.Phase == LandingPhase.Deorbit && Config.Current.Starship.ShipVentOnDeorbit)
+        if (_ship && (Guidance.Phase == LandingPhase.Deorbit || Game.MarsBase.MarsLanding.FastIn(Vehicle) || Guidance.Settings.BurnAhead && Game.MarsBase.MarsLanding.Falls(Vehicle)) && Config.Current.Starship.ShipVentOnDeorbit)
         {
-            if (Vent.Begin(Vehicle, out string why)) Status = Vent.Status(Vehicle);
+            if (Vent.Begin(Vehicle, out string why, Guidance.Settings.BurnAhead ? Game.MarsBase.MarsLanding.Keep(Vehicle, SiteNow().Length) : 0)) Status = Vent.Status(Vehicle);
             else Log.Info($"'{Vehicle.Id}': {why}");
         }
         DrainEvents();
@@ -890,6 +907,7 @@ internal sealed partial class LandingModule : AutopilotModule
         }
         AlignFinsWithArms(s, ref cmd);
         if (_hls) HlsSteady(s, planet, ref cmd);
+        else if (OnMarsLegs) MarsSteady(ref cmd);
         Control.Apply(cmd);
         Control.TranslationFlags = KsaBridge.TranslationFor(Vehicle, cmd.Translate);
         // over a base pad, on the ring: the cargo door turned to the pad's opening (Game/Base/BasePads)
@@ -952,8 +970,9 @@ internal sealed partial class LandingModule : AutopilotModule
         Status = Guidance.Diag.Status ?? "";
 
         // Legs out for the final descent (after the hypersonic part, before the ground).
+        bool marsLegs = !_legsDeployed && Game.MarsBase.MarsLegs.Has(Vehicle);
         if (!_legsDeployed && Config.Current.AutoDeployLegs
-            && (Guidance.Phase is LandingPhase.LandingBurn or LandingPhase.Terminal or LandingPhase.Hover
+            && (marsLegs ? Game.MarsBase.MarsLegs.Out(_catch != null, _sea, Guidance.Phase, Guidance.TimeToTouch, Guidance.Diag.HeightAboveGround) : Guidance.Phase is LandingPhase.LandingBurn or LandingPhase.Terminal or LandingPhase.Hover
                 || Guidance.Diag.HeightAboveGround < Config.Current.LegDeployHeight && Guidance.Diag.AirSpeed < 400))
         {
             int n = LandingLegs.Deploy(Vehicle);
@@ -999,7 +1018,7 @@ internal sealed partial class LandingModule : AutopilotModule
                     return !_hlsSettled;
                 }
                 // in the chopsticks: no attitude control once released (the rate hold fought the arms with its RCS, 41 t gone in 275 s, 12-17)
-                Control.ManualOnRelease = _caught;
+                Control.ManualOnRelease = _caught || OnMarsLegs;
                 return s.Time - _landedAt < (_caught ? Config.Current.Starship.CaughtRcsSeconds : 3.0); // hold upright briefly, then hand back
             case LandingPhase.Aborted:
             case LandingPhase.Idle:
@@ -1888,7 +1907,7 @@ internal sealed partial class LandingModule : AutopilotModule
             if (landing && !_shipRolled) { _shipRolled = true; EngineModes.Fail(Vehicle, EngineRisk.Dice, r => Game.Poll.Flaws.Chance(Vehicle, r, EngineRisk.ShipLanding, true)); }
             var sl = new System.Collections.Generic.List<EngineController>();
             bool vacOut = false;
-            foreach (EngineController e in Vehicle.Parts.Modules.Get<EngineController>())
+            foreach (EngineController e in Vehicle.Parts.Own<EngineController>())
             {
                 if (e.Parent?.FullPart?.Template.Id is not { } id || !id.StartsWith("KJV3_R3", StringComparison.Ordinal) || e.Rockets.Length != 1) continue;
                 if (id.Contains("_VAC", StringComparison.Ordinal)) vacOut |= EngineModes.Dead(e); else sl.Add(e);
@@ -1938,7 +1957,7 @@ internal sealed partial class LandingModule : AutopilotModule
                 double full = s.ThrustCap > 0.05 ? s.MaxThrust / s.ThrustCap : s.MaxThrust, two = full * 2 / 3 / System.Math.Max(s.Mass, 1);
                 if (!(Guidance.Diag.LateralDistance < 2.5) || side > 1.5 || two < 1.6 * g || g + down * down / (2 * System.Math.Max(h, 1)) > 0.7 * two) return;
                 var lit = new System.Collections.Generic.List<EngineController>();
-                foreach (EngineController e in Vehicle.Parts.Modules.Get<EngineController>()) if (e.IsActive && e.Rockets.Length == 1) lit.Add(e);
+                foreach (EngineController e in Vehicle.Parts.Own<EngineController>()) if (e.IsActive && e.Rockets.Length == 1) lit.Add(e);
                 if (lit.Count != 3) return;
                 var at = lit.ConvertAll(Pivot);
                 double3 mid = (at[0] + at[1] + at[2]) / 3, com = Vehicle.CenterOfMassAsmb;

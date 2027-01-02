@@ -37,7 +37,7 @@ internal static class BasePads
     {
         foreach (Vehicle v in Vehicles())
         {
-            if (v.IsDisposed || v is KittenEva || StarAnt.Is(v) || OptimusCrate.Is(v) || v.Parent is not Celestial c || c.Id != s.Body) continue;
+            if (v.IsDisposed || v is KittenEva || StarAnt.Is(v) || Rover.RoverOps.Is(v) || OptimusCrate.Is(v) || v.Parent is not Celestial c || c.Id != s.Body) continue;
             double3 l = s.ToLocal(Optimus.CcfOf(v));
             if (Math.Sqrt(l.X * l.X + l.Y * l.Y) < PadR && l.Z < 40 && KsaBridge.OnGround(v)) return v;
         }

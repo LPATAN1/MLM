@@ -44,6 +44,7 @@ internal static class StarAntCarry
         public double3 PlaceAt, PlaceY;
     }
 
+    private const double NearM = 1.6;
     private const double NextPointM = 1.0, WayM = 1.5, WaitForM = 1.0;
     private const double AsideM = 6, BoardLine = 6.4, LineSpread = 2, TogetherM = 1.2, ExitGiveUpS = 40, GateM = 0.8, FacingRad = 0.2, TurnGiveUpS = 75;
     private const double AlignSpin = 0.25, AlignDoneRad = 0.004;
@@ -131,13 +132,24 @@ internal static class StarAntCarry
             Log.Info($"carry: {need} units already under '{crate.Id}'");
             return "";
         }
-        j.Line = j.Line0 = Standoff;
+        // under it and not quite in their places (1 m off on Mars): sideways into them from where they are. Driving out from under it and back in, one by one, was the whole way round for a metre
+        if (Enumerable.Range(0, need).All(i => Flat(StarAnt.CcfOf(order[i]) - PlaceOf(j, i), j.Pose) < NearM))
+        {
+            j.Stage = Stage.Enter;
+            foreach (Vehicle a in order) { StarAnt.ClearOrder(a); StarAnt.SetRide(a, StarAntGeo.RideCruise); }
+            Log.Info($"carry: {need} units under '{crate.Id}', into their places");
+            return "";
+        }
+        // on a lift they line up past the end of its ramp, as to go aboard: nearer, their gate was on the ramp itself, and the Martian one has nothing at its sides to get on it by (428)
+        j.Line = j.Line0 = LineFor(CargoLift.OutwardZ(j.Pose) != null);
         j.Queue = true;
         j.TurnAt = Now;
         SortFarFirst(j);
         Log.Info($"carry: {need} units go for '{crate.Id}', one by one, from its {(j.Side > 0 ? "+" : "-")}Z side");
         return "";
     }
+
+    internal static double LineFor(bool onLift) => onLift ? BoardLine : Standoff;
 
     /// <summary>Back on a lift's platform: in a line off the ramp on the side away from the ship, then straight in, as under a crate: never over the side, never from under it. There they lock to it.</summary>
     public static string Board(Vehicle ship, IEnumerable<Vehicle> units)
@@ -795,6 +807,14 @@ internal static class StarAntCarry
         Log.Info($"carry: '{(j.Crate == null ? "group" : j.Crate.IsDisposed ? "?" : j.Crate.Id)}': {why}");
     }
 
+    private const double SquareStep = 0.06;
+    /// <summary>y turned about up towards that line, by this much at the most (rad).</summary>
+    internal static double3 Toward(double3 y, double3 to, double3 up, double most)
+    {
+        double a = Math.Clamp(Math.Atan2(double3.Dot(double3.Cross(y, to), up), double3.Dot(y, to)), -most, most);
+        return y * Math.Cos(a) + double3.Cross(up, y) * Math.Sin(a);
+    }
+
     /// <summary>In the physics step: a crate locked to its team, or standing on a platform (which has no collider), put by its speeds. Otherwise KSA moves it.</summary>
     public static void CratePhysics(Vehicle v, double dt)
     {
@@ -839,7 +859,10 @@ internal static class StarAntCarry
                 if (v.Situation.IsOnRails() && !StarAntRail.Wanted) v.TakeOffRails();
                 double3 up = double3.Normalize(pos);
                 doubleQuat q = StarAnt.Body2Ccf(v);
-                StarAnt.DriveTo(v, dt, c, up * (c.MeanRadius + floor + com.X), double3.Zero, up, new double3(0, 1, 0).Transform(q), 0);
+                double3 y = new double3(0, 1, 0).Transform(q);
+                // one that lies across its platform (let go by 427 or older on Mars) turns, slowly, till it is along it
+                if (j == null && CargoLift.AlongPlatform(pos, y) is double3 along) y = Toward(y, along, up, SquareStep);
+                StarAnt.DriveTo(v, dt, c, up * (c.MeanRadius + floor + com.X), double3.Zero, up, y, 0);
             }
         }
         catch (Exception ex) { Log.Debug($"carry physics: {ex.Message}"); }

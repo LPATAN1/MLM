@@ -407,7 +407,7 @@ Too close: stay 1.5 m from the box and 3 m from the other hole.	Demasiado cerca:
 DROP ON THE GROUND	DEJAR EN EL SUELO
 Complete science station	Estación científica completa
 Central station deployed and aimed, RTG fuelled, and seismometer, magnetometer, spectrometer and heat flow wired and working.	Estación central desplegada y apuntada, RTG cargado, y sismómetro, magnetómetro, espectrómetro y flujo de calor cableados y funcionando.
-Measure the distance to the Moon	Medir la distancia a la Luna
+Measure the distance to the Earth	Medir la distancia a la Tierra
 Retroreflector aimed at the Earth with a quality of 80 % or more.	Retrorreflector apuntado a la Tierra con calidad del 80 % o más.
 5 kg of samples	5 kg de muestras
 Bring 5 kg of documented samples to Earth.	Traer a la Tierra 5 kg de muestras documentadas.
@@ -1510,8 +1510,8 @@ one on the platform	una en la plataforma
 platform empty	plataforma vacía
 , one hanging	, una colgando
 Legs and refuelling arms	Patas y brazos de repostaje
-RETRACT LEGS	RECOGER PATAS
-EXTEND LEGS	EXTENDER PATAS
+RETRACT LEGS	RECOGER LAS PATAS
+EXTEND LEGS	SACAR LAS PATAS
 RETRACT ARMS	RECOGER BRAZOS
 EXTEND ARMS	EXTENDER BRAZOS
 OUTSIDE LIGHTS OFF	APAGAR LUCES EXTERIORES
@@ -2079,3 +2079,91 @@ Voices and music	Voces y música
 Volume %	Volumen %
 The real voices of SpaceX's control room, each one when it happens. Silent above x4.	Las voces reales del control de SpaceX, cada una cuando pasa. Calladas por encima de x4.
 It comes in with the landing burn and the chorus begins as the ship touches the chopsticks.	Entra con el encendido de aterrizaje y el estribillo empieza justo cuando la nave toca los palillos.
+Payload bay	Bodega de carga
+Aboard	A bordo
+Payload mass	Masa de la carga
+the bay is empty	la bodega está vacía
+Doors	Puertas
+KEEP THE PAYLOAD ABOARD	DEJAR LA CARGA A BORDO
+DEPLOY PAYLOAD	SOLTAR LA CARGA
+OPEN THE BAY DOORS	ABRIR LAS PUERTAS DE LA BODEGA
+SHUT THE BAY DOORS	CERRAR LAS PUERTAS DE LA BODEGA
+Before the adapter lets go: the doors shut and nothing leaves. After that there is nothing to call off.	Antes de que suelte el adaptador: se cierran las puertas y no sale nada. Después ya no hay nada que parar.
+Turns the bay to the way the ship flies, opens the doors, lets the payload go, backs off with two taps of the thrusters and shuts the doors. Only in space.	Pone la bodega hacia donde vuela la nave, abre las puertas, suelta la carga, se aparta con dos toques de RCS y cierra las puertas. Solo en el espacio.
+They shut by themselves before an ascent, a landing or in the air.	Se cierran solas antes de un ascenso, de un aterrizaje o en el aire.
+it is being flown - wait for the orbit	el piloto automático la está volando: espera a la órbita
+its engines burn - wait for the end	tiene los motores encendidos: espera a que acaben
+it is under way	ya está en marcha
+no payload bay	no tiene bodega
+nothing is under way	no hay nada en marcha
+it is out already	ya está fuera
+the payload stays aboard, the doors shut	la carga se queda a bordo, las puertas se cierran
+the payload is on its way: stop that first	la carga está saliendo: para eso antes
+not on the ground	en el suelo no
+turning the bay to the way it flies	poniendo la bodega hacia donde vuela
+turning the bay to the way it flies: {0} deg off	poniendo la bodega hacia donde vuela: faltan {0}°
+the latches let go	se sueltan los cierres
+the doors open: {0} %	las puertas se abren: {0} %
+the doors are open	las puertas están abiertas
+the doors are open, the ship holds still	puertas abiertas, la nave se queda quieta
+the adapter lets go	el adaptador suelta
+thrusters: the ship backs off, {0} m	RCS: la nave se aparta, {0} m
+{0} goes out: {1} m of {2} m	{0} va saliendo: {1} m de {2} m
+the doors shut	las puertas se cierran
+{0}, the doors shut	{0}, las puertas se cierran
+deploying {0}	soltando {0}
+all open	abiertas
+all shut	cerradas
+KEEP THE REST ABOARD	DEJAR EL RESTO A BORDO
+RELEASE THE SATELLITES	SOLTAR LOS SATÉLITES
+FILL THE SHIP FROM THE DEPOT	LLENAR LA NAVE DESDE EL DEPÓSITO
+FILL THE DEPOT FROM THE SHIP	LLENAR EL DEPÓSITO DESDE LA NAVE
+Landing on Mars	Aterrizaje en Marte
+STOP THE LANDING	PARAR EL ATERRIZAJE
+LAND THERE	ATERRIZAR AHÍ
+Landing at	Aterrizando en
+Place	Sitio
+Coordinates (LANDING tab)	Coordenadas (pestaña LANDING)
+the safest of them all, ice under the plain	el más seguro de todos, hielo bajo la llanura
+the thickest ice, a little rough	el hielo más grueso, algo irregular
+beside a glacier under rubble	junto a un glaciar bajo escombros
+the nearest to the equator: more Sun	el más cerca del ecuador: más Sol
+smooth, ice close to the surface	liso, con hielo cerca de la superficie
+smooth, beside a small glacier	liso, junto a un glaciar pequeño
+the safest of Phlegra	el más seguro de Phlegra
+Liftoff from Mars	Despegue desde Marte
+STOP THE ASCENT	PARAR LA SUBIDA
+LIFT OFF TO ORBIT	DESPEGAR A ÓRBITA
+The ship alone, without a booster: up from the pad, engines off, and a last burn that makes the orbit round. Fill it first with a propellant plant and a refuelling robot (the base's MARS menu).	La nave sola, sin booster: sube desde la plataforma, apaga los motores y un último encendido redondea la órbita. Antes llénala con una planta de propelente y un robot de repostaje (menú MARS de la base).
+the refuelling robot is at the ship: disconnect it and let it go home	el robot de repostaje está en la nave: desconéctalo y deja que vuelva a su estación
+its cargo lift is out: raise it and shut the doors	su ascensor de carga está fuera: súbelo y cierra las puertas
+its bay doors are open	las puertas de la bodega están abiertas
+Lifting off	Despegando
+Making the orbit round	Redondeando la órbita
+Trip to Mars	Viaje a Marte
+GO TO MARS	IR A MARTE
+Best window	Mejor ventana
+Departure	Salida
+Landing place	Lugar de aterrizaje
+From a refuelled ship in orbit to the landing, by itself: it waits for the cheapest window, leaves, corrects its way, brakes into a low orbit and comes down. The time goes fast while this ship has the controls; fly something else meanwhile and it takes them back some minutes before each burn. The warp keys always win.	Desde la ship repostada en órbita hasta el aterrizaje, ella sola: espera la ventana más barata, sale, corrige el rumbo, frena en una órbita baja y baja. El tiempo corre deprisa mientras esta ship tenga los mandos; si pilotas otra cosa, los recupera unos minutos antes de cada encendido. Las teclas de warp siempre mandan.
+Straight into the air	Directa a la atmósfera
+Into an orbit first	Primero a una órbita
+not possible	no es posible
+Straight in: it meets the air at 5 to 7 km/s and that stops it, with half the propellant. About 4 g, 10 is what the ship holds; one try only. Six months: it leaves faster and brakes with its engines an hour before the air; it takes more propellant, and with less aboard the flight grows longer. Into an orbit first: it brakes with its engines, waits for the place to pass below and comes down slower.	Directa: entra en el aire a 5-7 km/s y el aire la frena, con la mitad de combustible. Unas 4 G, la nave aguanta 10; solo hay un intento. Seis meses: sale más rápido y frena con los motores una hora antes del aire; gasta más combustible, y si lleva menos el viaje se alarga. Primero a una órbita: frena con sus motores, espera a que el sitio pase por debajo y baja más despacio.
+Landing zone	Zona de aterrizaje
+The ship looks at the whole zone and comes down by itself at the flattest place of it, away from anything that stands there.	La nave mira toda la zona y baja sola en el sitio más llano, lejos de lo que ya haya allí.
+LAND AT THE BEST PLACE	ATERRIZAR EN EL MEJOR SITIO
+or choose the place yourself	o elige tú el sitio
+Arcadia Planitia, 120 km across	Arcadia Planitia, 120 km de ancho
+Erebus Montes, 120 km across	Erebus Montes, 120 km de ancho
+Phlegra Montes, 100 km across	Phlegra Montes, 100 km de ancho
+too heavy to go straight in: with less cargo, or into an orbit first	pesa demasiado para entrar directa: con menos carga, o primero a una órbita
+straight in needs the lift of its hull (STARSHIP settings)	la entrada directa necesita la sustentación del casco (ajustes STARSHIP)
+They come out by themselves some 30 seconds before the landing, and go in after the liftoff. Never for a tower catch.	Salen solas unos 30 segundos antes de aterrizar y se recogen tras el despegue. Nunca para una captura en la torre.
+Straight in, six months	Directa, seis meses
+Trip home to the Earth	Viaje de vuelta a la Tierra
+GO HOME TO THE EARTH	VOLVER A LA TIERRA
+Into the air at	Entra en el aire a
+Caught by	La captura
+All by itself: it waits for the window, lifts off at the right hour, leaves, corrects its way, brakes some minutes before the air with what it has over and is caught by the tower chosen in LANDING, or by a free one. It takes a full ship. Meanwhile fly something else; before each burn it takes the controls. Keep a tower free for that day, or it comes down in the sea.	Todo solo: espera a la ventana, despega a la hora justa, sale, corrige el rumbo, frena unos minutos antes del aire con lo que le sobra y la captura la torre elegida en ATERRIZAJE, o una libre. Hace falta una nave llena. Mientras, vuela otra cosa; antes de cada encendido coge los mandos. Deja una torre libre para ese día, o bajará al mar.
+Mars is EXPERIMENTAL and still in development: save before each trip.	Marte es EXPERIMENTAL y sigue en desarrollo: guarda antes de cada viaje.

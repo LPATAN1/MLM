@@ -73,6 +73,9 @@ internal static class Vapor
         return 20.05 * Math.Sqrt(t);
     }
 
+    /// <summary>A world with a sea has damp air.</summary>
+    private static bool Damp(Celestial c) { try { return c.GetOceanReference() != null; } catch { return true; } }
+
     private static double Smooth(double e0, double e1, double x)
     {
         double t = Math.Clamp((x - e0) / (e1 - e0), 0, 1);
@@ -131,6 +134,8 @@ internal static class Vapor
         vv.Q = q;
         // no air, no cloud: the Mach number above is against Earth's speed of sound at that height, so on an airless body
         // (the HLS braking on the Moon, 10-29 video) it crossed "Mach 1" near the ground and drew collars in vacuum
+        // nor without water: the collar is the air's own damp, and Mars has next to none (user 01-01-2027: "los vapor cone estan en Marte xd")
+        if (!forced && !Damp(parent)) { vv.Intensity = 0; vv.MaxSigma = 0; vv.Status = "no water in this air: no collars"; return false; }
         if (!forced && rho < 0.005) { vv.Intensity = 0; vv.MaxSigma = 0; vv.Status = $"no air ({rho:0.####} kg/m3): no collars"; return false; }
         if (mach < 0.6 || mach > 1.8 || height > 20000) { vv.Intensity = 0; vv.MaxSigma = 0; return false; }
 

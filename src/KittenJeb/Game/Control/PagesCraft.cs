@@ -12,6 +12,8 @@ namespace KittenJeb.Game.Control;
 internal static partial class Pages
 {
     private static string _pane = "";
+    /// <summary>For the tests' photographs: every desk turned to the ship's orders of this name.</summary>
+    internal static string TestTab = "";
     /// <summary>What a pane was turned to: "" its own page, "ship", "boost".</summary>
     internal static readonly Dictionary<string, string> _view = new(), _tab = new();
     private static readonly HashSet<string> _rang = new();
@@ -116,6 +118,8 @@ internal static partial class Pages
         tabs.Add("ENGINES");
         if (s.Call != null) tabs.Insert(0, "CATCH");
         if (s.Call == null) _rang.Remove(key); else if (_rang.Add(key)) _tab[key] = "CATCH";          // it comes to the front once; the player may look elsewhere
+        if (TestTab.Length > 0) _tab[key] = TestTab;
+        if (s.Ride != null && s.Orders.Exists(o => o.Tab == "RIDESHARE") && _rang.Add(key + s.Ride.Name) && s.Call == null) _tab[key] = "RIDESHARE";          // a rideshare mission: its own page first
         if (!_tab.TryGetValue(key, out string? tab) || !tabs.Contains(tab)) tab = d.Rows.Count > 0 && s.Ground ? "ENGINES" : tabs[0];
         const float x = 326, w = 618;
         float tw = (w - (tabs.Count - 1) * 6) / tabs.Count;
@@ -126,6 +130,7 @@ internal static partial class Pages
             if (tabs[i] == tab) Fill(tx, 98, tw, 4, c);
         }
         string doing = s.Doing.Length > 0 ? s.Doing : s.Ground ? s.Where.Length > 0 ? s.Where : "on the ground" : "nothing flies it";
+        if (tab == "MARS") doing = "EXPERIMENTAL, save first: " + doing;
         Say(x + 2, 111, w - 4, 20, doing, s.Doing.Length > 0 ? Go : Grey, -1, 2);
         float y = 142;
         if (tab == "CATCH" && s.Call != null) CallRows(s.Call, x, y, w, 334);
@@ -140,6 +145,7 @@ internal static partial class Pages
         else
         {
             if (tab == "STARLINK") { SatsWanted = Environment.TickCount64 / 1000.0; Rack(s, x, y, w); y += 92; }
+            if (tab == "RIDESHARE" && s.Ride is { } ride) { Column(ride, x, y, w); y += 214; }
             var l = s.Orders.Where(o => o.Tab == tab).ToList();
             float step = Math.Min(67, (478 - y) / ((l.Count + 1) / 2));
             for (int i = 0; i < l.Count; i++) Ask(x + i % 2 * 314, y + i / 2 * step, 304, step - 7, l[i], whom);
@@ -147,6 +153,48 @@ internal static partial class Pages
         if (Foot(d, 486)) return;
         Fill(16, 486, 928, 60, Card); Fill(16, 486, 5, 60, s.Answer.StartsWith("Not", StringComparison.Ordinal) ? No : s.Answer.Length > 0 ? Go : Rule);
         Say(34, 503, 890, 24, s.Answer.Length > 0 ? s.Answer : $"{(s.Name.Length > 0 ? s.Name : s.Booster ? "The booster" : "The ship")} waits for your orders.", s.Answer.Length > 0 ? White : Dim, -1, 2);
+    }
+
+    /// <summary>The column: from above, turned as it is, and its six rows side by side; what has gone out is dark.</summary>
+    private static void Column(RideView r, float x, float y, float w)
+    {
+        const float h = 206;
+        Fill(x, y, w, h, Card);
+        int faces = Rideshare.RideGeo.Faces, levels = r.There.Length / faces, left = r.There.Count(q => q);
+        Col sat = r.Kind == 1 ? new Col(196, 204, 214, 255) : new Col(226, 172, 66, 255), edge = new Col(255, 226, 150, 255);
+        // from above, the doors at the foot of the picture
+        float cx = x + 92, cy = y + 96;
+        for (int f = 0; f < faces; f++)
+        {
+            int on = 0; for (int l = 0; l < levels; l++) if (r.There[f * levels + l]) on++;
+            double a = (60 * f + r.Turned) * Math.PI / 180; float sx = (float)Math.Sin(a), sy = (float)Math.Cos(a), px = sy, py = -sx;          // out from the axis, and along the face
+            Quad(cx, cy, cx + sx * 34 + px * 19.6f, cy + sy * 34 + py * 19.6f, cx + sx * 34 - px * 19.6f, cy + sy * 34 - py * 19.6f, cx, cy, new Col(96, 104, 116, 255));
+            float half = 15, d0 = 38, d1 = r.Kind == 0 ? 66 : 76;
+            Quad(cx + sx * d0 + px * half, cy + sy * d0 + py * half, cx + sx * d1 + px * half, cy + sy * d1 + py * half, cx + sx * d1 - px * half, cy + sy * d1 - py * half, cx + sx * d0 - px * half, cy + sy * d0 - py * half, on > 0 ? sat : Rule);
+            Text(cx + sx * 21, cy + sy * 21 - 9, 16, $"{f + 1}", White, 0);
+        }
+        Fill(cx - 46, y + h - 15, 92, 3, Blue); Text(cx, y + h - 34, 15, "DOORS", Dim, 0);
+        // the rows, as they stand one over the other
+        float gx = x + 196, cw = 27, top = y + 12, ch = (h - 42) / levels;
+        for (int f = 0; f < faces; f++)
+        {
+            bool here = r.Going && f == r.Face % faces;
+            if (here) Fill(gx + f * (cw + 6) - 3, top - 4, cw + 6, h - 28, CardHi);
+            for (int l = 0; l < levels; l++)
+            {
+                float cy0 = top + (levels - 1 - l) * ch; bool on = r.There[f * levels + l];
+                Fill(gx + f * (cw + 6), cy0, cw, ch - 3, on ? sat : Rule); if (on) Fill(gx + f * (cw + 6), cy0, cw, 2, edge);
+            }
+            Text(gx + f * (cw + 6) + cw / 2, y + h - 25, 17, $"{f + 1}", here ? White : Dim, 0);
+        }
+        // in words
+        float tx = x + 408, tw = w - 420;
+        Say(tx, y + 10, tw, 24, r.Name.ToUpperInvariant(), White);
+        Say(tx, y + 38, tw, 17, r.Client, Grey);
+        Text(tx, y + 62, 42, $"{left}", left > 0 ? White : Go); Say(tx + W($"{left}", 42) + 10, y + 80, tw - W($"{left}", 42) - 10, 18, left == 0 ? "aboard: all out" : $"of {r.There.Length} aboard", Grey);
+        Say(tx, y + 114, tw, 18, "to " + r.Orbit, White);
+        if (r.Pay > 0) Say(tx, y + 138, tw, 18, (r.Taken ? "paid " : "pays ") + Econ.Money.Str(r.Pay), r.Taken ? Go : White);
+        if (r.Out > 0) Say(tx, y + 162, tw, 17, r.Last.Length == 0 ? "all of them on their orbit" : $"{r.Home} on their orbit, the last in {r.Last}", Grey, -1, 2);
     }
 
     /// <summary>The satellites in it: two stacks, what has gone out is dark.</summary>

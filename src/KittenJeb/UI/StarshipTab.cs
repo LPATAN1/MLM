@@ -120,6 +120,8 @@ internal static partial class MainWindow
             Gui.Setting("Vent flow (kg/s)", () => cfg.ShipVentRateKgS, x => cfg.ShipVentRateKgS = Math.Clamp(x, 50, 5000), "%.0f", 50);
         }
 
+        if (ship) DrawMars(v);
+
         if (HlsSolar.Has(v))
         {
             // the interior (tools/hls/iva.py): seen from outside only in the interior view - a cutaway (user 10-30)
@@ -202,6 +204,7 @@ internal static partial class MainWindow
             }
             if (CargoLift.CanFetch(v) && ImGui.Button(Lang.S("LOAD NEXT CRATE"), new float2(150, 28))) _liftMsg = CargoLift.Fetch(v);
             Gui.Row("Crates", $"{CargoLift.CratesOut(v)} on the ground, {(CargoLift.OnPlatform(v) ? "one on the platform" : "platform empty")}{(CargoLift.Hanging(v) ? ", one hanging" : "")}");
+            if (Game.Econ.Cargo.LoadOf(v.Id) is { } hers) Gui.Row("Left with", Game.MissionMenu.LoadText(hers));
             if (_liftMsg.Length > 0) ImGui.TextDisabled(Lang.S(_liftMsg));
         }
 
@@ -344,6 +347,8 @@ internal static partial class MainWindow
             Log.Info("KPROF: pilot asked for a 60 s measurement");
         }
         Gui.Tip("Times where each frame goes (KSA and KittenJeb) for 60 s and writes it to the log every 5 s. The game runs a little slower while measuring.");
+
+        if (Game.Payload.PayloadBay.Is(v)) DrawPayload(v);
 
         int sats = Starlink.Count(v);
         if (sats > 0 || Starlink.IsRunning(v))
@@ -744,7 +749,7 @@ internal static partial class MainWindow
             if (ImGui.Button(Lang.S("PLAN"), new float2(105, 28))) { _rdvOptions = RendezvousLaunch.Options(v, target); _rdvMsg = ""; }
             ImGui.SameLine();
             if (ImGui.Button(Lang.S("AUTO LAUNCH (T-10)"), new float2(110, 28))) _rdvMsg = RendezvousLaunch.Start(v, target);
-            if (StarshipControl.IsHls(v))
+            // any ship with the port (404)
             {
                 ImGui.SameLine();
                 if (ImGui.Button(Lang.S("ALIGN AND LAUNCH"), new float2(130, 28))) _rdvMsg = HlsDockFlow.AlignAndLaunch(v, target);
@@ -860,9 +865,18 @@ internal static partial class MainWindow
             else
             {
                 bool a2p = cfg.ShipTransferActiveToPassive;
+                if (StarshipControl.IsDepot(v))
+                {
+                    bool h = PropTransfer.Hungry(v);
+                    if (ImGui.Button(Lang.S(h ? "FILL THE SHIP FROM THE DEPOT" : "FILL THE DEPOT FROM THE SHIP"), new float2(260, 28))) PropTransfer.Pump(v, h, cfg.ShipTransferRateKgS);
+                    if (ImGui.Button(Lang.S(h ? "FILL THE DEPOT FROM THE SHIP" : "FILL THE SHIP FROM THE DEPOT"), new float2(260, 28))) PropTransfer.Pump(v, !h, cfg.ShipTransferRateKgS);
+                }
+                else
+                {
                 if (ImGui.Button(Lang.S(a2p ? "TRANSFER: ACTIVE -> PASSIVE" : "TRANSFER: PASSIVE -> ACTIVE"), new float2(220, 28)))
                     PropTransfer.Start(v, a2p ? act : pas, a2p ? pas : act, cfg.ShipTransferRateKgS);
                 Gui.Toggle("From the active ship to the passive one", () => cfg.ShipTransferActiveToPassive, x => cfg.ShipTransferActiveToPassive = x);
+                }
             }
             Gui.Setting("Transfer rate (kg/s)", () => cfg.ShipTransferRateKgS, x => cfg.ShipTransferRateKgS = Math.Clamp(x, 10, 50000), "%.0f", 100);
             Gui.Setting("Donor keeps for its return (t)", () => cfg.ShipVentTargetT, x => cfg.ShipVentTargetT = Math.Max(x, 20), "%.0f", 1);

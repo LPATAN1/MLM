@@ -26,7 +26,11 @@ internal static partial class MissionMenu
     // ------------------------------------------------------------------ prices
     /// <summary>A depot already up and filled, a cargo ship already round the Moon: somebody else's flights, paid as such.</summary>
     private const double Delivery = 500e6;
-    private static double DepotPrice => Fleet.Depot + Fleet.Propellant + Fleet.Fill * (Fleet.Tankers * _depotFill);
+    private static double DepotPrice => DepotUsd(_depotFill);
+    /// <summary>A quarter dearer than sending it up oneself (437, user 02-01-2027: "que cueste mas de lo que costaria lanzarla normalmente"): the ship, its launch, and a launch for each of the 13 tankers that fill it.</summary>
+    internal static double DepotUsd(double fill) => 1.25 * DepotOwn(fill);
+    internal static double DepotOwn(double fill) => Fleet.Depot + Fleet.Propellant * (1 + DepotTankers * fill);
+    private const int DepotTankers = 13;
     private static double CargoPrice => Fleet.CargoShip + Fleet.Propellant + Fleet.Fill * (Fleet.Tankers) + Cargo.Price(Cargo.Plan) + Delivery;
 
     private static bool Afford(double usd)
@@ -40,10 +44,22 @@ internal static partial class MissionMenu
     private static Fleet.Made MadeOf(string xml)
     {
         var ids = new List<string>();
-        foreach (string id in new[] { "KJV3_BOOSTER_CORE", "KJ_DEPOT_TANK", CargoLiftGeo.Nose, "KJHLS_TANK", "KJV3_SHIP_CORE" })
+        foreach (string id in new[] { "KJV3_BOOSTER_CORE", "KJ_DEPOT_TANK", CargoLiftGeo.Nose, "KJHLS_TANK", "KJV3_SHIP_CORE", V3CargoGeo.Part })
             if (xml.Contains($"InstanceOf=\"{id}\"", StringComparison.Ordinal) || id == "KJ_DEPOT_TANK" && xml.Contains("InstanceOf=\"KJ_DEPOT_TANK", StringComparison.Ordinal)) ids.Add(id);
         return Fleet.Of(ids);
     }
+
+    // ------------------------------------------------------------------ the refuelling port
+    /// <summary>Asked for on pad A, pad B and for the factory's order.</summary>
+    private static readonly bool[] Ports = new bool[3];
+    private static bool Built(string craft) => Find(craft) is { Docks: true } b && RefuelPort.Takes(b.Made.Upper);          // the tanker: it is in her saved build
+    private static bool TakesPort(int pad) => Find(Choice[pad]) is { } b && RefuelPort.Takes(b.Made.Upper) && !Built(b.Craft) && b.Craft != "FULLSTACKPASIVE";
+    /// <summary>The ship of that pad will have it: asked for, or she has it already.</summary>
+    /// <summary>The Mars landing legs, by pad as the port; 2: for a new one.</summary>
+    private static readonly bool[] LegsOn = new bool[3];
+    private static bool TakesLegs(int pad) => Find(Choice[pad]) is { } b && MarsBase.MarsLegs.Takes(b.Made.Upper);
+    private static bool LegsFor(int pad) => TakesLegs(pad) && (LegsOn[pad] || Fleet.Named(PickS[pad]) is { Legs: true });
+    private static bool PortOn(int pad) => TakesPort(pad) && (Ports[pad] || Fleet.Named(PickS[pad]) is { Port: true });
 
     private static Fleet.Bill[] _bills = { new(), new() };
     private static double _backUsd, _billAt;
@@ -74,7 +90,9 @@ internal static partial class MissionMenu
             if (PickB[i].Length > 0 && !Ready(i, true).Any(c => c.Name == PickB[i])) PickB[i] = "";
             NewS[i] = Fleet.NextShip(i == 1 && Chosen(0) is { Upper: not Fleet.Upper.None } && PickS[0].Length == 0 ? 1 : 0);
             NewB[i] = Fleet.NextBooster(i == 1 && Chosen(0) is { Booster: true } && PickB[0].Length == 0 ? 1 : 0);
-            _bills[i] = m is { } x ? Fleet.Quote(x, Fleet.Named(PickB[i]), Fleet.Named(PickS[i]), NewB[i], NewS[i], x.Upper == Fleet.Upper.Cargo ? Cargo.Price(Cargo.Plan) : 0) : new Fleet.Bill();
+            _bills[i] = m is { } x ? Fleet.Quote(x, Fleet.Named(PickB[i]), Fleet.Named(PickS[i]), NewB[i], NewS[i], x.Upper == Fleet.Upper.Cargo ? Cargo.Price(Cargo.Plan) : x.Upper == Fleet.Upper.Bay ? LoadUsd(LoadOn(i)) : 0, x.Upper == Fleet.Upper.Bay ? LoadOn(i) : "Load") : new Fleet.Bill();
+            if (PortOn(i) && Fleet.Named(PickS[i]) is not { Port: true }) _bills[i].Add("Refuelling port", RefuelPort.Usd);
+            if (LegsFor(i) && Fleet.Named(PickS[i]) is not { Legs: true }) _bills[i].Add("Mars legs", MarsBase.MarsLegs.Usd);
         }
         _backUsd = OnPads().Sum(x => Fleet.Refund(x.v.Id, x.c));
     }
@@ -100,7 +118,11 @@ internal static partial class MissionMenu
         public readonly bool[] Placed = new bool[2];
         public readonly List<Craft>[] Fly = { new(), new() };
         public readonly HashSet<Craft> New = new();
+        /// <summary>Ships that get the refuelling port with this set-up.</summary>
+        public readonly HashSet<Craft> Fitted = new(), Legged = new();
         public readonly List<(string v, Vehicle? body, double usd, Cargo.Load? load, List<(Craft c, string state)> was)> Back = new();
+        /// <summary>What is chosen in CARGO when it is paid: what flies, whatever is clicked while the pads are set up.</summary>
+        public readonly Cargo.Load Load = Cargo.Plan.Copy();
     }
 
     private static Deal? _deal;
@@ -110,6 +132,7 @@ internal static partial class MissionMenu
         _deal = null;
         Quote();
         if (!CanSetUp) { _status = $"Not enough money: it costs {Money.Str(SetUpUsd)}."; return false; }
+        for (int i = 0; i < 2; i++) if (WhyNotLoad(LoadOn(i)) is { Length: > 0 } bad) { _status = bad; return false; }
         var d = new Deal();
         foreach (var (v, c) in OnPads()) TakeBack(d, v.Id, v, c);
         for (int i = 0; i < 2; i++)
@@ -123,9 +146,11 @@ internal static partial class MissionMenu
                 d.Fly[i].Add(c);
                 return c;
             }
-            if (m.Upper != Fleet.Upper.None) Take(PickS[i], m.Upper, NewS[i]);
+            bool port = PortOn(i), legs = LegsFor(i);
+            if (m.Upper != Fleet.Upper.None && Take(PickS[i], m.Upper, NewS[i]) is var ship) { if (port && !ship.Port) { ship.Port = true; d.Fitted.Add(ship); } if (legs && !ship.Legs) { ship.Legs = true; d.Legged.Add(ship); } }
             if (m.Booster) Take(PickB[i], Fleet.Upper.None, NewB[i]);
             d.Usd[i] = _bills[i].Usd;
+            if (m.Upper == Fleet.Upper.Bay) MarsBase.MarsBook.Bought(d.Fly[i].FirstOrDefault(c => c.Kind == Fleet.Upper.Bay)?.Name ?? "", LoadOn(i));
             Money.Pay(d.Usd[i], $"{(i == 0 ? "Pad A" : "Pad B")}: {string.Join(" + ", d.Fly[i].Select(c => c.Name))}, {Title(Choice[i], SatsOn(i))}");
         }
         _deal = d;
@@ -136,7 +161,7 @@ internal static partial class MissionMenu
     {
         double usd = Fleet.Refund(id, c);
         string key = Fleet.LoadKey(id);
-        Cargo.Load? load = c.Boosters > 0 && c.Cargo > 0 && Money.S.Loads.Remove(key, out Cargo.Load? l) ? l : null;
+        Cargo.Load? load = c.Boosters > 0 && c.Cargo + c.Bays > 0 && Money.S.Loads.Remove(key, out Cargo.Load? l) ? l : null;
         d.Back.Add((id, body, usd, load, Fleet.In(id).Select(x => (x, x.State)).ToList()));
         Fleet.TakeIn(id);
         if (usd > 0) Money.Gain(usd, $"'{id}' taken in", false);
@@ -144,7 +169,7 @@ internal static partial class MissionMenu
 
     private static string ShipFor(int pad) => _deal?.Fly[pad].FirstOrDefault(c => !c.Booster)?.Name ?? _deal?.Fly[pad].FirstOrDefault()?.Name ?? "";
 
-    private static void DealDone(int pad, string vehicle)
+    private static void DealDone(int pad, string vehicle, string? payload = null)
     {
         if (_deal == null) return;
         _deal.Placed[pad] = true;
@@ -152,7 +177,8 @@ internal static partial class MissionMenu
         {
             c.Vehicle = vehicle;
             if (!c.Booster && Choice[pad].Length > 0 && Find(Choice[pad]) is { } made && made.Made.Upper == c.Kind) c.Build = made.Craft;
-            if (c.Kind == Fleet.Upper.Cargo) Money.S.Loads[vehicle] = Cargo.Plan.Copy();
+            if (c.Kind == Fleet.Upper.Cargo) Fleet.SetLoad(c.Name, vehicle, _deal.Load.Copy());
+            if (c.Kind == Fleet.Upper.Bay && payload != null) c.Payload = payload;
         }
     }
 
@@ -164,14 +190,14 @@ internal static partial class MissionMenu
         for (int i = 0; i < 2; i++)
         {
             if (d.Placed[i] || d.Fly[i].Count == 0) continue;
-            foreach (Craft c in d.Fly[i]) if (d.New.Contains(c)) Fleet.Crafts.Remove(c); else { c.State = "hangar"; c.Vehicle = ""; }
+            foreach (Craft c in d.Fly[i]) if (d.New.Contains(c)) Fleet.Crafts.Remove(c); else { c.State = "hangar"; c.Vehicle = ""; if (d.Fitted.Contains(c)) c.Port = false; if (d.Legged.Contains(c)) c.Legs = false; }
             Money.Gain(d.Usd[i], $"{(i == 0 ? "Pad A" : "Pad B")}: not set up", false);
         }
         foreach (var (id, body, usd, load, was) in d.Back)
         {
             if (body != null && Gone.Contains(body)) continue;
             foreach (var (c, state) in was) if (c.State == "hangar") { c.State = state; c.Vehicle = id; }
-            if (load != null) Money.S.Loads[id] = load;
+            if (load != null) Fleet.SetLoad(was.Select(x => x.c).FirstOrDefault(x => x.Kind is Fleet.Upper.Cargo or Fleet.Upper.Bay)?.Name ?? id, id, load);
             if (usd > 0) Money.Fine(usd, $"'{id}' still on its pad");
         }
     }
@@ -305,7 +331,7 @@ internal static partial class MissionMenu
             if (on) { Rect(dl, p, q, new Col(78, 160, 255, 30)); Rect(dl, p, V(p.X + 2, q.Y), Blue); } else if (hov) Rect(dl, p, q, Card);
             Craft? c = k == 1 ? Fleet.Named(PickS[pad]) : k == 2 ? Fleet.Named(PickB[pad]) : null;
             string head = k == 0 ? "MISSION" : k == 1 ? "SHIP" : k == 2 ? "BOOSTER" : "CREW";
-            string val = k == 3 ? CrewSays(pad) : k == 0 ? (craft.Length == 0 ? "Tower only" : Title(craft, SatsOn(pad))) : m == null ? "-" : c != null ? c.Name : "New " + (k == 1 ? NewS[pad] : NewB[pad]);
+            string val = k == 3 ? CrewSays(pad) : k == 0 ? (craft.Length == 0 ? "Tower only" : craft == BayStack ? Loads[pad].Length == 0 ? "Starship V3 Cargo, empty bay" : "Starship V3 Cargo: " + Loads[pad] : Title(craft, SatsOn(pad))) : m == null ? "-" : c != null ? c.Name : "New " + (k == 1 ? NewS[pad] : NewB[pad]);
             string side = k == 3 ? $"{CrewOf(pad).Count} of {BoardOps.Most}" : k == 0 || m == null ? "" : c != null ? (c.Flights == 0 ? "never flown" : Flights(c.Flights)) : Money.On ? Money.Str(k == 1 ? Fleet.PriceOf(m.Value.Upper) : Fleet.Booster) : "";
             Txt(dl, V(p.X + 14, p.Y + 5), Dim, head, 12);
             Txt(dl, V(p.X + 14, p.Y + 20), live ? White : Dim, Fit(val, q.X - p.X - 40 - W(side, 13), 16), 16);
@@ -314,9 +340,12 @@ internal static partial class MissionMenu
             y += 46;
         }
         dl.AddLine(V(x0, y + 2), V(x1, y + 2), Line, 1);
-        float2 la = V(x0, y + 4), lb = V(x1, b.Y - 34);
+        bool portRow = m != null && TakesPort(pad), legRow = m != null && TakesLegs(pad); float rows = (portRow ? 30 : 0) + (legRow ? 30 : 0);
+        float2 la = V(x0, y + 4), lb = V(x1, b.Y - 34 - rows);
         if (m == null && View[pad] != 0) View[pad] = 0;
         if (View[pad] == 0) Missions(dl, pad, la, lb); else if (View[pad] == 3) CrewList(dl, pad, la, lb, BoardOps.Most, true); else CraftList(dl, pad, View[pad] == 2, la, lb);
+        if (portRow) PortRow(dl, V(x0, b.Y - 62), V(x1, b.Y - 34), pad);
+        if (legRow) PortRow(dl, V(x0, b.Y - 32 - rows), V(x1, b.Y - 4 - rows), pad, true);
         dl.AddLine(V(x0, b.Y - 32), V(x1, b.Y - 32), Line, 1);
         if (Money.On && m != null)
         {
@@ -324,6 +353,26 @@ internal static partial class MissionMenu
             Txt(dl, V(x0, b.Y - 25), Grey, Fit(string.Join(",  ", _bills[pad].Lines.Where(l => l.usd > 0).Select(l => $"{l.what.Split(',')[0]} {Money.Str(l.usd)}")), x1 - x0 - W(t, 15) - 16, 12), 12);
             Txt(dl, V(x1 - W(t, 15), b.Y - 27), White, t, 15);
         }
+    }
+
+    /// <summary>The refuelling port of the ship on this pad: a tick to put it on, or that she has it.</summary>
+    private static void PortRow(ImDrawListPtr dl, float2 a, float2 b, int pad, bool legs = false)
+    {
+        bool[] tick = legs ? LegsOn : Ports; bool has = Fleet.Named(PickS[pad]) is { } her && (legs ? her.Legs : her.Port), on = has || tick[pad], live = !has && !Busy, over = live && In(a, b);
+        dl.AddLine(V(a.X, a.Y), V(b.X, a.Y), Line, 1);
+        if (over) Rect(dl, a + V(0, 1), b, Card);
+        PortTick(dl, V(a.X + 14, a.Y + 7), on, has);
+        string side = has ? "fitted" : Money.On ? Money.Str(legs ? MarsBase.MarsLegs.Usd : RefuelPort.Usd) : "";
+        Txt(dl, V(b.X - 12 - W(side, 13), a.Y + 7), has ? Good : Grey, side, 13);
+        Txt(dl, V(a.X + 36, a.Y + 6), on ? White : Grey, Fit(legs ? "Mars legs (EXPERIMENTAL): she stands without a tower" : "Refuelling port: a depot can fill her", b.X - a.X - 60 - W(side, 13), 13), 13);
+        if (over && _clicked) { tick[pad] = !tick[pad]; _billAt = 0; }
+    }
+    private static void PortTick(ImDrawListPtr dl, float2 p, bool on, bool faint)
+    {
+        Hair(dl, p, p + V(15, 15), on && !faint ? Blue : LineHi);
+        if (!on) return;
+        Col c = faint ? Good : Blue;
+        dl.AddLine(p + V(3, 7), p + V(6, 11), c, 2); dl.AddLine(p + V(6, 11), p + V(12, 4), c, 2);
     }
 
     private static string Flights(int n) => n == 1 ? "1 flight" : $"{n} flights";
@@ -362,11 +411,11 @@ internal static partial class MissionMenu
             bool sel = Choice[pad] == r.craft, over = In(ra, rb) && In(a, b);
             if (sel) Rect(dl, ra, rb, new Col(78, 160, 255, 22)); else if (over) Rect(dl, ra, rb, Card);
             if (i > 0) dl.AddLine(V(ra.X + 14, ra.Y), V(rb.X - 14, ra.Y), new Col(255, 255, 255, 16), 1);
-            bool load = sel && Find(r.craft) is { Made.Upper: Fleet.Upper.Cargo };
+            bool bay = sel && Find(r.craft) is { Made.Upper: Fleet.Upper.Bay }, load = bay || sel && Find(r.craft) is { Made.Upper: Fleet.Upper.Cargo };
             Txt(dl, V(ra.X + 14, ra.Y + 7), sel ? White : new Col(214, 218, 223, 255), Fit(sel && r.craft.Length > 0 ? Title(r.craft, SatsOn(pad)) : r.title, rb.X - ra.X - (load ? 140 : 50), 14), 14);
             if (sel && Find(r.craft) is { Sats: > 0 } sb) SatsBar(dl, pad, V(ra.X + 14, ra.Y + 25), sb.Sats, !Busy && In(a, b));
-            else Txt(dl, V(ra.X + 14, ra.Y + 25), sel ? new Col(170, 196, 228, 255) : Dim, Fit(load ? "Load: " + LoadText(Cargo.Plan) : r.sub, rb.X - ra.X - (load ? 140 : 50), 12), 12);
-            if (load) SmallButton(dl, V(rb.X - 122, ra.Y + 11), V(rb.X - 30, ra.Y + 35), "Choose load", !Busy, () => _tab = 1);
+            else Txt(dl, V(ra.X + 14, ra.Y + 25), sel ? new Col(170, 196, 228, 255) : Dim, Fit(bay ? LoadSays(pad) : load ? "Load: " + LoadText(Cargo.Plan) : r.sub, rb.X - ra.X - (load ? 140 : 50), 12), 12);
+            if (load) SmallButton(dl, V(rb.X - 122, ra.Y + 11), V(rb.X - 30, ra.Y + 35), bay ? "Payload" : "Choose load", !Busy, () => { if (bay) OpenPayloads(pad); else { _tab = 1; _cargoPay = false; } });
             if (sel) Tick(dl, V(rb.X - 18, ra.Y + RowH / 2));
             if (over && _clicked && !sel && !Busy) Choose(pad, r.craft);
         }
@@ -374,9 +423,9 @@ internal static partial class MissionMenu
         Bar(dl, a, b, total, Scroll[pad]);
     }
 
-    private static string LoadText(Cargo.Load l)
+    internal static string LoadText(Cargo.Load l)
     {
-        string One(Cargo.Box x) => x.Kind == Cargo.Bay.Optimus ? "14 Optimus" : x.Kind == Cargo.Bay.Empty ? "" : $"supplies {Cargo.Sum(x).kg / 1000:0} t";
+        string One(Cargo.Box x) => x.Kind == Cargo.Bay.Optimus ? "14 Optimus" : x.Kind == Cargo.Bay.Rover ? "Nomad rover" : x.Kind == Cargo.Bay.Empty ? "" : $"supplies {Cargo.Sum(x).kg / 1000:0} t";
         return string.Join(" + ", new[] { One(l.A), One(l.B) }.Where(s => s.Length > 0));
     }
 

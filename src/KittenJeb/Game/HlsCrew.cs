@@ -74,13 +74,14 @@ internal static partial class HlsCrew
             bool keys = !ImGui.GetIO().WantTextInput;
             if (keys && ImGui.IsKeyPressed(ImGuiKey.Y, repeat: false))
             {
-                if (cv is KittenEva k) { if (!Base.HabScreens.YKey(k)) PickSeat(k); }
+                if (cv is KittenEva k) { if (!Rover.RoverCrew.YKey(k) && !Base.HabScreens.YKey(k)) PickSeat(k); }
                 else if (cv != null && IsHls(cv)) GetUp(cv);
+                else if (cv != null && Rover.RoverOps.Is(cv)) { if (!Rover.RoverWalk.YKey(cv)) Rover.RoverCrew.GetOut(cv); }
             }
             if (keys && ImGui.IsKeyPressed(ImGuiKey.V, repeat: false))
             {
                 if (cv is KittenEva kv) SetFirstPerson(!(FirstPerson && ViewportRegistry.MainViewport.Mode == CameraMode.Fixed), kv);     // from another view (C, the map): back into its eyes
-                else if (cv != null && IsHls(cv)) ToggleSeatView(cv);
+                else if (cv != null && (IsHls(cv) || Rover.RoverOps.Is(cv))) ToggleSeatView(cv);
             }
             if (keys) SuitLamps.Key(cv);
             if (!_sitHooked) SitPostfix();
@@ -122,7 +123,9 @@ internal static partial class HlsCrew
     {
         try
         {
-            if (__instance is not KittenEva k || HlsElevator.NearbyHls(k, 80) is not Vehicle host || host == __instance) return;
+            if (__instance is not KittenEva k) return;
+            if (Rover.RoverCrew.Seen(k) is { } rover) { double4x4 mr = rover.GetMatrixAsmb2Ego(viewport.GetCamera()); foreach (IVASeat seat in rover.Crew) seat.UpdateSeatedRenderable(viewport, inFrameIndex, Program.GetPlayerDeltaTime(), in mr, Program.ReceivesVesselReflectionProbe(viewport, rover)); }
+            if (HlsElevator.NearbyHls(k, 80) is not Vehicle host || host == __instance) return;
             double4x4 m = host.GetMatrixAsmb2Ego(viewport.GetCamera());
             double dt = Program.GetPlayerDeltaTime();
             foreach (IVASeat seat in host.Crew)
@@ -167,6 +170,11 @@ internal static partial class HlsCrew
 
     private static (KittenEva k, Vehicle host, IVASeat seat)? _sitNext;
     private static bool _sitHooked;
+    /// <summary>This kitten sits there in our next update (the rover's door).</summary>
+    internal static void SitNext(KittenEva k, Vehicle host, IVASeat seat) => _sitNext = (k, host, seat);
+    internal static bool Sitting => _sitNext != null;
+    /// <summary>Through this kitten's eyes, or from behind it again.</summary>
+    internal static void Eyes(KittenEva k, bool on) { if (on != FirstPerson || on && _fpKitten != k) SetFirstPerson(on, on ? k : null); }
 
     private static void SitPostfix()
     {
@@ -232,7 +240,8 @@ internal static partial class HlsCrew
         bool ok = host.AddCrew(KeyHash.Make(k.Id), best) == CrewSeatResult.Seated;   // KSA 6067: seat overload + result enum
         Log.Info($"'{k.Id}': Y - sits in {best.TemplateId} of '{host.Id}' -> {ok}");
         if (!ok) return;
-        if (FirstPerson) SetFirstPerson(false, null);
+        bool mine = Program.ControlledVehicle == k;                          // one of a rover's crew sitting down by itself does not take the view from who is played
+        if (FirstPerson && _fpKitten == k) SetFirstPerson(false, null);
         // as KSA's own boarding (KittenEva.BoardVehicle, 6067): the suit's oxygen, water and meals back to the ship, the kitten
         // destroyed as Boarded, then the ship controlled. (k.Dispose by hand left KSA drawing the disposed kitten's animation
         // that frame: IndexOutOfRange in AnimationDirectionalBlendSampler and the game closed, 12-13 "le he dado a la Y ... crasheado")
@@ -244,6 +253,7 @@ internal static partial class HlsCrew
         }
         catch (Exception ex) { Log.Debug($"'{k.Id}': suit back to the ship: {ex.Message}"); }
         Universe.DestroyVehicle(k, CrewDisposition.Boarded);
+        if (!mine) { host.UpdateAfterPartTreeModification(); return; }
         try { Program.GetHoveredCamera().SetFollow(host, tidalLocking: true); } catch { }
         Program.ControlledVehicle = host;
         try { Program.MainViewport.OrbitController.DistancePower = host.OrbitView.DistancePower; } catch { }
@@ -399,7 +409,7 @@ internal static partial class HlsCrew
         try
         {
             IGameViewport vp = ViewportRegistry.MainViewport;
-            bool eyes = FirstPerson || (cv != null && IsHls(cv) && vp.Mode == CameraMode.IVA);
+            bool eyes = FirstPerson || (cv != null && (IsHls(cv) || Rover.RoverOps.Is(cv)) && vp.Mode == CameraMode.IVA);
             if (!eyes)
             {
                 if (_zoomed) { vp.BaseCamera.SetFieldOfView(NormalFov); _zoomed = false; _zoom = 1; }

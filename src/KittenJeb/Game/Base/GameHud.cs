@@ -32,7 +32,7 @@ internal static partial class GameHud
     // ------------------------------------------------------------------ the pictures (KJ_ICON_<name> textures, KJBASE/Icons)
     private static readonly Dictionary<string, ImTextureRef?> Tex = new();
 
-    private static ImTextureRef? Pic(string name)
+    internal static ImTextureRef? Pic(string name)
     {
         if (name.Length == 0) return null;                    // no picture (HLS): its glyph instead
         if (Tex.TryGetValue(name, out ImTextureRef? t)) return t;
@@ -80,10 +80,10 @@ internal static partial class GameHud
         Item.KitInterior => "item_kit_interior", Item.KitSolar => "item_kit_solar", Item.SackRegolith => "item_sack_raw", Item.SackIron => "item_sack_proc",
         Item.Battery => "item_battery", Item.Cable => "item_tool_reel", Item.PadTiles => "item_tiles", Item.IronCrate => "item_crate_iron", Item.TiO2Crate => "item_crate_tio2",
         Item.AnorthiteCrate => "item_crate_anorthite", Item.O2Bottle => "item_bottle_o2", Item.H2Bottle => "item_bottle_h2", Item.WaterBottle => "item_bottle_water",
-        Item.IngotFe => "item_ingot_fe", Item.IngotAl => "item_ingot_al", Item.IngotTi => "item_ingot_ti", Item.IngotSi => "item_ingot_si", Item.FeedCrate => "item_crate_feed",
+        Item.IngotFe => "item_ingot_fe", Item.IngotAl => "item_ingot_al", Item.IngotTi => "item_ingot_ti", Item.IngotSi => "item_ingot_si", Item.IngotCu => "item_ingot_cu", Item.FeedCrate => "item_crate_feed",
         Item.PvModule => "item_pv_pallet", Item.BatteryT2 => "item_battery_t2", Item.BatteryT3 => "item_battery_t3", Item.MiniReactor => "item_mini_reactor", Item.IngotAlSi => "item_ingot_al",
         Item.PipeSection => "item_pipe", Item.Refractory => "item_refractory", Item.AnodeSet => "item_anode", Item.PvCassette => "item_pv_cassette", Item.FuelCanister => "item_fuel_canister",
-        Item.Hauler => "item_hauler", Item.FoodCrate => "item_food",
+        Item.Hauler => "item_hauler", Item.FoodCrate => "item_food", Item.MarsModule or Item.MarsSqd or Item.MarsRtg or Item.FarmModule => "item_mars_unit",
         _ => "",
     };
 
@@ -96,10 +96,13 @@ internal static partial class GameHud
     // ------------------------------------------------------------------ the build menu's entries
     private sealed record Entry(string Id, string Name, string Sub, string Pic, string Glyph, string Info);
 
-    private static readonly (string cat, string glyph, Col col)[] Cats =
+    private static bool OnMars => Program.ControlledVehicle?.Parent?.Id == "Mars";
+    /// <summary>What is made for Mars is on the bar only there.</summary>
+    private static (string cat, string glyph, Col col)[] Cats => OnMars ? AllCats : AllCats[..^1];
+    private static readonly (string cat, string glyph, Col col)[] AllCats =
     {
         ("STOCKPILES", "zone", new Col(84, 196, 120)), ("HABITATION", "home", new Col(110, 190, 255)), ("POWER", "power", new Col(250, 192, 64)),
-        ("INDUSTRY", "factory", new Col(244, 140, 40)), ("FLUIDS", "drop", new Col(90, 170, 255)), ("MINING", "mine", new Col(200, 150, 100)), ("TRANSPORT", "pad", new Col(170, 140, 255)), ("SCIENCE", "factory", new Col(120, 220, 160)),
+        ("INDUSTRY", "factory", new Col(244, 140, 40)), ("FLUIDS", "drop", new Col(90, 170, 255)), ("MINING", "mine", new Col(200, 150, 100)), ("TRANSPORT", "pad", new Col(170, 140, 255)), ("SCIENCE", "factory", new Col(120, 220, 160)), ("MARS", "pad", new Col(226, 112, 62)),
     };
 
     private static List<Entry> EntriesOf(string cat)
@@ -119,9 +122,10 @@ internal static partial class GameHud
                 Bp("warehouse", "bp_warehouse"),
             },
             "HABITATION" => new() { Bp("habitat", "bp_habitat"), Bp("farm", "bp_farm"), Bp("fridge", "bp_fridge") },
-            "POWER" => new() { Bp("solar", "bp_solar"), Bp("battery", "bp_battery"), Bp("solar_t2", "bp_solar_t2"), Bp("battery_t2", "bp_battery_t2"), Bp("battery_t3", "bp_battery_t3"), Bp("nuke_mini", "bp_nuke_mini"), Bp("solar_t3", "bp_solar_t3"), Bp("lamp", "bp_lamp"), Bp("nuke_t4", "bp_nuke_t4"),
+            "POWER" => new() { Bp("solar", "bp_solar"), Bp("battery", "bp_battery"), Bp("solar_t2", "bp_solar_t2"), Bp("battery_t2", "bp_battery_t2"), Bp("battery_t3", "bp_battery_t3"), Bp("nuke_mini", "bp_nuke_mini"), Bp("mars_rtg", "bp_mars_rtg"), Bp("solar_t3", "bp_solar_t3"), Bp("lamp", "bp_lamp"), Bp("nuke_t4", "bp_nuke_t4"),
                 new("deliver:reactor", "Reactor module", "from the Earth, one crate", "bp_nuke_module", "power", "The T4 reactor module (a molten-salt thorium breeder with its first fuel, two sCO2 turbo-alternators, all in one cargo crate) set down from the cargo onto a T4 site whose cradle is built. The Optimus open its doors and connect it; then they build its shield, switchyard and radiators.") },
             "INDUSTRY" => new() { Bp("plant", "bp_plant"), Bp("cells", "bp_cells"), Bp("refinery_t2", "bp_refinery_t2"), Bp("printer", "bp_printer"), Bp("charger", "bp_charger"), Bp("robot_charger", "bp_robot_charger"), Bp("robot_factory", "bp_robot_factory"), Bp("fuel_plant", "bp_fuel_plant") },
+            "MARS" => new() { Bp("mars_pad", "bp_mars_pad"), Bp("mars_plant", "bp_mars_plant"), Bp(MarsBase.MarsWorks.FarmId, "bp_mars_plant_t2"), Bp("mars_sqd", "bp_mars_sqd"), Bp("mars_rtg", "bp_mars_rtg") },
             "FLUIDS" => new()
             {
                 new("pipe", "Pipeline", "buried, vacuum-jacketed", "bp_pipe", "drop", "Draw a pipe between buildings' ports: click a port (the stub with the valve by a refinery, a tank, a habitat), click the corners, click the other port. It snaps to ports and to other pipes (a tee). One fluid a network: it turns red if they would mix. The Optimus dig the trench, lay and weld a 4 m section at a time (printed pipe sections) and backfill it."),
@@ -156,7 +160,12 @@ internal static partial class GameHud
         var need = new Dictionary<Item, int>();
         if (id == "deploy:hauler") need[Item.Hauler] = 1;
         if (BaseCatalog.Blueprints.TryGetValue(id, out Blueprint? b))
-            foreach (StageDef st in b.Stages) foreach (ElementDef e in st.Elements) if (e.Needs != Item.None) need[e.Needs] = need.GetValueOrDefault(e.Needs) + 1;
+            foreach (StageDef st in b.Stages)
+            {
+                // the fuel farm runs with its first line: what that takes (the other two are added when there is material)
+                if (id == MarsBase.MarsWorks.FarmId && st.Name == BaseCatalog.FarmSecond) break;
+                foreach (ElementDef e in st.Elements) if (e.Needs != Item.None) need[e.Needs] = need.GetValueOrDefault(e.Needs) + 1;
+            }
         return need;
     }
 
@@ -177,7 +186,8 @@ internal static partial class GameHud
             if (MiningWorld.Areas.Any(a => a.Kind == "prospect")) BaseUi.Place(e.Id, "click the prospecting area to turn into a mine zone");
             else BaseUi.Say("no prospecting area yet: mark one first (MINING, Prospecting area)");
         }
-        else if (e.Id is "deliver:reactor" or "deliver:kit" or "ship:hls") BaseUi.Say(Econ.Orders.Order(e.Id));
+        else if (e.Id is "deliver:reactor" or "deliver:kit" or "deliver:rover" or "ship:hls") BaseUi.Say(Econ.Orders.Order(e.Id));
+        else if (e.Id == Crew.SpawnKitten.Id) BaseUi.Place(e.Id, "KITTEN: click the ground, or a rover to seat it there   -   right click: done");
         else if (e.Id == "deploy:hauler") BaseUi.Say(Drills.DeployHauler());
         else if (e.Id.StartsWith("deliver:")) BaseUi.Say(MiningMachines.Deliver(e.Id[8..]));
         else if (e.Id == "pipe") BaseUi.Place("pipe", "PIPES: click a building's pipe port (or a pipe), then the corners, then the other end   -   right click: drop the route / leave");
@@ -535,6 +545,17 @@ internal static partial class GameHud
         var bars = new Dictionary<int, (float fill, Col col)>();
         if (Nuclear.Reactors.Count > 0) { var rc = ReactorChip(); bars[chips.Count] = (rc.fill, rc.col); chips.Add(rc.chip); }
         if (Nuclear.FuelPlants.Count > 0 || Nuclear.Reactors.Values.Any(r => r.Delivered)) chips.Add(FuelChip());
+        // Mars' plants' own tanks (428): what there is for the ship
+        if (OnMars && MarsBase.MarsGoals.Tanks("Mars") is { plants: > 0 } mt)
+        {
+            Col mc = BaseFluids.Hud(Fluid.LCH4); double all = mt.lox + mt.ch4;
+            bars[chips.Count] = ((float)Math.Clamp(all / mt.full, 0, 1), mc);
+            chips.Add(("", "drop", Item.None, $"{all / 1000:0.0} t", "PROPELLANT MADE HERE", string.Join("\n", new[]
+            {
+                CB(all / mt.full, mc, $"in {mt.plants} plant{(mt.plants == 1 ? "" : "s")}", $"{all / 1000:0.0} / {mt.full / 1000:0.0} t"), CK("oxygen", $"{mt.lox / 1000:0.00} t"), CK("methane", $"{mt.ch4 / 1000:0.00} t"),
+                mt.rate > 1 ? CG($"making {mt.rate:#,0} kg/h ({mt.rate * 24 / 1000:0.0} t a day)") : CW("making none now: power short, or its tanks full"), CN("the refuelling robot takes it to the ship"),
+            }), mc));
+        }
         var tanks = Sites.Where(x => x.Bp.Id == "tank_sphere").Select(x => (site: x, t: BaseFluids.TankOf(x)!)).ToList();
         if (tanks.Count > 0)
             foreach (Fluid f in new[] { Fluid.LOX, Fluid.LCH4, Fluid.LH2, Fluid.Water })
@@ -562,7 +583,7 @@ internal static partial class GameHud
                 chips.Add(("", "drop", Item.None, kg >= 100000 ? $"{kg / 1000:0} t" : $"{kg / 1000:0.0} t", $"{BaseFluids.Name(f).ToUpperInvariant()} IN THE TANKS",
                            string.Join("\n", tip), BaseFluids.Hud(f)));
             }
-        foreach (Item it in new[] { Item.O2Bottle, Item.WaterBottle, Item.H2Bottle, Item.IngotFe, Item.IngotAl, Item.IngotTi, Item.IngotSi, Item.Beam, Item.Plate, Item.Footing, Item.PadTiles })
+        foreach (Item it in new[] { Item.O2Bottle, Item.WaterBottle, Item.H2Bottle, Item.IngotFe, Item.IngotAl, Item.IngotTi, Item.IngotSi, Item.Beam, Item.Plate, Item.Footing, Item.PadTiles }.SelectMany(x => OnMars && x == Item.IngotAl ? new[] { Item.IngotCu, x } : new[] { x }))
             chips.Add((PicOf(it), IconOf(it), it, $"{CountItem(it)}", Short(BaseCatalog.Of(it).Name).ToUpperInvariant(), $"{CountStacked(it)} in the stockpiles" + (Stored(it) > 0 ? $", {Stored(it)} in the colony store" : "") + $"\n{BaseCatalog.Of(it).Made}", ColourOf(it)));
         float dx0 = p.X + 14, h = 40;
         float maxX = p.X + VS.X * 0.5f - 90;
@@ -858,9 +879,9 @@ internal static partial class GameHud
         const float tw = 168, th = 196, gap = 10;
         float pw = entries.Count * (tw + gap) + gap, ph = th + 46;
         float x0 = Math.Clamp(cx - pw / 2, VP0.X + 4, Math.Max(VP0.X + 4, VP0.X + VS.X - pw - 4)), y0 = y1 - ph;
-        var (_, _, ccol) = Cats.First(c => c.cat == _open);
+        var (_, _, ccol) = AllCats.First(c => c.cat == _open);
         Glass(dl, V(x0, y0), V(x0 + pw, y1), 12, ccol);
-        Caps(dl, V(x0 + 16, y0 + 10), _open, Text, 16, 2f);
+        Caps(dl, V(x0 + 16, y0 + 10), _open == "MARS" ? "MARS  (EXPERIMENTAL)" : _open, Text, 16, 2f);
         string hint = "click: place  -  Q/E: turn  -  right click: cancel";
         Txt(dl, V(x0 + pw - 14 - W(hint), y0 + 14), Muted, hint);
         bool over = In(V(x0, y0), V(x0 + pw, y1));
@@ -1131,9 +1152,9 @@ internal static partial class GameHud
         Site site = found.s;
         Works wk = found.w;
         Printer? pr = wk as Printer;
-        const float w = 560;
-        var recipes = Printer.Recipes;
-        int cols = 4, rows = pr != null ? (recipes.Length + cols - 1) / cols : 0;
+        var recipes = pr?.List ?? Printer.Recipes;
+        float w = recipes.Length > 20 && pr != null ? 696 : 560;                     // (434: Mars' printer has more: one column more, not one row)
+        int cols = w > 600 ? 5 : 4, rows = pr != null ? (recipes.Length + cols - 1) / cols : 0;
         const float tw = 128, th = 132;
         // what it is doing: plain text, or for the refinery T2 two columns of gauges (11-19: "más visual")
         List<string> status = Wrap(wk.Status.Length > 0 ? wk.Status : "-", w - 32);
@@ -1192,7 +1213,7 @@ internal static partial class GameHud
                 var (it, n, last) = runs[i];
                 float2 qa = V(qx + i * (cw + 4), qy), qb = qa + V(cw, 24);
                 bool hov = In(qa, qb);
-                List<string> lack = Printer.RecipeOf(it) is Recipe qr ? MiningWorld.Missing(pr, qr) : new();
+                List<string> lack = pr.Of(it) is Recipe qr ? MiningWorld.Missing(pr, qr) : new();
                 Box(dl, qa, qb, hov ? new Col(90, 30, 26, 240) : new Col(22, 32, 46, 240), 5);
                 if (lack.Count > 0) Frame(dl, qa, qb, Warn, 5, 1);
                 ItemPic(dl, it, qa + V(14, 12), 12);
@@ -1215,7 +1236,7 @@ internal static partial class GameHud
                 Box(dl, ta, tb, hov ? new Col(30, 44, 62, 250) : new Col(16, 23, 34, 245), 9);
                 Frame(dl, ta, tb, hov ? Accent : new Col(60, 82, 108, 170), 9, 1);
                 GradR(dl, ta + V(6, 6), V(tb.X - 6, ta.Y + 52), new Col(46, 60, 80, 255), new Col(22, 30, 42, 255), 6);
-                ItemPic(dl, r.Out, V((ta.X + tb.X) / 2, ta.Y + 29), 20);
+                ItemPic(dl, r.Out, V(ta.X + tw * 0.64f, ta.Y + 29), 20);
                 int queued = pr.Queue.Count(q => q == r.Out) + (pr.Order == r.Out ? 1 : 0);
                 if (queued > 0) { Box(dl, V(tb.X - 30, ta.Y + 8), V(tb.X - 8, ta.Y + 24), A(Accent, 230), 8); Txt(dl, V(tb.X - 25, ta.Y + 9), Text, $"{queued}", 13); }
                 string nm = Short(BaseCatalog.Of(r.Out).Name);
@@ -1228,7 +1249,7 @@ internal static partial class GameHud
                     Txt(dl, V(cx + 17, ta.Y + 74), CountItem(it) >= n ? Good : Bad, t, 13);
                     cx += 26 + W(t, 12);
                 }
-                Txt(dl, V(tb.X - 8 - W($"{r.Minutes:0} min", 13), ta.Y + 75), Muted, $"{r.Minutes:0} min", 13);
+                Txt(dl, V(ta.X + 11, ta.Y + 35), Muted, $"{r.Minutes:0} min", 13);          // (on the picture: under it three amounts of two figures take the whole width)
                 if (Btn(dl, V(ta.X + 8, tb.Y - 30), V(ta.X + 60, tb.Y - 8), "+1", can ? Accent : Warn)) pr.Queue.Add(r.Out);
                 if (Btn(dl, V(ta.X + 68, tb.Y - 30), V(tb.X - 8, tb.Y - 8), "+5", can ? Accent : Warn)) for (int k = 0; k < 5; k++) pr.Queue.Add(r.Out);
                 // on hover (user 11-12: "lo pasas por encima ... y no te dice que materiales usa"): what it is, what it takes and what is in stock
@@ -1364,7 +1385,7 @@ internal static partial class GameHud
         yield return $"water day tank {p.WaterKg / 1000:0.0} of {RefineryT2.WaterCapKg / 1000:0} t   -   caught {p.WaterMadeKg / 1000:0.00} t, lost {p.WaterLostKg / 1000:0.00} t   -   {(BaseFluids.PortConnected(s, 1) ? "piped" : "NOT PIPED")}";
         yield return $"LOX day tank {p.LoxKg / 1000:0.0} of {RefineryT2.LoxCapKg / 1000:0} t   -   made {p.O2MadeKg / 1000:0.0} t, vented {p.VentedKg / 1000:0.0} t   -   {(BaseFluids.PortConnected(s, 0) ? "piped" : "NOT PIPED")}";
         yield return $"ladle {(p.LadleState == 0 ? "parked" : p.LadleState == 2 ? $"at cell {p.LadleCell + 1}" : p.LadleState == 4 ? "pouring" : "on its way")} {p.LadleKg:0} kg   -   refiner {(p.Refiner == 1 ? $"refining {p.RefineT / RefineryT2.RefineH * 100:0} %" : "ready")}";
-        yield return $"sows: Fe {p.StoreFe / 1000:0.0} t, Si {p.StoreSi / 1000:0.0} t, Al {p.StoreAl / 1000:0.0} t, Ti {p.StoreTi / 1000:0.00} t   -   {p.IngotsCast:0} ingots cast   -   slag pit {p.PitKg / 1000:0} t";
+        yield return $"sows: Fe {p.StoreFe / 1000:0.0} t, Si {p.StoreSi / 1000:0.0} t, Al {p.StoreAl / 1000:0.0} t, Ti {p.StoreTi / 1000:0.00} t{(p.StoreCu > 0 ? $", Cu {p.StoreCu / 1000:0.00} t" : "")}   -   {p.IngotsCast:0} ingots cast   -   slag pit {p.PitKg / 1000:0} t";
         yield return $"power: {p.AuxWant / 1e6:0.00} MW plant + cells {p.FlexSupply * p.FlexWant / 1e6:0.0} of {p.FlexWant / 1e6:0.0} MW (spare power only: build T3 towers)";
     }
 

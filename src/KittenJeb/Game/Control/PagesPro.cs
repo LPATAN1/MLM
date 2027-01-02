@@ -318,7 +318,7 @@ internal static partial class Pages
         if (!stack) return true;
         float lx = 16 + orders.Count * (bw + 10);
         if (Button(lx, 486, bw, 62, "", d.CanLaunch ? 1 : -1, false, 20)) Pressed = "launch";
-        string but = d.CanLaunch ? "the checks first" : d.NoLaunch.Split(':')[0]; bool two = W(but, 15) > bw - 10;
+        string but = d.CanLaunch ? d.ToDepot ? "checks, then the depot" : "the checks first" : d.NoLaunch.Split(':')[0]; bool two = W(but, 15) > bw - 10;
         float ls = Into("LAUNCH", two ? 19 : 21, bw - 16); Text(lx + bw / 2, 486 + 62 * (two ? .21f : .32f) - ls * .56f, ls, "LAUNCH", d.CanLaunch ? White : Dim, 0);
         Say(lx + bw / 2, 486 + 62 * (two ? .67f : .73f) - 19 * .56f, bw - 10, 19, but, d.CanLaunch ? Grey : Dim, 0, two ? 2 : 1);
         return true;

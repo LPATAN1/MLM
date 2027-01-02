@@ -161,6 +161,12 @@ internal static class StarAnt
             __result = false;
             return false;
         }
+        if (Rover.RoverOps.Parks(vehicleState.ReadOnlyVehicle) is bool parks)
+        {
+            vehicleState.GetNewStates().Props.MotionlessTime = parks ? 2f : 0f;
+            __result = false;
+            return false;
+        }
         if (!Is(vehicleState.ReadOnlyVehicle)) return true;
         // KSA goes straight on to TryToPutOnRails: this is the state it reads
         // only when it asks: KSA parking it by itself and waking it again left steps with gravity and no springs, a sink of ~1.3 cm/s (user 11-05, log: 0.13 -> 0.03 m in 12 s)
@@ -629,6 +635,12 @@ internal static class StarAnt
         return true;
     }
 
+    /// <summary>The speed up that leaves a body at its height after a step of this long. KSA lets gravity pull all through the step: the whole g dt given at its start, as until 427, carried it up by g dt2 / 2 (2 cm in a
+    /// step at x3; 8 m in one of 2 s on Mars).</summary>
+    internal static double Hover(double g, double dt) => g * dt / 2;
+
+    internal static double SetDown(double dt) => dt > 0.5 ? 8 : 0.3;          // from how high it is put straight on the ground: under warp any hop; with only few frames a second it comes down in sight
+
     private static double Ramp(double now, double goal, double step) => now + Math.Clamp(goal - now, -step, step);
 
     private static void Step(Vehicle v, double dt)
@@ -719,7 +731,13 @@ internal static class StarAnt
             goal0 -= up0 * double3.Dot(goal0, up0);
             // h0 is the height of the centre of mass: the belly is com.X under it, and at rest it sags on the springs
             double gap0 = s.Ride - SpringSag + com.X - h0;
-            double3 dv0 = up0 * (Math.Clamp(gap0 / Math.Max(dt, 0.2), -1, 1) + g * dt - vn0) + goal0 - (velBody - up0 * vn0);
+            // with nothing to do it is put down there, still, on KSA's rails (428)
+            if (!asked && !railed && up0.X > RestUp && Math.Abs(gap0) < SetDown(dt))
+            {
+                st.UpdateFromSurface(st.Origin.Time, body, posCcf + posCcf / r0 * gap0, body2Ccf, Situation.Landed);
+                s.Motion = 0; s.ParkNow = true; return;
+            }
+            double3 dv0 = up0 * (Math.Clamp(gap0 / Math.Max(dt, 0.2), -1, 1) + Hover(g, dt) - vn0) + goal0 - (velBody - up0 * vn0);
             double3 dw0 = up0 * s.CmdW - spinBody;
             if (!double.IsFinite(dv0.X + dv0.Y + dv0.Z + dw0.X + dw0.Y + dw0.Z)) return;
             if (asked && railed && !StarAntRail.Wanted) v.TakeOffRails();

@@ -8,6 +8,7 @@ using KittenJeb.Game.Base;
 using KittenJeb.Game.Econ;
 using KittenJeb.Modules;
 using KittenJeb.Util;
+using KittenJeb.Game.Payload;
 using KSA;
 using static KittenJeb.Game.Base.HudKit;
 using Col = KittenJeb.Game.Base.Col;
@@ -86,7 +87,7 @@ internal static class FlightHud
         (i.Lit, _) = KsaBridge.EngineStatus(v);
         i.EnginesOn = KsaBridge.EngineThrusting(v);
         if (!i.EnginesOn) i.Lit = 0;
-        i.Engines = v.Parts.Modules.Get<EngineController>().Length;
+        i.Engines = v.Parts.Own<EngineController>().Length;
         if (!i.Ground)
         {
             EngineModes.Dots(v, i.EnginesOn, i.Dots);
@@ -108,21 +109,24 @@ internal static class FlightHud
             && !double.IsNaN(t0) && !i.Ground && Money.Now >= t0 ? "T+ " + Dur.Of(Money.Now - t0) : "";
         if (asked) i.Clock = "GO / NO GO";
         string? s = asked ? Poll.LaunchPoll.Status(v) : i.Counting ? PadLaunch.Status(v) : Autopilots.TryGet(v, out var ap) && ap?.Driver is { } d ? d.Status : HlsTrip.Active && StarshipControl.IsHls(v) ? HlsTrip.Status : Vent.Active(v) ? Vent.Status(v) : null;
+        if (PayloadDeploy.IsRunning(v)) s = (Rideshare.RideOps.Column(v) != null ? "Rideshare: " : "Payload: ") + PayloadDeploy.Status(v);
         i.Status = string.IsNullOrWhiteSpace(s) ? "" : s;
         if (v.FlightComputer.AttitudeMode == FlightComputerAttitudeMode.Auto)
             for (int k = 0; k < Holds.Length; k++) if (v.FlightComputer.AttitudeTrackTarget == Holds[k].to) i.Hold = k;
         return i;
     }
 
-    internal static void Propellant(Vehicle v, Info i)
+    internal static void Propellant(Vehicle v, Info i, bool passive = false)
     {
+        i.PropT = 0;
+        var hers = PropTransfer.Hers(v, passive, out _);          // docked: one ship's only
         PartTree tree = v.Parts;
         var moles = tree.Moles.States;
         double bm = 0, bv = 0, sm = 0, sv = 0;
-        foreach (Tank t in tree.Modules.Get<Tank>())
+        foreach (Tank t in tree.Own<Tank>())
         {
             string id = t.FullPart.Template.Id;
-            if (id.StartsWith("KJGSE_", StringComparison.Ordinal) || !(t.StorageVolume > 0)) continue;
+            if (id.StartsWith("KJGSE_", StringComparison.Ordinal) || !(t.StorageVolume > 0) || hers != null && !hers(t.FullPart)) continue;
             i.PropT += t.ComputeSubstanceMass(moles) / 1000.0;
             if (id.StartsWith("KJV3_BOOSTER", StringComparison.Ordinal)) { bm += t.ComputeSubstanceVolume(moles); bv += t.StorageVolume; }
             else { sm += t.ComputeSubstanceVolume(moles); sv += t.StorageVolume; }
@@ -148,6 +152,9 @@ internal static class FlightHud
     private static bool _hover, _click;
     private static bool In(float2 a, float2 b) => _hover && _m.X >= a.X && _m.X <= b.X && _m.Y >= a.Y && _m.Y <= b.Y;
 
+    /// <summary>How far down the OUR UI button stands: the menu bar, the empty rest of its window, and a little air.</summary>
+    internal static float BackY(float top, float bar) => MathF.Round(top + bar + 22);
+
     /// <summary>Called by MissionMenu.Draw (F2 already looked at). Gives the height the contract's card starts at, from the top of the view; NaN: where it always was.</summary>
     public static float Draw(IGameViewport vp)
     {
@@ -159,7 +166,8 @@ internal static class FlightHud
         {
             // always, whatever is on the screen (user 12-30: "siempre visible, siempre que no se muestre ya nuestra UI claramente"): where the bar's own button was. Not in mission control, that is a screen of ours
             if (Control.ControlRoom.On) return float.NaN;
-            float2 k = a + V(vp.Size.X - 82 - (ShowsFps() ? 84 : 0), 7);
+            // under KSA's menu bar: a window of its own over the whole width, not in WorkPos, that hid the button and took its clicks (user 01-01-2027)
+            float2 k = vp.Position + V(vp.Size.X - 82 - (ShowsFps() ? 84 : 0), BackY(top, ImGui.GetFrameHeight()));
             Window("##kj_hud_back", k, V(72, 26), dl => { Rect(dl, k, k + V(72, 26), Ink); if (Button(dl, k, k + V(72, 26), "OUR UI", true)) Switch(true); });
             return float.NaN;
         }
@@ -315,8 +323,11 @@ internal static class FlightHud
         if (i.Doubt.Length > 0) Txt(dl, a + V(0, 74), Orange, Fit(i.Doubt, w - 92, 12), 12);
     }
 
+    /// <summary>A payload aboard that could go out now, or is on its way.</summary>
+    private static bool Bay(Vehicle v) => PayloadBay.Payload(v) != null && (PayloadDeploy.IsRunning(v) || PayloadDeploy.Why(v).Length == 0);
+
     private static int Bars(Info i) => (double.IsNaN(i.Booster) ? 0 : 1) + (double.IsNaN(i.Ship) ? 0 : 1);
-    internal static float CardHeight(Info i) => 66 + 4 * 40 + 6 + Bars(i) * 28 + (i.Dots.Count > 0 ? DotsH : 0) + (StatusLines(i).Count is > 0 and var n ? n * 18 + 12 : 0) + (i.CanLaunch || i.Counting || i.CanRecover ? 44 : 0) + 6;
+    internal static float CardHeight(Info i) => 66 + 4 * 40 + 6 + Bars(i) * 28 + (i.Dots.Count > 0 ? DotsH : 0) + (StatusLines(i).Count is > 0 and var n ? n * 18 + 12 : 0) + (i.CanLaunch || i.Counting || i.CanRecover || i.V != null && Bay(i.V) ? 44 : 0) + 6;
 
     internal static void VehicleCard(ImDrawListPtr dl, float2 a, float h, Info i)
     {
@@ -369,6 +380,7 @@ internal static class FlightHud
         if (i.V is not { } v) { if (i.CanLaunch) Button(dl, p, q, "START THE COUNTDOWN", strong: true); return; }
         if (i.Counting) { if (Button(dl, p, q, "ABORT THE LAUNCH")) { if (Poll.LaunchPoll.Running(v)) Poll.LaunchPoll.CallOff(v, false); else PadLaunch.Abort(v); _readAt = 0; } }
         else if (i.CanLaunch) { if (Button(dl, p, q, "START THE COUNTDOWN", strong: true)) { Poll.LaunchPoll.Start(v); _readAt = 0; } }
+        else if (Bay(v)) { if (PayloadDeploy.IsRunning(v)) { if (Button(dl, p, q, Rideshare.RideOps.Column(v) != null ? "KEEP THE REST" : "KEEP IT ABOARD")) { PayloadDeploy.Abort(v); _readAt = 0; } } else if (Button(dl, p, q, Rideshare.RideOps.Column(v) != null ? "RELEASE THEM ALL" : "DEPLOY PAYLOAD", strong: true)) { PayloadDeploy.Start(v); _readAt = 0; } }
         else if (i.CanRecover) { if (Button(dl, p, q, "RECOVER TO THE HANGAR", strong: true)) MissionMenu.Recover(v); }
     }
 

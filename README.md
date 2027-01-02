@@ -5,7 +5,7 @@
 A Starship mod pack for Kitten Space Agency. Launch Starship from a full-scale Starbase, catch both stages with the tower,
 deploy Starlink, refuel in orbit and fly the HLS to the Moon and back. Every flight can run on its own autopilot.
 
-> **MLM 1.3 only works with the latest version of the game: Kitten Space Agency 2026.12.16.6121 or newer.** Update the game first.
+> **MLM 1.4 only works with the latest version of the game: Kitten Space Agency 2026.12.16.6121 or newer.** Update the game first.
 > If you are still on 6067, use MLM 1.0.2.
 
 ## Highlights
@@ -19,6 +19,10 @@ deploy Starlink, refuel in orbit and fly the HLS to the Moon and back. Every fli
 - **Mission control.** Run the flight from a control room at Starbase, with working desks, live cameras and a globe that tracks every vehicle.
 - **Radio calls.** With the optional [MLMVoices](https://github.com/LPATAN1/MLM/releases/tag/MLMVoices-1.0.0) mod, you hear the calls of the flight as they happen.
 - **GO / NO GO.** Checks before every launch and every catch. Sometimes something is wrong, and you make the call.
+- **Your own payloads.** The Starship V3 Cargo carries up to 110 t of whatever you build, through big bay doors, and comes home.
+- **Mars (experimental).** Fly there, land on legs, make propellant from air and ice, fly home and be caught by the tower.
+- **Big satellites and telescopes (experimental).** Put them in orbit and look at other worlds through them.
+- **Nomad rover (experimental).** A pressurised rover you can walk into, for the Moon and Mars.
 - **A test site.** Take vehicles to Massey's for cryo tests and static fires, and their engines fail less.
 - **Engines that can fail.** Every Raptor has its own number and a small chance of failing. The others make up for it, and you change it by hand.
 - **Missions menu.** Put a ready-made build on each pad, choose how many Starlinks it carries (0 to 58) and spawn a full depot in orbit, all without restarting the game.
@@ -74,6 +78,9 @@ All the vehicles and ground hardware.
 - Starship HLS: landing legs, landing thrusters, crew interior, airlock, elevator, solar arrays and docking port
 - Propellant depot
 - Cargo ship and cargo crates
+- Starship V3 Cargo with its bay doors, the payload lift, rideshare columns and big satellites
+- Mars: landing legs, cargo lift, propellant plant, level 2 fuel farm and refuelling robot (**experimental**)
+- Nomad pressurised rover (**experimental**)
 - Starlink V3 satellites with ion thrusters and deployable panels
 - The Starbase factory, its road, transporters and stands, and night lights
 - The control room, Massey's test site, the crew access arm and the crew's cars
@@ -150,7 +157,7 @@ When you drive a StarAnt yourself, it uses the normal flight keys: forward and b
 
 ## Installation
 
-1. Download `MLM-1.3.0.zip` from the [Releases](../../releases) page.
+1. Download `MLM-1.4.0.zip` from the [Releases](../../releases) page.
 2. Extract the zip.
 3. Open your game folder: `Documents/My Games/Kitten Space Agency/`.
 4. Copy the `mods` and `Vehicles` folders from the zip into it. Merge them with the folders that are already there.

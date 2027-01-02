@@ -52,6 +52,7 @@ internal sealed class ReentryMap
         var tris = new List<(Part owner, float3 a, float3 b, float3 c, float area)>();
         foreach (Part p in v.Parts.Parts)
         {
+            if (VehicleShape.Folded(p)) continue;
             VehicleShape.AddMeshes(p, tris);
             foreach (Part sp in p.SubParts) VehicleShape.AddMeshes(sp, tris);
         }

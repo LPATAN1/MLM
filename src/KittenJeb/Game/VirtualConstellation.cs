@@ -754,6 +754,22 @@ internal static class VirtualConstellation
         finally { Timed(ref _msRender, t0); }
     }
 
+    /// <summary>A far point of somebody else's (the rideshare satellites), as those above but without the glint. null: too faint.</summary>
+    internal static StaticCelestialDistanceRendering.InstanceData? Point(Camera camera, double3 ego, double3 ecl, double3 fwd, double radius, double px)
+    {
+        if (!_hooked) return null;
+        double k = Math.Clamp(10.0 * Math.Pow(radius / 6371000.0, Math.Log(10.0) / Math.Log(11.209)), 3, 30), q = Math.Max(px, 1.0) * k * StaticCelestialDistanceRendering.SpriteSphereBlend(px).spriteMul;
+        if (q <= 0) return null;
+        float shade = MathF.Pow(1f - (float)Math.Clamp(double3.Dot(fwd, -ecl.NormalizeOrZero()), 0.0, 1.0), ShadowExp!(radius));
+        return new StaticCelestialDistanceRendering.InstanceData { PositionEgo = float3.Pack(in ego), Color = new float3(shade, shade, shade), ScalePixel = (float)q };
+    }
+    internal static void AddPoints(IViewport viewport, int frameIndex, List<StaticCelestialDistanceRendering.InstanceData> l)
+    {
+        if (!_hooked || l.Count == 0) return;
+        var arr = (Array)_instances!.GetValue(_getViewportData!.Invoke(null, new object[] { viewport }))!;
+        (arr.GetValue(frameIndex) as KSA.Rendering.DeviceVector)?.Add(MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(l)));
+    }
+
     // ---- the map: orbit lines and markers, as KSA draws them for a vehicle that is not flown
 
     private sealed class Line
@@ -803,6 +819,7 @@ internal static class VirtualConstellation
     /// colour of a vehicle not flown (FlightPlan.AddLineInstances: ShouldDrawUiOrLines on the body, InactiveColor).</summary>
     private static void LinesPostfix(Celestial __instance, IViewport inViewport)
     {
+        if (Program.DrawUI) try { Rideshare.RideDraw.Lines(__instance, inViewport); } catch (Exception ex) { Log.Debug($"rideshare lines: {ex.Message}"); }
         if (All.Count == 0 || !Program.DrawUI) return;
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         try
@@ -869,7 +886,9 @@ internal static class VirtualConstellation
     /// its full name.</summary>
     private static void MarkersPostfix(IGameViewport inViewport)
     {
-        if (All.Count == 0 || inViewport.Mode != CameraMode.Map || !GameSettings.ShowCelestialNames()) return;
+        if (inViewport.Mode != CameraMode.Map || !GameSettings.ShowCelestialNames()) return;
+        try { Rideshare.RideDraw.Markers(inViewport); } catch (Exception ex) { Log.Debug($"rideshare markers: {ex.Message}"); }
+        if (All.Count == 0) return;
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         try
         {
@@ -937,7 +956,7 @@ internal static class VirtualConstellation
     }
 
     /// <summary>As KSA's IsOccluded: the ray from the Sun (or the camera) to the satellite passes through the planet first.</summary>
-    private static bool InEarthShadow(double3 posEcl, double3 sunEcl, double3 parentEcl, double parentRadius)
+    internal static bool InEarthShadow(double3 posEcl, double3 sunEcl, double3 parentEcl, double parentRadius)
     {
         double3 d = posEcl - sunEcl;
         double len = d.Length();

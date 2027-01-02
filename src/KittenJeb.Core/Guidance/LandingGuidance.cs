@@ -283,7 +283,7 @@ public sealed class LandingGuidance
     private int _corrections;
     private double _corrWantSince = double.NaN;
     private double _glideWeakAt = double.NegativeInfinity;
-    private double _prior;
+    private double _prior, _priorMass = double.NaN;
     private double _betaWeight;
     private double _lastThrustTime = double.NegativeInfinity;
     private int _solveFailures;
@@ -537,6 +537,7 @@ public sealed class LandingGuidance
         _liftWeight = 0;
         _eaState = 0;
         _walkAbandoned = false;
+        _softNot = false; _softStill = double.NaN;
         _eaSettledSince = double.NaN;
         _eaTrimQuietSince = double.NaN;
         _vtActive = false;
@@ -565,7 +566,7 @@ public sealed class LandingGuidance
         _nextPassAt = double.NaN;
         _passPredictTime = double.NegativeInfinity;
         _deorbitVector = false;
-        _prior = s.BallisticPrior;
+        _prior = s.BallisticPrior; _priorMass = s.Mass;
         _lastThrustTime = s.EngineThrusting ? s.Time : double.NegativeInfinity;
         _solveFailures = 0;
         _entryDone = false;
@@ -690,6 +691,7 @@ public sealed class LandingGuidance
         _predictor.ProbeAltitude = Settings.AutoEntryBurn && planet.HasAtmosphere ? Settings.EntryBurnAltitude : double.NaN;
         ConfigureEntryModel(s, planet);
         ApplyPlanningSchedule(planet);
+        if (Settings.BurnAhead) site = SiteAhead(s, planet, site);
 
         // ---- Common kinematics in the rotating (ground) frame ------------------------------------------
         var k = new Kin(s, planet, site, Settings, BallisticCoefficient);
@@ -2093,7 +2095,7 @@ public sealed class LandingGuidance
         Diag.LiftRatio = ldMeas;
     }
 
-    private double BankCosNominal => 0.5 * (Settings.BankCosMin + Settings.BankCosMax);
+    private double BankCosNominal => Settings.BankCosPlan != 0 ? Settings.BankCosPlan : 0.5 * (Settings.BankCosMin + Settings.BankCosMax);
     private double LiftUpNow => double.IsFinite(_liftUp) ? _liftUp : BankCosNominal;
     private double LiftAoA => double.IsFinite(_liftAoA) ? _liftAoA : EntryPlanAoA;
 
@@ -2538,6 +2540,19 @@ public sealed class LandingGuidance
             }
         }
 
+        // thin air: as soon as the burn that follows the flip needs the braking it is planned with
+        if (Settings.BurnAhead && !_forceIgnition)
+        {
+            if (!Settings.AutoLandingBurn || k.HGround > 60_000) return false;
+            double ld = Settings.IgnitionLeadTime + Settings.FlipLeadTime;
+            Vec3 a0 = k.GTot + k.ADrag, v1 = k.VRel + a0 * ld, r1 = k.RRel + k.VRel * ld + a0 * (0.5 * ld * ld);
+            double h1 = System.Math.Min(Vec3.Dot(r1, k.Up) - k.Bottom, k.HGround + (k.VUpLocal + Vec3.Dot(v1, k.LocalUp)) / 2 * ld) - Settings.GateHeight, vg = GateSpeedFor(s, k);
+            double vd = -Vec3.Dot(v1, k.Up); Vec3 vh = v1.RejectFrom(k.Up);
+            double need = ThinAir.Needed(h1, vd, vg, vh, _trueLat.IsFinite ? _trueLat + k.VLat * ld : k.RLat, k.Up, k.GUp).Length;
+            Diag.RequiredAccel = need; Diag.PredictedStopHeight = h1;
+            return h1 < 50 || need >= PlanAccel(k);
+        }
+
         // Rate limit the (cheap but not free) burn simulation high up; always run it close to the ground.
         bool close = k.HGround < 15_000 || _forceIgnition;
         if (!close && s.Time - _lastStopCheck < 0.5) return false;
@@ -2699,8 +2714,93 @@ public sealed class LandingGuidance
         return PoweredDescent.Solve(p).Feasible;
     }
 
-    private GuidanceCommand BeginLandingBurn(in VehicleState s, PlanetModel planet, Vec3 requestedSite, in Kin k, string reason)
+    private Vec3 _ahead, _trueLat = new(double.NaN, double.NaN, double.NaN);
+    private double _aheadTime = double.NegativeInfinity;
+    /// <summary>Thin air: how far (m) beyond the landing place the glide aims, because the landing burn stops the ship short of where it would have fallen.</summary>
+    public double BurnAheadDistance => _ahead.Length;
+
+    /// <summary>
+    /// Thin air (Mars): the landing burn starts at hundreds of m/s, mostly sideways, and stops the ship kilometres short of where it would
+    /// have fallen. Fly the fall on from here to where the burn has to start, then the burn; what lies between its end and the fall's end is
+    /// how far beyond the landing place the glide has to aim.
+    /// </summary>
+    private Vec3 SiteAhead(in VehicleState s, PlanetModel planet, Vec3 site)
     {
+        if (Phase != LandingPhase.Coast || Diverted) { _ahead = Vec3.Zero; return site; }
+        var k = new Kin(s, planet, site, Settings, BallisticCoefficient);
+        _trueLat = k.RLat;
+        if (k.Q < 30 || k.VUpLocal >= 0 || k.AMax <= 0) return Shifted(planet, site, _ahead);
+        if (s.Time - _aheadTime >= 1)
+        {
+            double since = System.Math.Min(s.Time - _aheadTime, 5); _aheadTime = s.Time;
+            if (ThinAir.BurnShort(planet, k.R, k.VRel, PlanAccel(k), IgnitionBallistic, site.Length, k.Bottom,
+                    Settings.IgnitionLeadTime + Settings.FlipLeadTime, Settings.GateHeight, GateSpeedFor(s, k)) is { } d)
+                _ahead = _ahead.LengthSquared < 1 ? d : _ahead + (d - _ahead) * (since / (since + 2));
+        }
+        return Shifted(planet, site, _ahead);
+    }
+
+    /// <summary>Thin air: the sideways speed dies first (70 % of the time the fall takes to stop), then it comes down upright to the gate.
+    /// Every moment the same sum as at the ignition, so what the flip, the air or the engines did otherwise is taken in at once.</summary>
+    private GuidanceCommand StepThinBurn(in VehicleState s, PlanetModel planet, in Kin k)
+    {
+        if (SoftEnd && k.HBottom < 3000 && !SoftPaid(s, k)) SoftNot(s);
+        double gs = GateSpeedFor(s, k), h = k.HBottom - Settings.GateHeight, vd = -k.VUp, top = k.AMax * Settings.MaxThrottle;
+        if (h <= 2 || k.HBottom < Settings.GateHeight * 3 && vd < gs * 1.1 && k.VLat.Length < 3)
+        {
+            SetPhase(LandingPhase.Terminal, s.Time, Inv($"terminal descent: h {k.HBottom:0.0} m, v_up {k.VUp:0.0} m/s, {k.RLat.Length:0.0} m from target"));
+            return StepTerminal(s, planet, k);
+        }
+        // low down, from where it will be once it has leaned as asked - place, speed and time left, all three: taken as it is now, a ship slow to turn is still leaning
+        // 28 degrees when its sideways speed reaches nothing, and coming upright pushes it 10 m/s the other way
+        // (never from the start of the burn: there it has no thrust to spare, and asked for more it gave the place up with 145 m/s still on it)
+        if (!(s.Time - _thinAt < 2)) _thinH0 = h;
+        _thinAt = s.Time;
+        double low = Settings.CatchEntryHeight > 0 ? 0 : System.Math.Min(MathUtil.Clamp01((4000 - h) / 1500), MathUtil.Clamp01((0.75 - h / System.Math.Max(_thinH0, 1)) / 0.3)), ahead = low * Settings.ThinAhead * EffectiveAttitudeTime(5 * MathUtil.Deg2Rad);
+        Vec3 push = s.ThrustAxis.RejectFrom(k.Up) * (k.AMax * _lastThrottle) + k.ADrag.RejectFrom(k.Up), side1 = k.VLat + push * ahead, lat1 = k.RLat + k.VLat * ahead + push * (ahead * ahead / 2);
+        Vec3 a = ThinAir.Needed(h, vd, gs, side1, lat1, k.Up, k.GUp, low, ahead) - k.ADrag;
+        if (NearEnough(k)) a = k.Up * Vec3.Dot(a, k.Up) - PredictedLateralVelocity(s, k, Settings.ThinLead * EffectiveAttitudeTime(5 * MathUtil.Deg2Rad)) * StillGain;
+        // the fall goes first: what is left of the thrust is for the sideways part
+        double up = System.Math.Clamp(Vec3.Dot(a, k.Up), 0.2 * k.GUp, 0.97 * top); Vec3 side = a.RejectFrom(k.Up);
+        double room = System.Math.Sqrt(System.Math.Max(top * top * 0.98 - up * up, 0));
+        // more than the engines have, for seconds on end: the place is out of reach. It comes down upright at the nearest place it can stop at, instead of arriving sideways at the right one
+        if (side.Length <= 1.15 * room || Diverted || Vec3.Angle(s.ThrustAxis, a) > 20 * MathUtil.Deg2Rad) _thinShort = s.Time;
+        else if (s.Time - _thinShort > 1.5)
+        {
+            double lo = 0, hi = 1; for (int i = 0; i < 20; i++) { double m = (lo + hi) / 2; if ((ThinAir.Needed(h, vd, gs, k.VLat, k.RLat * m, k.Up, k.GUp) - k.ADrag).RejectFrom(k.Up).Length > 0.9 * room) hi = m; else lo = m; }
+            Vec3 there = k.Site + k.RLat * (1 - lo); _divertEpoch = there.Normalized() * k.Site.Length; _divertTime = s.Time; Diverted = true;
+            Event(s.Time, $"the landing burn cannot reach the place: it comes down {k.RLat.Length * (1 - lo):0} m from it");
+        }
+        if (side.Length > room) side = side.Normalized() * room;
+        a = k.Up * up + side;
+        Diag.RequiredAccel = a.Length; Diag.Feasible = a.Length < 0.95 * top; Diag.TimeToGo = 2 * h / System.Math.Max(vd + gs, 1);
+        TimeToTouch = Diag.TimeToGo + (SoftEnd ? 2 * SoftRoom / System.Math.Max(gs + Settings.SoftSpeed, 1) + SoftTime(Settings.SoftHeight) : 2 * Settings.GateHeight / System.Math.Max(gs + Settings.TouchdownSpeed, 1));
+        Diag.Status = Inv($"Landing burn (thin air): {Diag.TimeToGo:0.0} s, h {k.HBottom:0} m, {k.RLat.Length:0} m to go at {k.VLat.Length:0} m/s, {100 * a.Length / System.Math.Max(top, 1):0} % of the thrust");
+        var cmd = ThrustVector(s, a, k.Up, 85 * MathUtil.Deg2Rad, k.AMax, saturate: false);
+        // the flip fights the air: at 3-4 kPa the gimbals of engines at their least could not turn the ship over for 20 s (the burn then missed by kilometres). More air, more thrust to turn with
+        double off = Vec3.Angle(s.ThrustAxis, a) * MathUtil.Rad2Deg;
+        if (off > 20 && Settings.ThinFlipThrottle > 0) cmd.Throttle = System.Math.Max(cmd.Throttle, System.Math.Min(Settings.ThinFlipThrottle, k.Q / 1000 * ThinFlipPerKpa));
+        return cmd;
+    }
+    private const double ThinFlipPerKpa = 0.17;
+    private double StillGain => Settings.ThinStillGain;
+    private bool _nearEnough;
+    private bool NearEnough(in Kin k)
+    {
+        if (!Settings.BurnAhead || Settings.CatchEntryHeight > 0 || Settings.ThinStillWithin <= 0 || k.HBottom > 350) return _nearEnough = false;
+        // the last hundred metres: wherever it is, standing still matters more than some metres
+        return _nearEnough = k.RLat.Length < Settings.ThinStillWithin * (k.HBottom < 100 ? 4 : _nearEnough ? 1.6 : 1);
+    }
+    private double _thinShort, _thinAt = double.NaN, _thinH0;
+    /// <summary>Thin air: seconds to the ground, down to the gate and from there; NaN before the landing burn.</summary>
+    public double TimeToTouch { get; private set; } = double.NaN;
+
+    private static Vec3 Shifted(PlanetModel planet, Vec3 site, Vec3 by) => by.LengthSquared < 1 ? site : (site + by.RejectFrom(site.Normalized())).Normalized() * site.Length;
+
+    private GuidanceCommand BeginLandingBurn(in VehicleState s, PlanetModel planet, Vec3 requestedSite, in Kin aimed, string reason)
+    {
+        // the glide's aim lay beyond the landing place: from here on the burn flies to the place itself
+        Kin k = Settings.BurnAhead ? new Kin(s, planet, EffectiveSite(planet, requestedSite, s.Time), Settings, BallisticCoefficient) : aimed;
         _forceIgnition = false;
         _flipUpright = false;
         if (_walk)
@@ -2817,10 +2917,11 @@ public sealed class LandingGuidance
     /// </summary>
     private double GateSpeedFor(in VehicleState s, in Kin k)
     {
-        if (IsHoverCapable(s, k) || k.AMax <= 0) return Settings.GateSpeed;
+        if (k.AMax <= 0 || IsHoverCapable(s, k) && !SoftEnd) return Settings.GateSpeed;
         double cap = BurnCapAccel(k);
         double aTarget = 0.5 * (System.Math.Max(k.AMin, k.GUp) + cap);
-        double v2 = 2 * Settings.GateHeight * (aTarget - k.GUp) + Settings.TouchdownSpeed * Settings.TouchdownSpeed;
+        if (Settings.BurnAhead) aTarget = System.Math.Min(aTarget, (_softNot ? 1.6 : 1.25) * System.Math.Max(k.AMin, k.GUp));     // thin air: nothing hurries it, the last stop can be a soft one (but for want of propellant)
+        double v2 = SoftEnd ? 2 * SoftRoom * (aTarget - k.GUp) + Settings.SoftSpeed * Settings.SoftSpeed : 2 * Settings.GateHeight * (aTarget - k.GUp) + Settings.TouchdownSpeed * Settings.TouchdownSpeed;
         return System.Math.Max(Settings.GateSpeed, System.Math.Sqrt(System.Math.Max(v2, 0)));
     }
 
@@ -2835,6 +2936,7 @@ public sealed class LandingGuidance
             return GuidanceCommand.Point(k.Up);
         }
         if (_walk) return StepWalk(s, planet, k);
+        if (Settings.BurnAhead) return StepThinBurn(s, planet, k);
 
         // Vehicles that cannot hover (minimum thrust above their weight), falling nearly vertically and low:
         // the ZEM profile can stop them high up where minimum throttle then pushes them back up. Fly the
@@ -3230,6 +3332,8 @@ public sealed class LandingGuidance
         double tiltMax = Settings.MaxTiltDeg * MathUtil.Deg2Rad * MathUtil.Clamp(hB / 10.0, 0.25, 1.0);
         double gUp = -Vec3.Dot(k.GTot, k.Up);
         bool hoverCapable = k.AMin < gUp * 0.95;
+        if (SoftEnd && !SoftAfford(s, k, gUp)) SoftNot(s);
+        if (SoftEnd) return StepHoverslam(s, k, tiltMax, gUp, true);
 
         if (!hoverCapable)
         {
@@ -3260,7 +3364,9 @@ public sealed class LandingGuidance
                                  || !inArms && (!double.IsNaN(_holdSince) && s.Time - _holdSince >= Settings.HoverMaxTime)
                                  || lowFuel
                                  || _walkAbandoned;      // no fuel to spare: set down where it is
-        if (translateTimedOut) kPos = 0;
+        bool still = NearEnough(k);
+        if (translateTimedOut || still) kPos = 0;
+        if (still) kVel = System.Math.Min(kVel, StillGain);
         // Far off target when the terminal descent starts: walk over at a safe height (the gate, at least
         // 15 m: legs and engine clear of the ground, the plume not digging in), then come straight down.
         // Bounded by the hover time and the propellant; after that it lands where it is.
@@ -3288,7 +3394,7 @@ public sealed class LandingGuidance
             // braking starts one attitude-response time late: that distance is gone before it bites
             double dEff = System.Math.Max(dist - 1.0 - k.VLat.Length * tAtt, 0);
             double vProfile = System.Math.Min(vLatLimit, System.Math.Sqrt(2 * aBrake * dEff));
-            if (!translateTimedOut && dist > 3 && vProfile > vLatDes.Length) vLatDes = k.RLat.Normalized() * -vProfile;
+            if (!translateTimedOut && !still && dist > 3 && vProfile > vLatDes.Length) vLatDes = k.RLat.Normalized() * -vProfile;
         }
         if (vLatDes.Length > vLatLimit) vLatDes = vLatDes.Normalized() * vLatLimit;
         // tower catch: integral action on the position - a small steady side force (fins holding the roll, the
@@ -3466,7 +3572,7 @@ public sealed class LandingGuidance
     /// touchdown speed exactly at the ground (v^2 = v_td^2 + 2 (a - g) h, re-solved every tick so it is
     /// self-correcting), with zero-effort-miss lateral steering sharing the same time-to-go.
     /// </summary>
-    private GuidanceCommand StepHoverslam(in VehicleState s, in Kin k, double tiltMax, double gUp)
+    private GuidanceCommand StepHoverslam(in VehicleState s, in Kin k, double tiltMax, double gUp, bool soft = false)
     {
         // slow-rotating vehicles: small tilts only (a big one cannot be taken back before the ground)
         double tAttH = EffectiveAttitudeTime(5 * MathUtil.Deg2Rad);
@@ -3482,6 +3588,7 @@ public sealed class LandingGuidance
         double aReq = vDown > vtd ? (vDown * vDown - vtd * vtd) / (2 * h) + gUp - dragUp : 0;
 
         double tgo = MathUtil.Clamp(2 * h / System.Math.Max(vDown + vtd, 0.5), 0.3, 30);
+        if (soft) (aReq, tgo) = Soft(k, h, vDown, gUp, dragUp);
         // Lateral: walk to the target with a speed that shrinks with height, so the vehicle arrives at the
         // ground with (almost) no sideways motion whatever the error it started with.
         double maxLat = System.Math.Max(aReq, gUp) * System.Math.Tan(System.Math.Max(tiltMax, Settings.MaxTiltDeg * MathUtil.Deg2Rad * 0.5));
@@ -3494,13 +3601,15 @@ public sealed class LandingGuidance
             System.Math.Min(System.Math.Sqrt(2 * aBrake * k.RLat.Length) + 0.1, aBrake * tLeft + 0.1));
         double tAtt = tAttH;
         double kVel = System.Math.Min(1.5, 1.6 / tAtt);
+        bool down = NearEnough(k);          // thin air, on its own legs: straight down, whatever metres are left to the place
+        if (down) { tiltMax = System.Math.Min(tiltMax, (MathUtil.Lerp(2.5, 7, MathUtil.Clamp01((k.HBottom - 10) / 50)) + MathUtil.Clamp((k.VLat.Length - 1.5) * 2, 0, 7) * MathUtil.Clamp01((k.HBottom - 6) / 15)) * MathUtil.Deg2Rad); kVel = System.Math.Min(kVel, StillGain * 1.4); maxLat = System.Math.Max(aReq, gUp) * System.Math.Tan(tiltMax); }
         double kPos = k.HBottom > 3 ? MathUtil.Clamp(System.Math.Max(2.0 / tgo, kVel * 0.7), 0.15, 2.0) : 0;
         Vec3 vLatDes = k.RLat * -kPos;
         if (vLatDes.Length > vLatMax) vLatDes = vLatDes.Normalized() * vLatMax;
         // last 15 m: forget the last metres of position, arrive with no sideways motion (tall vehicles tip over)
         bool final15 = k.HBottom < TuneFinal;
-        if (final15) vLatDes = Vec3.Zero;
-        Vec3 aLat = (vLatDes - PredictedLateralVelocity(s, k, 0.8 * tAtt)) * (final15 ? System.Math.Max(kVel, 2.0) : kVel);
+        if (final15 || down) vLatDes = Vec3.Zero;
+        Vec3 aLat = (vLatDes - PredictedLateralVelocity(s, k, (down ? Settings.ThinLead : 0.8) * tAtt)) * (final15 && !down ? System.Math.Max(kVel, 2.0) : kVel);
         if (aLat.Length > maxLat)
         {
             // Saturated: killing the sideways speed matters more than the last metres of position.
@@ -3511,8 +3620,8 @@ public sealed class LandingGuidance
 
         bool lit = _lastThrottle > 0;
         double aMin = k.AMin;
-        bool wantOff = lit ? aReq < aMin * 0.8 : aReq < aMin;
-        Diag.TimeToGo = tgo;
+        bool wantOff = !soft && (lit ? aReq < aMin * 0.8 : aReq < aMin);
+        Diag.TimeToGo = tgo; if (Settings.BurnAhead) TimeToTouch = tgo;
         Diag.RequiredAccel = aReq;
         if (wantOff && h > 0.7)
         {
@@ -3520,15 +3629,77 @@ public sealed class LandingGuidance
             Diag.Status = Inv($"Hoverslam: waiting, h {h:0.0} m, v_down {vDown:0.0} m/s");
             return GuidanceCommand.Point(k.Up);
         }
-        if (h <= 0.7 && vDown < vtd * 1.5)
+        if (soft && vDown < 0.15 && k.HBottom < 0.4) { if (double.IsNaN(_softStill)) _softStill = s.Time; } else if (soft) _softStill = double.NaN;
+        if (soft ? s.Time - _softStill > 2 : h <= 0.7 && vDown < vtd * 1.5)          // softly: until a foot feels the ground (or it has stood still for 2 s and nothing said so)
         {
             Diag.Status = Inv($"Hoverslam: cut-off at {h:0.0} m");
             return GuidanceCommand.Point(k.Up);
         }
 
+        if (soft)
+        {
+            Diag.Status = Inv($"Last metres: {k.HBottom:0.0} m, {vDown:0.0} m/s down, {k.VLat.Length:0.0} m/s across, {tgo:0} s");
+            _soft = true;
+            var c = ThrustVector(s, k.Up * aReq + aLat, k.Up, tiltMax, k.AMax, saturate: aReq > k.AMax * Settings.MaxThrottle);
+            _soft = false;
+            return c;
+        }
         Vec3 aCmd = k.Up * aReq + aLat;
         Diag.Status = Inv($"Hoverslam: h {h:0.0} m, v_down {vDown:0.0} m/s, decel {aReq - gUp:0.0} m/s2, {k.RLat.Length:0.0} m off");
         return ThrustVector(s, aCmd, k.Up, tiltMax, k.AMax, saturate: aReq > k.AMax * Settings.MaxThrottle);
+    }
+
+    // ------------------------------------------------------------------ thin air, on its own legs: the last metres slowly
+    private bool _soft;
+    private double _softStill = double.NaN;
+    private const double SoftLow = 1.5;          // m: at SoftTouch from here down
+    private bool _softNot;
+    private bool SoftEnd => !_softNot && Settings.BurnAhead && Settings.CatchEntryHeight <= 0 && Settings.SoftHeight > 0;
+    private double SoftRoom => System.Math.Max(Settings.GateHeight - Settings.SoftHeight, 5);
+
+    /// <summary>Seconds from this height to the ground, slowly.</summary>
+    private double SoftTime(double h)
+    {
+        double slope = (Settings.SoftSpeed - Settings.SoftTouch) / (Settings.SoftHeight - SoftLow), v = Settings.SoftTouch + slope * System.Math.Max(h - SoftLow, 0);
+        return System.Math.Log(v / Settings.SoftTouch) / slope + System.Math.Clamp(h, 0, SoftLow) / Settings.SoftTouch;
+    }
+
+    private void SoftNot(in VehicleState s)
+    {
+        _softNot = true;          // for good: changing its mind half way costs more than either
+        Event(s.Time, $"{s.PropellantMass / 1000:0.0} t left: not enough to come down slowly at the end, a short stop instead");
+    }
+
+    /// <summary>In the landing burn: what it still has to take away, the weight it holds meanwhile and the slow end, with a tonne to spare. Known that early the whole stop is planned for what there is:
+    /// a ship with 1 t too little ran dry 3 m up (dry=220e3 mass=365e3, bench STRAIGHT).</summary>
+    private bool SoftPaid(in VehicleState s, in Kin k)
+    {
+        double ve = s.MaxThrust / System.Math.Max(s.MassFlowMax, 1e-3), vd = System.Math.Max(-k.VUp, 0), h = System.Math.Max(k.HBottom - Settings.SoftHeight, 0);
+        double t = 2 * h / System.Math.Max(vd + Settings.SoftSpeed, 5) + SoftTime(Settings.SoftHeight), dv = k.VRel.Length + k.GUp * t;
+        return s.PropellantMass > s.Mass * (1 - System.Math.Exp(-dv / ve)) + 1000;
+    }
+
+    /// <summary>Propellant enough to hang on the engines all that time, and a fifth over; else the short stop.</summary>
+    private bool SoftAfford(in VehicleState s, in Kin k, double gUp)
+    {
+        double flow = s.MassFlowMax * MathUtil.Clamp01(s.Mass * gUp / System.Math.Max(s.MaxThrust, 1)), h = System.Math.Max(k.HBottom, 0);
+        double t = h > Settings.SoftHeight ? 2 * (h - Settings.SoftHeight) / System.Math.Max(-k.VUp + Settings.SoftSpeed, 2) + SoftTime(Settings.SoftHeight) : SoftTime(h);
+        return s.PropellantMass > 1.2 * flow * t;
+    }
+
+    /// <summary>The push upwards (m/s2) and the time left: one even stop to SoftSpeed at SoftHeight (a while of falling first if it is early), then slower and slower.</summary>
+    private (double a, double t) Soft(in Kin k, double h, double vDown, double gUp, double dragUp)
+    {
+        double vs = Settings.SoftSpeed, hs = Settings.SoftHeight, left = k.HBottom - hs, slope = (vs - Settings.SoftTouch) / (hs - SoftLow);
+        if (left > 1 && vDown > vs)
+        {
+            double brake = (vDown * vDown - vs * vs) / (2 * System.Math.Max(h - hs, 0.5)), plan = 0.25 * System.Math.Max(k.AMin, gUp) + System.Math.Max(k.AMin - gUp, 0);
+            double a = MathUtil.Lerp(0.3 * gUp, gUp + brake, MathUtil.Clamp01((brake / plan - 0.6) / 0.25));
+            return (a - dragUp, 2 * left / (vDown + vs) + SoftTime(hs));
+        }
+        double want = System.Math.Min(Settings.SoftTouch + slope * System.Math.Max(h - SoftLow, 0), vs);
+        double ease = h > SoftLow && h < hs ? slope * want : 0;
+        return (gUp + ease + 1.5 * (vDown - want) - dragUp, SoftTime(System.Math.Min(k.HBottom, hs)) + System.Math.Max(left, 0) / vs);
     }
 
     private GuidanceCommand StepTouchdown(in VehicleState s, in Kin k)
@@ -3592,6 +3763,14 @@ public sealed class LandingGuidance
         // flaps move (14:05 flight: released to drift, the box went 283 -> 258 m2, beta -15.6 %, and the same path was
         // predicted 14 -> 102 km off; the needless burn + turn back put it 33 km short). The flaps are set again in the air.
         bool freeze = Settings.BellyFlop && Settings.FreezeVacuumDrag && _prior > 0 && k.Q < 1;
+        // ...but not the weight it was planned with. Straight into Mars it starts at 710 t and lets 411 t out on the way: held at the old weight the
+        // fall came out 3900 km long and the jets pushed it after that (S93, 01-01-2027). The flaps alone move the box some 15 %
+        if (freeze && Settings.BurnAhead && s.BallisticPrior > 0 && s.Mass > 0)
+        {
+            if (double.IsFinite(_priorMass)) _prior *= _priorMass / s.Mass;
+            if (System.Math.Abs(s.BallisticPrior / _prior - 1) > 0.25) { Event(s.Time, $"drag for its weight put right out of the air: {_prior:0.000000} -> {s.BallisticPrior:0.000000}"); _prior = s.BallisticPrior; }
+        }
+        _priorMass = s.Mass;
         if (s.BallisticPrior > 0 && !freeze) _prior = s.BallisticPrior;
         else if (freeze && s.BallisticPrior > 0 && System.Math.Abs(s.BallisticPrior / _prior - 1) > 0.05 && s.Time - _freezeLogTime > 60)
         {
@@ -3975,7 +4154,7 @@ public sealed class LandingGuidance
             Diag.LeanFactor = factor;
         }
         double aUp = Vec3.Dot(aThrust, up);
-        double minThr = System.Math.Max(Settings.MinThrottle, s.MinThrottle);
+        double minThr = _soft ? Settings.SoftFloor : System.Math.Max(Settings.MinThrottle, s.MinThrottle);
         if (aUp <= 0.05 && !saturate)
         {
             // Guidance wants to accelerate downwards: idle upright at minimum throttle.

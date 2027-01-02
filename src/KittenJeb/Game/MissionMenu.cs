@@ -7,6 +7,7 @@ using Brutal.Numerics;
 using HarmonyLib;
 using KittenJeb.UI;
 using KittenJeb.Util;
+using KittenJeb.Game.Payload;
 using KSA;
 
 namespace KittenJeb.Game;
@@ -32,6 +33,7 @@ internal static partial class MissionMenu
         [CargoStack] = "Starship Cargo (freight)",
         ["KJ_DEPOT_STACK"] = "Propellant depot",
         ["FULLSTACK"] = "Starship",
+        [BayStack] = "Starship V3 Cargo (your payload)",
     };
 
     // our own test builds of the past, superseded by the stock ones above (12-17: HLS_STACK has no cabin and no legs)
@@ -46,6 +48,8 @@ internal static partial class MissionMenu
     private const string CargoCraft = "KJ_CARGO";
     // the same ship on its booster, to launch it from the pad (user 12-25; tools/hls/build_cargo_stack.py)
     private const string CargoStack = "KJ_CARGO_STACK";
+    /// <summary>The ship V3 with the payload bay, on its booster (user 12-31; tools/v3cargo/build_vehicles.py); BayCraft: its nose alone, for the payload editor.</summary>
+    internal const string BayStack = "KJ_V3CARGO_STACK", BayCraft = "KJ_V3CARGO_BAY";
     private const double MalapertLat = -86, MalapertLon = 2.9;
     private const double DepotKm = 300;
 
@@ -120,7 +124,7 @@ internal static partial class MissionMenu
 
     private static int DockingPadIndex()
     {
-        for (int i = 0; i < 2; i++) if (_builds.FirstOrDefault(b => b.Craft == Choice[i]) is { Docks: true }) return i;
+        for (int i = 0; i < 2; i++) if (_builds.FirstOrDefault(b => b.Craft == Choice[i]) is { Docks: true } || PortOn(i)) return i;
         return -1;
     }
 
@@ -192,8 +196,9 @@ internal static partial class MissionMenu
             int p = pad;
             string craft = Choice[pad];
             int sats = SatsOn(pad);
+            string load = LoadOn(pad);
             if (!cross) Todo.Enqueue(($"clearing {PadName(p)}", () => ClearPad(p, craft.Length > 0)));
-            if (craft.Length > 0) Todo.Enqueue(($"{Title(craft, sats)} on {PadName(p)}", () => PlaceStack(p, craft, sats)));
+            if (craft.Length > 0) Todo.Enqueue(($"{Title(craft, sats)} on {PadName(p)}", () => PlaceStack(p, craft, sats, null, load)));
         }
         _stepAt = 0;
     }
@@ -248,13 +253,14 @@ internal static partial class MissionMenu
         if (hls && !legs) LegTest.AddHlsLegs(tree);
     }
 
-    private static bool PlaceStack(int pad, string craft, int sats, PartTree? ready = null)
+    private static bool PlaceStack(int pad, string craft, int sats, PartTree? ready = null, string? payload = null)
     {
         string kind = CraftName(craft, sats), name = ShipFor(pad) is { Length: > 0 } own ? own : NextName(kind);
-        Vehicle? v = StarbaseTowers.SpawnOn(pad, craft, name, Complete, () => ready ?? LoadBuild(craft, sats));
+        Econ.Craft? flies = _deal?.Fly[pad].FirstOrDefault(c => !c.Booster); bool port = flies is { Port: true }, legs = flies is { Legs: true };
+        Vehicle? v = StarbaseTowers.SpawnOn(pad, craft, name, tree => { Complete(tree); if (port && RefuelPort.Fit(tree) is { Length: > 0 } bare) throw new InvalidOperationException(bare); if (legs && MarsBase.MarsLegs.Fit(tree) is { Length: > 0 } lame) throw new InvalidOperationException(lame); if (ready == null && payload is { Length: > 0 } && Payload.PayloadBook.Into(tree, payload) is { Length: > 0 } no) throw new InvalidOperationException(no); }, () => ready ?? LoadBuild(craft, sats));
         if (v == null) { _status = $"'{craft}' could not be set on {PadName(pad)} (see the log)."; Todo.Clear(); return false; }
         NumberUsed(v.Id, kind);
-        DealDone(pad, v.Id);
+        DealDone(pad, v.Id, payload);
         int crew = 0;
         if (!CrewByRoad(pad, v, ready == null)) foreach (var kit in Universe.KittenRoster.Kittens)
         {
@@ -382,7 +388,7 @@ internal static partial class MissionMenu
         Vehicle d = Vehicle.CreateVehicle(Universe.CurrentSystem, doubleQuat.Identity, double3.Zero, earth, id, tree.Root, orbit);
         earth.Children.Add(d);
         d.UpdatePerFrameData();
-        if (_depotFill < 0.999) PropTransfer.Fill(d, d.Parts.Modules.Get<Tank>().ToArray(), _depotFill, 200000);
+        if (_depotFill < 0.999) PropTransfer.Fill(d, d.Parts.Own<Tank>().ToArray(), _depotFill, 200000);
         Econ.Money.Pay(DepotPrice, "Depot in orbit and its propellant");
         Log.Info($"mission menu: depot '{id}' in a {DepotKm:0} km orbit in the plane of the Moon, {where}, tanks {_depotFill:P0}");
         return true;

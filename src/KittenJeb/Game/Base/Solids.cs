@@ -88,9 +88,10 @@ internal static class Solids
     {
         if (_points != null) return _points;
         var d = new Dictionary<string, short[]>();
-        using Stream? st = typeof(Solids).Assembly.GetManifestResourceStream("KittenJeb.solids.bin");
-        if (st != null)
+        foreach (string file in new[] { "KittenJeb.solids.bin", "KittenJeb.mars_solids.bin" })
         {
+            using Stream? st = typeof(Solids).Assembly.GetManifestResourceStream(file);
+            if (st == null) continue;
             using var z = new ZLibStream(st, CompressionMode.Decompress);
             using var r = new BinaryReader(z);
             int n = r.ReadInt32();
@@ -137,7 +138,7 @@ internal static class Solids
         double x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
         foreach (Piece p in pieces)
         {
-            if (!pts.TryGetValue(BaseGeo.Names[p.Model], out short[]? m)) continue;
+            if (!pts.TryGetValue(p.Model < BaseGeo.Names.Length ? BaseGeo.Names[p.Model] : MarsBase.MarsSite.NameOf(p.Model), out short[]? m)) continue;
             double3 ex = new double3(p.Scale.X, 0, 0).Transform(p.Rot) * 0.001, ey = new double3(0, p.Scale.Y, 0).Transform(p.Rot) * 0.001, ez = new double3(0, 0, p.Scale.Z).Transform(p.Rot) * 0.001;
             for (int k = 0; k < m.Length; k += 3)
             {

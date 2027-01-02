@@ -54,6 +54,7 @@ internal static class LaunchPoll
     /// <summary>The player starts a launch.</summary>
     public static void Start(Vehicle v)
     {
+        if (PadLaunch.Detect(v) && RendezvousLaunch.Takes(v)) return;          // to a depot: its own second, its own GO / NO GO
         if (!Config.Current.LaunchChecks || !PadLaunch.Detect(v)) { PadLaunch.Start(v); return; }
         Begin(v, false);
     }
@@ -73,7 +74,7 @@ internal static class LaunchPoll
             if (c.CheckedFor == c.Flights) continue;
             c.CheckedFor = c.Flights;
             foreach (Flaw f in c.Flaws) { f.SticksAt = 0; f.Stuck = false; }
-            var at = PlantSite.Layout((int)c.Kind);
+            var at = PlantSite.Layout(c.Hull);
             c.Flaws.AddRange(Flaws.Draw(at.Length, Flaws.Swinging(c.Booster, at), c.Booster ? GridFins.Get(v)?.Fins.Length ?? 0 : 0, c.Booster ? 0 : Flaps.Get(v)?.Units.Length ?? 0, EngineRisk.Dice)
                 .Where(f => !c.Out.Contains(f.At) || f.Kind is "fin" or "flap").Where(f => !c.Flaws.Exists(o => o.Kind == f.Kind && o.At == f.At)));
         }
@@ -281,7 +282,7 @@ internal static class LaunchPoll
         var l = new List<PollDot>();
         Craft? c = Fleet.In(v.Id).Find(x => x.Booster == booster);
         Rocket?[] at = c != null ? EngineBook.Rockets(v, c) : Array.Empty<Rocket?>();
-        var lay = c != null ? PlantSite.Layout((int)c.Kind) : Array.Empty<(double, double, bool Vac)>();
+        var lay = c != null ? PlantSite.Layout(c.Hull) : Array.Empty<(double, double, bool Vac)>();
         var all = EngineModes.Raptors(v, booster);
         double x = In(booster ? BEng : SEng, t), sw = In(booster ? BGim : SGim, t);
         // from the middle outwards
@@ -392,7 +393,7 @@ internal static class LaunchPoll
         var by = Fleet.In(v.Id);
         if (by.Count == 0) return "";
         Craft c = by[EngineRisk.Dice.Next(by.Count)];
-        var at = PlantSite.Layout((int)c.Kind);
+        var at = PlantSite.Layout(c.Hull);
         int moving = c.Booster ? GridFins.Get(v)?.Fins.Length ?? 0 : Flaps.Get(v)?.Units.Length ?? 0;
         var kinds = new List<string>();
         if (at.Length > 0) { kinds.Add("raptor"); kinds.Add("gimbal"); }

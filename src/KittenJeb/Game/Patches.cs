@@ -60,6 +60,7 @@ internal static class Patches
         EngineModes.Apply(_harmony);
         GroundCrew.GroundCam.Apply(_harmony);
         StarAnt.Apply(_harmony);
+        try { Rover.RoverCrew.Apply(_harmony); Rover.RoverCargo.Apply(_harmony); } catch (Exception ex) { Log.Error("rover: hooks failed", ex); }
         NoVehicleSiblings.Apply(_harmony);
         VirtualAnts.Apply(_harmony);
         StarAntRts.Apply(_harmony);
@@ -76,6 +77,9 @@ internal static class Patches
         Suits.Apply(_harmony);
         BatteryEdit.Apply(_harmony);
         Sci.SciDraw.Apply(_harmony);
+        try { SafeCreate.Apply(_harmony); } catch (Exception ex) { Log.Error("safe create hook failed", ex); }
+        try { BigSats.ScopeOps.InstallHooks(_harmony); } catch (Exception ex) { Log.Error("telescope hooks failed", ex); }
+        try { Rideshare.RideDraw.Apply(_harmony); Rideshare.RideOps.InstallHooks(_harmony); } catch (Exception ex) { Log.Error("rideshare hooks failed", ex); }
         HungSuits.Apply(_harmony);
         Sci.SciCollide.Apply(_harmony);
         Sci.SciPlace.Apply(_harmony);
@@ -122,6 +126,7 @@ internal static class Patches
         Base.BaseWorld.Apply(_harmony);
 
         try { Starlink.InstallHooks(_harmony!); } catch (Exception ex) { Log.Error("starlink hooks failed", ex); }
+        try { Payload.PayloadBay.InstallHooks(_harmony!); Payload.PayloadDeploy.InstallHooks(_harmony!); Payload.PayloadEditor.InstallHooks(_harmony!); } catch (Exception ex) { Log.Error("payload hooks failed", ex); }
         try { Thumbnails.Install(_harmony!); } catch (Exception ex) { Log.Error("thumbnail hook failed", ex); }
 
         TryPatch("VehicleEditor.IsAllowedAsRootPart", AccessTools.Method(typeof(VehicleEditor), "IsAllowedAsRootPart", new[] { typeof(PartTemplate) }),
@@ -174,6 +179,7 @@ internal static class Patches
         try { GroundCrew.GroundHold.BeforeStep(__instance, simStep.DeltaTime); } catch (Exception ex) { Log.Debug($"ground hold: {ex.Message}"); }
         try { Tower.BeforeStep(__instance); } catch (Exception ex) { Log.Debug($"tower crane: {ex.Message}"); }
         StarAnt.Physics(__instance, simStep.DeltaTime);
+        Rover.RoverOps.Physics(__instance, simStep.DeltaTime);
         StarAntCarry.CratePhysics(__instance, simStep.DeltaTime);
         try
         {
@@ -207,6 +213,8 @@ internal static class Patches
             if (Program.ControlledVehicle == __instance) MixtureFix.Report();
             LegSuspension.Update(__instance);
             Starlink.PhysicsTick(__instance);
+            Payload.PayloadDeploy.PhysicsTick(__instance);
+            BigSats.ScopeOps.PhysicsTick(__instance);
             SatelliteControl.PhysicsTick(__instance);
             Vent.PhysicsTick(__instance);
             Perf.Add("tower+rcs+legs", t); t = Perf.Start();

@@ -40,7 +40,7 @@ internal sealed class RobotFactory : Works
     private static double3 R(double dx, double deck) => new(F.Rack.X + dx, F.Rack.Y, F.FZ + deck + 0.02);
     public static readonly Station[] Stations =
     {
-        new("the factory's parts rack", StationKind.In, new[] { Item.IngotFe, Item.IngotAl, Item.Cable, Item.Battery, Item.KitSystems, Item.IngotSi },
+        new("the factory's parts rack", StationKind.In, new[] { Item.IngotFe, Item.IngotAl, Item.Cable, Item.Battery, Item.KitSystems, Item.IngotSi, Item.IngotCu },
             new[] { R(-0.75, 0.16), R(-0.25, 0.16), R(0.25, 0.16), R(0.75, 0.16), R(-0.75, 0.66), R(-0.25, 0.66), R(0.25, 0.66), R(0.75, 0.66) }, F.RackSpot, F.Rack),
     };
 
@@ -67,6 +67,10 @@ internal sealed class RobotFactory : Works
         ("the scan gate", F.LoadSpot(3), F.Gate),
     };
 
+    private string? _body;
+    /// <summary>What a station takes, in the metals of its world (MarsRecipes).</summary>
+    public (Item item, int n)[] Takes(int st) => MarsRecipes.Robot(Parts[st], _body ??= Sites.FirstOrDefault(s => s.Id == SiteId)?.Body ?? "");
+
     public int Robots => Optimus.LunarOf(SiteId).Count();
     /// <summary>How many robots it can have: one a dock, and eight more for each charging station (user 12-25: "por cada una 8 huecos más").</summary>
     public int Slots => F.Docks + Factories.ExtraFor(SiteId);
@@ -86,7 +90,7 @@ internal sealed class RobotFactory : Works
         {
             bool here = Line.Any(u => u.St == st && !u.Loaded), next = st > 0 && !Line.Any(u => u.St == st && !u.Loaded) && Line.Any(u => u.St == st - 1 && u.Loaded),
                  first = st == 0 && !here && Line.Count < Ordered;
-            if (here || next || first) foreach (var x in Parts[st]) yield return x;
+            if (here || next || first) foreach (var x in Takes(st)) yield return x;
         }
     }
 
@@ -107,7 +111,7 @@ internal sealed class RobotFactory : Works
         for (int st = 0; st < 3; st++)
         {
             int n = Ordered - Line.Count(u => u.St > st || u.St == st && u.Loaded);
-            foreach (var (it, k) in Parts[st]) all[it] = all.GetValueOrDefault(it) + k * n;
+            foreach (var (it, k) in Takes(st)) all[it] = all.GetValueOrDefault(it) + k * n;
         }
         foreach (var (it, k) in all) { int m = k - Count(Rack, it); if (m > 0) yield return (it, m); }
     }
@@ -127,12 +131,12 @@ internal sealed class RobotFactory : Works
         return Finished(key);
     }
 
-    private bool HasParts(int st) => DebugFree || Parts[st].All(x => Count(Rack, x.item) + (_unseen ? CountItem(x.item) : 0) >= x.n);
+    private bool HasParts(int st) => DebugFree || Takes(st).All(x => Count(Rack, x.item) + (_unseen ? CountItem(x.item) : 0) >= x.n);
 
     private void UseParts(int st)
     {
         if (DebugFree) return;
-        foreach (var (it, n) in Parts[st])
+        foreach (var (it, n) in Takes(st))
         {
             int here = Math.Min(n, Count(Rack, it));
             for (int i = 0; i < here; i++) TakeAt(Rack, Held[Rack].IndexOf(it));

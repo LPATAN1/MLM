@@ -26,6 +26,14 @@ internal sealed class Craft
     public string Marks { get; set; } = "";
     /// <summary>The saved build it was made from, "" not known.</summary>
     public string Build { get; set; } = "";
+    /// <summary>A ship V3 Cargo: the payload in its bay (PayloadBook), "" none.</summary>
+    public string Payload { get; set; } = "";
+    /// <summary>A ship V3 with the refuelling port (RefuelPort).</summary>
+    public bool Port { get; set; }
+    /// <summary>A ship V3 Cargo with the Mars landing legs (MarsLegs).</summary>
+    public bool Legs { get; set; }
+    /// <summary>Its hull's kind, for whoever only cares about its engines and its size.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public int Hull => (int)Fleet.HullOf(Kind);
     /// <summary>Serial numbers of its Raptors, in the order they went in; empty: not known (made before the Starfactory).</summary>
     public List<int> Engines { get; set; } = new();
     /// <summary>Places of its engines that are out (Starfactory.EngineBook).</summary>
@@ -112,7 +120,7 @@ internal static partial class Fleet
             foreach (Craft c in Crafts.ToList())
             {
                 if (c.Vehicle.Length == 0) continue;
-                if (by.TryGetValue(c.Vehicle, out Seen? at) && Room(at, c.Kind) >= 0) { Missing.Remove(c); continue; }
+                if (by.TryGetValue(c.Vehicle, out Seen? at) && Room(at, c.Kind) >= 0) { Missing.Remove(c); if (RefuelPort.Takes(c.Kind) && at.C.Uppers == 1 && at.C.Port && !c.Port) c.Port = true; if (MarsBase.MarsLegs.Takes(c.Kind) && at.C.Uppers == 1 && at.C.Legs && !c.Legs) c.Legs = true; continue; }
                 // in another one: docked to it, or let go from it
                 Seen? now = by.GetValueOrDefault(c.Name) is { } own && Room(own, c.Kind) > 0 ? own : world.FirstOrDefault(s => Room(s, c.Kind) > 0 && s.Id.StartsWith(c.Vehicle + "_", StringComparison.Ordinal))
                             ?? world.FirstOrDefault(s => Room(s, c.Kind) > 0);
@@ -136,7 +144,7 @@ internal static partial class Fleet
                 Liftoff(s.Id);
             }
             foreach (Seen s in world)
-                foreach (Upper k in new[] { Upper.None, Upper.Ship, Upper.Hls, Upper.Cargo, Upper.Depot })
+                foreach (Upper k in new[] { Upper.None, Upper.Ship, Upper.Hls, Upper.Cargo, Upper.Depot, Upper.Bay })
                     for (int r = Room(s, k); r > 0; r--) Adopt(s, k);
         }
     }
@@ -153,6 +161,8 @@ internal static partial class Fleet
         }
         c.Vehicle = s.Id;
         c.State = s.State;
+        if (RefuelPort.Takes(k) && s.C.Uppers == 1 && s.C.Port) c.Port = true;
+        if (MarsBase.MarsLegs.Takes(k) && s.C.Uppers == 1 && s.C.Legs) c.Legs = true;
         Log.Info($"fleet: '{s.Id}' has {c.Name} ({(k == Upper.None ? "booster" : NameOf(k))}, {s.State})");
     }
 
@@ -194,7 +204,7 @@ internal static partial class Fleet
     {
         lock (Gate)
         {
-            foreach (Upper k in new[] { Upper.None, Upper.Ship, Upper.Hls, Upper.Cargo, Upper.Depot })
+            foreach (Upper k in new[] { Upper.None, Upper.Ship, Upper.Hls, Upper.Cargo, Upper.Depot, Upper.Bay })
             {
                 int n = b.Of(k);
                 if (n == 0) continue;
@@ -232,6 +242,7 @@ internal static partial class Fleet
         bool stack = m.Boosters > 0 && m.Uppers > 0;
         if (stack && Money.S.Ground?.Dry.Contains(vehicle) != true) usd += Propellant;
         if (stack && m.Cargo > 0 && Money.S.Loads.TryGetValue(LoadKey(vehicle), out Cargo.Load? l)) usd += Cargo.Price(l);
+        usd += Payload.PayloadBook.Aboard(vehicle);
         return usd;
     }
 
@@ -241,7 +252,7 @@ internal static partial class Fleet
         lock (Gate)
         {
             var l = In(vehicle);
-            foreach (Craft c in l) { bool was = c.State != "pad"; c.State = "hangar"; c.Vehicle = ""; if (was) Tell(c, "back in the hangar"); }
+            foreach (Craft c in l) { bool was = c.State != "pad"; c.State = "hangar"; c.Vehicle = ""; c.Payload = ""; if (was) Tell(c, "back in the hangar"); }
             return l;
         }
     }
@@ -262,7 +273,22 @@ internal static partial class Fleet
 
     /// <summary>Whose load a cargo ship carries: by its own name, whatever vehicle it is in now.</summary>
     public static string LoadKey(string ship) =>
-        In(ship).FirstOrDefault(c => c.Kind == Upper.Cargo && Money.S.Loads.ContainsKey(c.Name))?.Name ?? ship;
+        In(ship).FirstOrDefault(c => (c.Kind == Upper.Cargo || c.Kind == Upper.Bay) && Money.S.Loads.ContainsKey(c.Name))?.Name ?? ship;
+
+    /// <summary>The load a cargo ship leaves with: under her own name, and her vehicle's if that is another ("S46_2" while an old "S46" is about: the load of the flight before was found first).</summary>
+    public static void SetLoad(string name, string vehicle, Cargo.Load load)
+    {
+        if (name.Length > 0) Money.S.Loads[name] = load;
+        if (vehicle.Length > 0 && vehicle != name) Money.S.Loads[vehicle] = load.Copy();
+    }
+
+    /// <summary>No load written down for this vehicle: the one chosen now is hers from here on. False: she has one.</summary>
+    public static bool Adopt(string vehicle)
+    {
+        if (Money.S.Loads.ContainsKey(LoadKey(vehicle))) return false;
+        SetLoad(In(vehicle).FirstOrDefault(c => c.Kind is Upper.Cargo or Upper.Bay)?.Name ?? vehicle, vehicle, Cargo.Plan.Copy());
+        return true;
+    }
 
     /// <summary>A crate comes out under its vehicle's name of now ("S46_2" once its booster has kept "S46"): the load written under that name too, so the crate
     /// still knows what it holds with its ship gone or called something else.</summary>
@@ -285,14 +311,14 @@ internal static partial class Fleet
     }
 
     /// <summary>The bill of one pad: a craft that has flown costs nothing but its propellant (user: "si ya han sido lanzados 500k y ya").</summary>
-    public static Bill Quote(Made m, Craft? booster, Craft? ship, string newBooster, string newShip, double load)
+    public static Bill Quote(Made m, Craft? booster, Craft? ship, string newBooster, string newShip, double load, string what = "Load")
     {
         var b = new Bill();
         string Old(Craft c) => $"{c.Name}, {(c.Flights == 0 ? "never flown" : c.Flights == 1 ? "1 flight" : $"{c.Flights} flights")}";
         if (m.Upper != Upper.None) b.Add(ship != null ? Old(ship) : $"New {NameOf(m.Upper)} {newShip}", ship != null ? 0 : PriceOf(m.Upper));
         if (m.Booster) b.Add(booster != null ? Old(booster) : $"New booster {newBooster}", booster != null ? 0 : Booster);
         if (m.Sats > 0) b.Add($"{m.Sats} satellites", m.Sats * Sat);
-        if (load > 0) b.Add("Load", load);
+        if (load > 0) b.Add(what, load);
         b.Add("Propellant", Propellant);
         return b;
     }

@@ -43,7 +43,14 @@ internal sealed class Contract
 /// </summary>
 internal static class Contracts
 {
-    public const int MaxTaken = 3, BoardSize = 6;
+    public const int MaxTaken = 3, BoardSize = 6, MaxRides = 3;
+    /// <summary>A rideshare mission: beside the board and not counted among the three.</summary>
+    public const string Ride = "b_ride";
+    /// <summary>A big satellite's, the same way.</summary>
+    public const string Big = "b_big";
+    public const int MaxBig = 2;
+    public static bool Beside(Contract c) => c.Kind is Ride or Big;
+    public static bool Counts(Contract c) => !Programme(c) && !Beside(c);
 
     /// <summary>What the contracts look at (Read), apart so that a bench can make its own.</summary>
     public sealed class World
@@ -59,6 +66,11 @@ internal static class Contracts
         public Dictionary<string, int> Built = new();
         public double SiteLat, SiteLon;
         public Func<Item, int> Stock = _ => 0;
+        /// <summary>Of a rideshare mission: it is in a bay; how many of its satellites are out.</summary>
+        public Func<string, bool> RideIn = _ => false;
+        public Func<string, int> RideOut = _ => 0;
+        /// <summary>Somebody has asked for it: its contract is taken with it.</summary>
+        public Func<string, bool> RideAsked = _ => false;
         public Func<double, double, double3> At = (la, lo) => default;
         public int B(string id) => Built.GetValueOrDefault(id);
     }
@@ -212,6 +224,19 @@ internal static class Contracts
                     new($"{n} t more in the depot", "MISSIONS: Starship tanker. MEET takes it to the depot, dock and transfer. One flight carries about 120 t.", (w, k) => ((w.DepotKg - k.Was.GetValueOrDefault("depot")) / 1000, k.N)),
                 });
         }
+        if (c.Kind == Ride && Rideshare.RideBook.Of(c.What) is { } q)
+            return new(c.Kind, Rideshare.RideBook.Client(q), $"{q.Name} Mission", $"{Rideshare.RideBook.Wares(q)}, {q.Kg / 1000:0} t on a turning column. They pay {Rideshare.RideBook.UsdPerKg:#,0} $ a kilo and up, and their engines take them on to {q.Orbit}.", new Step[]
+                {
+                    new("Put it in a ship V3 Cargo", "The button below: choose a pad, or put it in a ship of the Gigabay with the payload lift. The ship's orbit is set by itself.", (w, k) => Yes(w.RideIn(k.What) || w.RideOut(k.What) > 0), "ride"),
+                    new($"Let its {q.Count} satellites go in orbit", "RELEASE THE SATELLITES, in orbit: the doors open, a row goes out, the column turns to the next. Then bring the ship home.", (w, k) => (w.RideOut(k.What), k.N)),
+                });
+        if (c.Kind == Big && BigSats.BigBook.Of(c.What) is { } b)
+            return new(c.Kind, b.Client, $"{b.Name} Mission", $"EXPERIMENTAL. {b.Wares}. {b.Kg / 1000:0} t in one piece, to {b.Orbit}. It comes ready in the bay.", new Step[]
+                {
+                    new("Put it in a ship V3 Cargo", "The button below: choose a pad, or put it in a ship of the Gigabay with the payload lift. The ship's orbit is set by itself.", (w, k) => Yes(w.RideIn(k.What) || w.RideOut(k.What) > 0), "ride"),
+                    new("Let it go in orbit", "DEPLOY PAYLOAD, in orbit: the doors open and it goes out on its own. The ship backs off.", (w, k) => Yes(w.RideOut(k.What) > 0)),
+                    new("Let it open", $"By itself, when the ship is {b.Geo.Reach + BigSats.BigOps.Room:0} m away: {Dur.Of(b.Geo.Open)}. Its orbit has to stay above {BigSats.BigOps.LowestPe / 1000:0} km.", (w, k) => Yes(w.RideOut(k.What) > 1)),
+                });
         return new(c.Kind, "?", c.Kind, "", Array.Empty<Step>());
     }
 
@@ -227,7 +252,7 @@ internal static class Contracts
     public static double Bonus => 1 + 0.1 * Stars;
 
     // ------------------------------------------------------------------ taking and leaving them
-    public static bool CanTake(Contract c) => c.State == "offer" && Active.Count(a => !Programme(a)) < MaxTaken;
+    public static bool CanTake(Contract c) => c.State == "offer" && (Beside(c) || Active.Count(Counts) < MaxTaken);
 
     public static bool Take(Contract c, World w)
     {
@@ -306,6 +331,7 @@ internal static class Contracts
             Config.Save();
             return "Landing site set";
         }
+        if (s.Act == "ride") { MissionMenu.OpenRide(c.What); return ""; }
         Item it = ItemOf(c.What);
         if (it == Item.None || !BaseWorld.Take(it, c.N)) return "Not enough free in the stockpiles: some is reserved, or still in the container";
         Log.Info($"contract {c.Id}: {c.N} {it} handed over");
@@ -329,6 +355,7 @@ internal static class Contracts
             Begin(p, w);
             if (!Active.Any(c => c.Tracked)) p.Tracked = true;
         }
+        foreach (Contract c in Offers.Where(c => Beside(c) && w.RideAsked(c.What)).ToList()) Take(c, w);          // chosen for a ship: taken
         foreach (Contract c in Active.ToList())
         {
             Step[] st = Of(c).Steps;
@@ -346,9 +373,40 @@ internal static class Contracts
         }
         Money.S.Contracts.RemoveAll(c => c.State == "offer" && c.OfferUntil < w.Now);
         int guard = 0;
-        while (Offers.Count() < BoardSize && w.Now >= Money.S.BoardAt && guard++ < 12)
+        while (Offers.Count(c => !Beside(c)) < BoardSize && w.Now >= Money.S.BoardAt && guard++ < 12)
             if (Offer(w, rnd) is Contract o) Money.S.Contracts.Add(o);
-        if (Offers.Count() >= BoardSize || guard > 0) Money.S.BoardAt = w.Now + 0.25 * Money.Day;
+        if (Offers.Count(c => !Beside(c)) >= BoardSize || guard > 0) Money.S.BoardAt = w.Now + 0.25 * Money.Day;
+        BigOffers(w, rnd);
+        // the rideshare missions: two to begin with, then another from time to time while there are fewer than three
+        while (w.Now >= Money.S.RideAt && Money.S.Contracts.Count(c => c.Kind == Ride && c.State is "offer" or "active" && c.Kind == Ride) < MaxRides)
+        {
+            Contract o = RideOffer(w, rnd);
+            Money.S.Contracts.Add(o);
+            if (Rideshare.RideBook.S.Next == 2) continue;
+            Money.S.RideAt = w.Now + (0.5 + rnd.NextDouble()) * Money.Day;
+            if (Rideshare.RideBook.S.Next > 3) Money.Say($"New on the board: {o.What}, {Money.Str(o.Reward)}.");
+        }
+    }
+
+    /// <summary>The big satellites: the first one at once, then another every few days while there are fewer than two.</summary>
+    private static void BigOffers(World w, Random rnd)
+    {
+        var s = BigSats.BigBook.S;
+        if (w.Now < s.At || Money.S.Contracts.Count(c => c.Kind == Big && (c.State == "offer" || c.State == "active")) >= MaxBig || BigSats.BigBook.Next() is not { } m) return;
+        double usd = Math.Round(m.Usd * Bonus / 1e6) * 1e6;
+        s.Made[BigSats.BigBook.Word(m.K)] = m.S;
+        s.At = w.Now + (1.5 + 2 * rnd.NextDouble()) * Money.Day;
+        Money.S.Contracts.Add(new Contract { Id = Money.S.NextContract++, Kind = Big, What = m.Name, N = 1, Place = m.Orbit, Reward = usd, Advance = Math.Round(usd * 0.2 / 1e6) * 1e6, Days = 90, OfferUntil = w.Now + (10 + 8 * rnd.NextDouble()) * Money.Day });
+        Money.Say($"New on the board: {m.Name}, {Money.Str(usd)}.");
+    }
+
+    private static Contract RideOffer(World w, Random rnd)
+    {
+        var s = Rideshare.RideBook.S;
+        while (Rideshare.RideBook.FlownOf(s.Next) != null) s.Next++;
+        var r = Rideshare.RideBook.Of(s.Next++);
+        double usd = Math.Round(r.Usd * Bonus / 1e5) * 1e5;
+        return new Contract { Id = Money.S.NextContract++, Kind = Ride, What = r.Name, N = r.Count, Place = r.Orbit, Reward = usd, Advance = Math.Round(usd * 0.2 / 1e5) * 1e5, Days = 60, OfferUntil = w.Now + (8 + 6 * rnd.NextDouble()) * Money.Day };
     }
 
     // ------------------------------------------------------------------ the board
@@ -496,6 +554,7 @@ internal static class Contracts
         {
             Now = Money.Now, Sats = Money.Sats, Shells = new(Money.OnShell), Launches = s.Launches, Boosters = s.BoostersCaught, Ships = s.ShipsCaught, Tests = s.TestsRun, Sent = s.ResultsSent,
             Points = SciLedger.Points, Samples = SciWorld.Samples, SiteLat = sc.HlsSiteLat, SiteLon = sc.HlsSiteLon, Stock = BaseWorld.CountItem, At = PlaceOf,
+            RideIn = n => s.Crafts.Any(c => string.Equals(c.Payload, n, StringComparison.OrdinalIgnoreCase)), RideOut = n => BigSats.BigBook.Is(n) ? BigSats.BigBook.Stage(n) : Rideshare.RideBook.OutOf(n), RideAsked = n => BigSats.BigBook.Where(n).Length > 0,
         };
         if (Universe.CurrentSystem == null) return w;
         foreach (Vehicle v in Universe.CurrentSystem.All.OfType<Vehicle>())
@@ -509,7 +568,7 @@ internal static class Contracts
             }
             if (moon)
             {
-                if (StarAnt.Is(v) || CargoLift.IsCrate(v)) continue;
+                if (StarAnt.Is(v) || Rover.RoverOps.Is(v) || CargoLift.IsCrate(v)) continue;
                 bool hls = StarshipControl.IsHls(v), cargo = hls && HasNose(v);
                 if (KsaBridge.OnGround(v))
                 {

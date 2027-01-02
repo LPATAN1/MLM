@@ -33,7 +33,7 @@ internal static class LandingLegs
             {
                 if (!IsLeg(t)) continue;
                 if (!Original.ContainsKey(t)) Original[t] = t.CrashTolerance;
-                t.CrashTolerance = double.IsNaN(pascals) ? Original[t] : pascals;
+                t.CrashTolerance = double.IsNaN(pascals) || Original[t] > pascals ? Original[t] : pascals;      // never less than its maker gave it (the Mars legs: 1 GPa, made 60 MPa here, 01-01-2027)
                 n++;
             }
             return n;
@@ -45,7 +45,7 @@ internal static class LandingLegs
         }
     }
 
-    private static readonly string[] StrongPacks = { "KJGSE_", ShipParts.V3, "KJHLS", "KJ_DEPOT", "KJ_CARGO" };
+    private static readonly string[] StrongPacks = { "KJGSE_", ShipParts.V3, "KJHLS", "KJ_DEPOT", "KJ_CARGO", "KJ_MARS_LandingLegs" };
 
     public static int StrengthenPackSubparts(double pascals = 1e9)
     {

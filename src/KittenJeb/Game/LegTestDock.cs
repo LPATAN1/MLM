@@ -289,17 +289,8 @@ internal static partial class LegTest
     {
         Part? core = null;
         foreach (Part p in tree.Parts) if (p.Template?.Id == ShipParts.V3 + "SHIP_CORE") core = p;
-        PartTemplate? tpl = ModLibrary.Get<PartTemplate>(hwId);
-        if (core == null || tpl == null) { Log.Warn($"LEGTEST dock: no ship core or no template {hwId}"); return; }
-        var part = new Part(tpl.Id, tpl);
-        part.CreateOwnTree();
-        part.Asmb2ParentAsmb = core.Asmb2ParentAsmb;
-        part.PositionParentAsmb = core.PositionParentAsmb;
-        part.ResetCachedPosMatrixValues();
-        if (!core.AddChild(part, true)) { Log.Warn("LEGTEST dock: AddChild failed"); return; }
-        try { core.GetConnectorInstance("_c5_node_Docking").Connect(part.GetConnectorInstance("_c1_node_Docking")); }
-        catch (Exception ex) { Log.Warn($"LEGTEST dock: connectors: {ex.Message}"); }
-        part.SetStage(core.Stage);
+        string no = core == null ? "no ship core" : RefuelPort.Attach(core, hwId);
+        if (no.Length > 0) { Log.Warn($"LEGTEST dock: {no}"); return; }
         tree.ResetCachedPosMatrixValues();
         tree.ReinitializeDerivedValues();
         string name = saveAs ?? (hwId == HwM ? "KJTEST_DOCKA" : "KJTEST_DOCKB");

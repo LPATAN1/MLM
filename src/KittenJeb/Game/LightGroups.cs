@@ -110,6 +110,8 @@ internal static class LightGroups
     {
         try
         {
+            if (__instance.TemplateId.StartsWith(V3CargoGeo.Light, System.StringComparison.Ordinal)) return Payload.PayloadBay.Lit(__instance);
+            if (__instance.TemplateId.StartsWith(MarsBase.MarsGeo.Lamp, System.StringComparison.Ordinal)) return __instance.Parent?.FullPart?.Tree?.OwningVehicle is { } mv && MarsBase.MarsLift.Of(mv).T > 1;
             Load();
             if (!ByLight.TryGetValue(__instance.TemplateId, out var pg)) return true;
             var st = Get(pg.part, pg.group.Name);

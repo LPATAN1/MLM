@@ -35,6 +35,13 @@ internal static class HlsHelmet
         if (Off.Add(k.Id)) Log.Info($"HLS helmet: '{k.Id}' takes its helmet off inside");
     }
 
+    /// <summary>On or off as said, quietly when it already is (the rover's lock).</summary>
+    public static void Wear(KittenEva k, bool helmet)
+    {
+        if (helmet == HasHelmet(k)) return;
+        if (helmet) { Off.Remove(k.Id); if (!Set(k, true)) _restore.Add(k.Id); } else { Off.Add(k.Id); _restore.Remove(k.Id); Set(k, false); }
+    }
+
     public static void Toggle(KittenEva k)
     {
         if (!Off.Remove(k.Id)) Off.Add(k.Id);

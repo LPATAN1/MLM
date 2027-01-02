@@ -72,6 +72,9 @@ internal sealed class VehicleShape
         Samples.Sort((x, y) => x.Key.CompareTo(y.Key));
     }
 
+    /// <summary>Landing legs folded into the engine bay: no wall to the air. With them the gas was drawn over a tail the ship has not (user 01-01-2027).</summary>
+    internal static bool Folded(Part p) => p.Template?.Id == "KJ_MARS_LandingLegs";
+
     internal static void AddMeshes(Part p, List<(Part, float3, float3, float3, float)> tris)
     {
         try

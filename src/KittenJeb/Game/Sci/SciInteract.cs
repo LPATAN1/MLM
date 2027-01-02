@@ -241,14 +241,18 @@ internal static partial class SciInteract
                 if (!Near(at)) continue;
                 Targets.Add(GroundTarget(k, t, at, held, cam, body));
             }
+            // in the rover: its airlock's floor, and nothing of the ground under it
+            if (Rover.RoverHouse.HostOf(k) is Vehicle home) { Targets.Clear(); RoverInside(k, home, held, cam); return; }
             // the drills: cores, dispensers, bottles (12-23)
             DrillTargets(k, held, body, c => CcfEgo(cam, body, c), Near);
             FarmTargets(k, body, c => CcfEgo(cam, body, c), Near);
             // stones
-            if (_host != null && _host.Parent == body)
-                foreach (RockSpot r in SciWorld.RocksNear(body, SciFrames.Ccf(_host)))
+            Vehicle? rover = Rover.RoverStow.NearRover(k);
+            if (rover != null) RoverTargets(k, rover, held, cam, Near);
+            if ((_host ?? rover) is Vehicle by && by.Parent == body)
+                foreach (RockSpot r in SciWorld.Stones(body, by))
                 {
-                    if (SciWorld.TakenRocks.Contains(r.Key) || (r.At - kccf).Length() > 1.8) continue;
+                    if ((r.At - kccf).Length() > 1.8) continue;
                     double3 at = CcfEgo(cam, body, r.At + double3.Normalize(r.At) * 0.05);
                     var acts = new List<Act>();
                     if (held?.K == Kind.Tongs)
@@ -260,6 +264,43 @@ internal static partial class SciInteract
                     Targets.Add(new Target($"rock{r.Key}", at, "Stone", held?.K == Kind.Tongs ? "ready to pick up" : "take the tongs to pick it up", acts));
                 }
         }
+    }
+
+    /// <summary>The Nomad's lockers and the floor of its airlock.</summary>
+    private static void RoverTargets(KittenEva k, Vehicle v, Thing? held, Camera cam, Func<double3, bool> near)
+    {
+        Rover.RoverOps.State s = Rover.RoverOps.Of(v);
+        double3 com = v.CenterOfMassAsmb, ego = cam.GetPositionEgo(v); doubleQuat q = v.Asmb2Ego;
+        for (int c = 0; c < Rover.RoverStow.Count; c++)
+        {
+            double3 at = ego + (Rover.RoverStow.At(c) - com).Transform(q);
+            if (!near(at)) continue;
+            int cc = c; var clip = s.Clips[Rover.RoverStow.ClipOf(c)]; bool air = c == Rover.RoverStow.Lock, open = clip.T > 0.9;
+            var inside = Rover.RoverStow.In(v.Id, c).ToList(); var acts = new List<Act>(); var hand = new double3(0.1, 0.38, 0.35);
+            if (!clip.Out) acts.Add(new(air ? "Open the door" : "Open the locker", () => ReachThen(k, hand, 0.7, () => { if (air) Rover.RoverCrew.Open(s); else clip.Out = true; }, false), !s.Drive.Busy, "the rover is moving"));
+            else
+            {
+                foreach (Thing t in inside) acts.Add(new($"Take out {Short(t)}{CaseNote(t)}", () => ReachThen(k, hand, 0.9, () => SciWorld.Take(t, k)), held == null && open, open ? "your hands are full" : "it is opening"));
+                if (held != null && held.K != Kind.Cart) acts.Add(new($"Put {Short(held)} here", () => ReachThen(k, hand, 0.9, () => SciWorld.PutInLocker(held, v, cc)), open && Rover.RoverStow.Room(v.Id, c, held), open ? "it does not fit here" : "it is opening"));
+                acts.Add(new(air ? "Close the door" : "Close the locker", () => ReachThen(k, hand, 0.7, () => { if (air) Rover.RoverCrew.Close(s); else clip.Out = false; }, false)));
+            }
+            Targets.Add(new Target($"rover{v.Id}:{c}", at, $"{v.Id} · {Rover.RoverStow.NameOf(c).ToLowerInvariant()}", (clip.Out ? "open: " : "shut: ") + (inside.Count == 0 ? "empty" : string.Join(", ", inside.Select(t => Short(t) + CaseNote(t)))), acts));
+        }
+    }
+
+    /// <summary>From inside: what stands on the airlock's floor, each thing where it is, and room for what is in the hands (user 01-01-2027: a mast with a lamp in there nobody could take).</summary>
+    private static void RoverInside(KittenEva k, Vehicle v, Thing? held, Camera cam)
+    {
+        if (Rover.RoverHouse.Of(k) is not { } g || g.Y < Rover.RoverWalk.BackY - 0.1) return;
+        double3 com = v.CenterOfMassAsmb, ego = cam.GetPositionEgo(v); doubleQuat q = v.Asmb2Ego; var hand = new double3(0.1, 0.38, 0.35);
+        bool there = Rover.RoverWalk.InLock(g.Y) || Rover.RoverOps.Of(v).Clips["hatch"].T > 0.9 && g.Y < Rover.RoverGeo.Bulk + 0.9; if (!there) return;
+        const int floor = Rover.RoverStow.Lock;
+        foreach (var p in Rover.RoverStow.Layout(floor, Rover.RoverStow.In(v.Id, floor)).places)
+        {
+            double3 at = new(p.M.M41, p.M.M42, p.M.M43); at.X = Math.Max(at.X, 1.45); Thing t = p.T;
+            Targets.Add(new Target($"rover{v.Id}:in{t.Id}", ego + (at - com).Transform(q), Short(t) + CaseNote(t), "on the airlock's floor", new List<Act> { new($"Take {Short(t)}", () => ReachThen(k, hand, 0.9, () => SciWorld.Take(t, k)), held == null, "your hands are full") }));
+        }
+        if (held != null && held.K != Kind.Cart) Targets.Add(new Target($"rover{v.Id}:in", ego + (new double3(1.35, -1.58, 0) - com).Transform(q), $"{v.Id} · the airlock's floor", "", new List<Act> { new($"Put {Short(held)} here", () => ReachThen(k, hand, 0.9, () => SciWorld.PutInLocker(held, v, floor)), Rover.RoverStow.Room(v.Id, floor, held), "it does not fit here") }));
     }
 
     private static Target GroundTarget(KittenEva k, Thing t, double3 at, Thing? held, Camera cam, Celestial body)
@@ -499,7 +540,7 @@ internal static partial class SciInteract
         double yaw = body != null ? SciFrames.YawOf(front, new double3(0, 1, 0).Transform(rot)) : 0;
         if (laying != null && B("CANCEL THE CABLE")) { SciWorld.CancelCable(laying); return; }
         bool inShip = _host != null && (SciFrames.OnCage(_host, k) || SciPlace.InShip(_host, k));
-        if (body != null && (inShip || ground && held.K is not (Kind.CoreTube or Kind.Flag)) && held.K != Kind.Cart && B("PLACE...")) { SciPlace.Start(k, held); return; }
+        if (body != null && Rover.RoverHouse.HostOf(k) == null && (inShip || ground && held.K is not (Kind.CoreTube or Kind.Flag)) && held.K != Kind.Cart && B("PLACE...")) { SciPlace.Start(k, held); return; }
         if (_host != null && SciFrames.OnCage(_host, k) && held.K != Kind.Cart && B("DROP IN THE CAGE"))
         {
             int n = SciWorld.Things.Count(x => x.W == Where.Cage && x.Host == _host.Id);
@@ -508,7 +549,7 @@ internal static partial class SciInteract
             ReachThen(k, new double3(0, 0.45, 0.2), 0.8, () => SciWorld.PutOnCage(held, host, slot));
             return;
         }
-        if (body == null) return;
+        if (body == null || Rover.RoverHouse.HostOf(k) != null) return;                 // (in the rover: only its airlock's floor, RoverInside)
         // inside the HLS: down on the deck in front of the kitten (12-14: it fell through to the Moon)
         if (_host != null && SciPlace.InShip(_host, k) && held.K != Kind.Cart && HlsElevator.NosePart(_host) is Part np && HlsDecks.NoseLocal(_host, k) is var (kh, ky, kz))
         {

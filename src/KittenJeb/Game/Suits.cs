@@ -64,7 +64,7 @@ internal static class Suits
             _seated = AccessTools.FieldRefAccess<KittenRenderable, bool>("_seated");
             _materials = AccessTools.FieldRefAccess<AnimatedRenderable, int[]>("MaterialIndices");
             h.Patch(AccessTools.Method(typeof(KittenRenderable), "UpdateRenderData"), prefix: new HarmonyMethod(typeof(Suits), nameof(DrawPrefix)), postfix: new HarmonyMethod(typeof(Suits), nameof(DrawPostfix)));
-            h.Patch(AccessTools.Method(typeof(IVASeat), "UpdateSeatedRenderable"), prefix: new HarmonyMethod(typeof(Suits), nameof(SeatPrefix)), finalizer: new HarmonyMethod(typeof(Suits), nameof(SeatFinalizer)));
+            h.Patch(AccessTools.Method(typeof(IVASeat), "UpdateSeatedRenderable"), prefix: new HarmonyMethod(typeof(Suits), nameof(SeatPrefix)) { priority = Priority.First }, finalizer: new HarmonyMethod(typeof(Suits), nameof(SeatFinalizer)));
             h.Patch(AccessTools.Method(typeof(KittenEva), "UpdateRenderData"), prefix: new HarmonyMethod(typeof(Suits), nameof(EvaPrefix)), finalizer: new HarmonyMethod(typeof(Suits), nameof(EvaFinalizer)));
             h.Patch(AccessTools.Method(typeof(CharacterAvatar), "Dispose"), prefix: new HarmonyMethod(typeof(Suits), nameof(DisposePrefix)));
         }
@@ -86,7 +86,7 @@ internal static class Suits
             if (a?.Core.CharacterModel == null) return;
             bool seated = _seated!(__instance);
             bool rough = seated && _seat != null && Rough(_seat);
-            bool cabin = _eva != null ? HlsHelmet.InCabinSuit(_eva)
+            bool cabin = _eva != null ? Rover.RoverHouse.Indoors(_eva) || HlsHelmet.InCabinSuit(_eva) : _seat != null && Rover.RoverWalk.Of(_seat) is { } on_foot ? !on_foot.Helmet
                 : !seated || _seat == null || Universe.KittenRoster.Find(_seat.AssignedKittenHash)?.Name is not string name || HlsHelmet.InCabinSuit(name, false);
             Wear w = !Config.Current.KittenSuits ? Wear.Kitten : cabin ? Wear.Cabin : seated ? Wear.LunarSeat : Wear.Lunar;
             if (w == Wear.Kitten && !Kits.TryGetValue(a, out _)) return;

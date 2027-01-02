@@ -153,20 +153,27 @@ internal static class Starlink
     {
         Vehicle v = seq.Ship;
         if (!seq.HasSlot || Flown(v)) { ReleaseHold(seq); return double.NaN; }
+        double off = PointOut(v, seq.ExitDir, seq.Axis);
+        if (!double.IsNaN(off)) seq.Holding = true;
+        return off;
+    }
+
+    /// <summary>The ship held with that way out along its track and its axis up; the error, deg.</summary>
+    internal static double PointOut(Vehicle v, double3 exit, double3 axis)
+    {
         var sv = v.Orbit.StateVectors;
         double3 up = double3.Normalize(sv.PositionCci);
         double3 horiz = sv.VelocityCci - up * double3.Dot(sv.VelocityCci, up);
         if (horiz.LengthSquared() < 1e-6) return double.NaN;
         double3 pro = double3.Normalize(horiz);
         // body triad (exit, axis) -> world triad (prograde, up)
-        double3 e1 = double3.Normalize(seq.ExitDir);
-        double3 e2 = double3.Normalize(seq.Axis - e1 * double3.Dot(seq.Axis, e1));
+        double3 e1 = double3.Normalize(exit);
+        double3 e2 = double3.Normalize(axis - e1 * double3.Dot(axis, e1));
         double3 e3 = double3.Cross(e1, e2);
         double3 f1 = pro, f2 = up, f3 = double3.Cross(f1, f2);
         double3 Map(double3 b) => f1 * double3.Dot(b, e1) + f2 * double3.Dot(b, e2) + f3 * double3.Dot(b, e3);
         double3 xW = Map(double3.UnitX.Transform(v.Helm2Body)), yW = Map(double3.UnitY.Transform(v.Helm2Body));
         Autopilots.For(v).Control.PointAt(KsaBridge.V(xW), KsaBridge.V(yW));
-        seq.Holding = true;
         doubleQuat b2c = v.GetBody2Cci();
         double ex = Math.Acos(Math.Clamp(double3.Dot(double3.Normalize(e1.Transform(b2c)), f1), -1, 1));
         double ax = Math.Acos(Math.Clamp(double3.Dot(double3.Normalize(e2.Transform(b2c)), f2), -1, 1));
@@ -535,6 +542,7 @@ internal static class Starlink
 
     private static bool DecouplePrefix(Decoupler __instance, Vehicle oldVehicle, ref Vehicle? __result)
     {
+        if (Payload.PayloadDeploy.Decouple(__instance, oldVehicle, ref __result)) return false;
         if (!Releases.Remove(__instance)) return true;
         try
         {
@@ -557,7 +565,7 @@ internal static class Starlink
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Vehicle, object> PadChecked = new();
 
     private static bool IsPezDoor(KeyframeAnimationModule a) =>
-        (a.Parent?.FullPart?.Template?.Id ?? "").Contains("_SHIP_PEZ", StringComparison.Ordinal);
+        (a.Parent?.FullPart?.Template?.Id ?? "") is var id && (id.Contains("_SHIP_PEZ", StringComparison.Ordinal) || id == V3CargoGeo.Part);
 
     private static void EditorDoorPrefix(PartTree tree)
     {

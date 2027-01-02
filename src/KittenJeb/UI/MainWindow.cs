@@ -118,6 +118,9 @@ internal static partial class MainWindow
         Log.Info(message);
     }
 
+    /// <summary>For the tests' photographs: the STARSHIP tab in front.</summary>
+    internal static bool TestStarship, TestWhere;
+
     public static void Draw()
     {
         Gui.SaveIfDirty();
@@ -132,6 +135,7 @@ internal static partial class MainWindow
         bool open = true;
         if (ImGui.Begin("KittenJeb Flight Computer", ref open) & WinSize.Keep("kj"))
         {
+            if (TestWhere) { TestWhere = false; Log.Info($"PAYTEST window at {ImGui.GetWindowPos()}, {ImGui.GetWindowSize()}, folded {ImGui.IsWindowCollapsed()}"); }
             Lang.Begin();
             try
             {
@@ -176,7 +180,7 @@ internal static partial class MainWindow
 
     private static void DrawBody()
     {
-        Vehicle? v = Program.ControlledVehicle;
+        Vehicle? v = Game.Control.ControlRoom.Subject ?? Program.ControlledVehicle;          // in the control room: the flight chosen there
         if (v is KittenEva k && !k.IsDisposed && HlsElevator.NearbyHls(k) is Vehicle hls)
         {
             // a kitten by an HLS: its elevator from here (user 10-28: "ya sea en el propio ascensor o un kitten")
@@ -225,7 +229,7 @@ internal static partial class MainWindow
             if (ImGui.BeginTabItem(Lang.Id("RENDEZVOUS"))) { DrawRendezvous(v, ap); ImGui.EndTabItem(); }
             if (ImGui.BeginTabItem(Lang.Id("DOCKING"))) { DrawDocking(v, ap); ImGui.EndTabItem(); }
             if (ImGui.BeginTabItem(Lang.Id("LANDING"))) { DrawLanding(v, ap); ImGui.EndTabItem(); }
-            if (ImGui.BeginTabItem(Lang.Id("STARSHIP"))) { DrawStarship(v, ap); ImGui.EndTabItem(); }
+            if (ImGui.BeginTabItem(Lang.Id("STARSHIP"), TestStarship ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None)) { DrawStarship(v, ap); ImGui.EndTabItem(); }
             if (ImGui.BeginTabItem(Lang.Id("STARLINK"))) { DrawStarlink(v); ImGui.EndTabItem(); }
             if (ImGui.BeginTabItem(Lang.Id("LIFE"))) { DrawLife(v); ImGui.EndTabItem(); }
             if (ImGui.BeginTabItem(Lang.Id("SCIENCE"))) { DrawScience(v); ImGui.EndTabItem(); }

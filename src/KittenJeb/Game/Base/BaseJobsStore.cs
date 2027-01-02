@@ -41,7 +41,7 @@ internal static partial class BaseJobs
         {
             for (int k = 0; k < w.St.Length; k++)
                 if (w.St[k].Kind == StationKind.In && w.SourceOf(k) < 0 && w.WantAt(k) is var it && it != Item.None) Add(it, BaseCatalog.Of(it).PerSlot);
-            if (w is Printer p) foreach (Item q in p.Queue.Take(8)) if (Printer.RecipeOf(q) is Recipe r) foreach (var (it, n) in r.In) Add(it, n);
+            if (w is Printer p) foreach (Item q in p.Queue.Take(8)) if (p.Of(q) is Recipe r) foreach (var (it, n) in r.In) Add(it, n);
         }
         return keep;
     }

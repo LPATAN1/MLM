@@ -5,6 +5,7 @@ using KittenJeb.Game.Econ;
 using KittenJeb.Game.Starfactory;
 using KittenJeb.Modules;
 using KittenJeb.Util;
+using KittenJeb.Game.Payload;
 using KSA;
 
 namespace KittenJeb.Game.GroundCrew;
@@ -43,7 +44,7 @@ internal static class TestOps
     public static void Forget() { _last = double.NaN; _lost.Clear(); Work.Wet.Clear(); Work.Swept.Clear(); TestFx.Clear(); }
 
     // ------------------------------------------------------------------ orders of the player
-    public static double Price(Craft c, bool fire, bool pad = false) => pad ? PadFireUsd : fire ? FireUsd : CryoUsd + EngineBook.Work * (PlantSite.Layout((int)c.Kind).Length - c.Gone.Count);
+    public static double Price(Craft c, bool fire, bool pad = false) => pad ? PadFireUsd : fire ? FireUsd : CryoUsd + EngineBook.Work * (PlantSite.Layout(c.Hull).Length - c.Gone.Count);
 
     /// <summary>Why what stands in this place of the Gigabay cannot be sent to a test, "" when it can.</summary>
     public static string WhyNot(int place, bool fire)
@@ -54,10 +55,11 @@ internal static class TestOps
         if (fire && c.Booster) return "a booster has its static fire on the launch pad";
         if (fire && c.Gone.Count > 0) return "mount its engines first";
         if (fire && c.Out.Count > 0) return "a broken engine has to be changed first";
-        StandKind k = new TestJob { Kind = (int)c.Kind, Fire = fire }.Stand;
+        StandKind k = new TestJob { Kind = c.Hull, Fire = fire }.Stand;
         if (All.Find(t => t.Pad < 0 && t.Stand == k) is { } o) return $"{o.Name} has that stand";
         if (!y.Stands.Exists(s => s.Kind == k)) return "Massey's stand is not there";
         if (c.Kind == Fleet.Upper.Ship && PlantOps.SatsIn(place) > 0) return "it has satellites aboard";
+        if (c.Payload.Length > 0) return "it has a payload in its bay";
         return Money.CanPay(Price(c, fire)) ? "" : "not enough money";
     }
 
@@ -66,9 +68,9 @@ internal static class TestOps
         string no = WhyNot(place, fire);
         if (no.Length > 0) { Money.Say($"Place {place + 1}: {no}.", false); return; }
         Craft c = EngineBook.In(place)!;
-        All.Add(new TestJob { Name = c.Name, Vehicle = c.Vehicle, Kind = (int)c.Kind, Fire = fire });
+        All.Add(new TestJob { Name = c.Name, Vehicle = c.Vehicle, Kind = c.Hull, Fire = fire });
         Money.Pay(Price(c, fire), $"{c.Name}: {(fire ? "static fire" : "cryo test")}");
-        Money.Note(fire ? $"{c.Name} goes to Massey's for its static fire." : $"{c.Name} goes to Massey's for its cryo test.{(c.Gone.Count < PlantSite.Layout((int)c.Kind).Length ? " Its engines come out first." : "")}");
+        Money.Note(fire ? $"{c.Name} goes to Massey's for its static fire." : $"{c.Name} goes to Massey's for its cryo test.{(c.Gone.Count < PlantSite.Layout(c.Hull).Length ? " Its engines come out first." : "")}");
     }
 
     /// <summary>The booster on this mount, its engines lit where it stands: "" when it can be done now.</summary>
@@ -178,7 +180,7 @@ internal static class TestOps
     internal static List<EngineController> Controllers(Vehicle v, bool booster)
     {
         var l = new List<EngineController>();
-        var span = v.Parts.Modules.Get<EngineController>();
+        var span = v.Parts.Own<EngineController>();
         for (int i = 0; i < span.Length; i++) if (booster ? EngineModes.IsCluster(span[i]) : EngineModes.ShipRaptor(span[i])) l.Add(span[i]);
         return l;
     }
@@ -270,7 +272,7 @@ internal static class TestOps
             if (_tanks.TryGetValue(j.Name, out var h) && ReferenceEquals(h.v, v) && h.parts == v.Parts.Count) return (v, h.tanks, h.kg);
             var l = new List<Tank>();
             // the propellant, not the thrusters' little ones, nor any of the pad it may be joined to
-            foreach (Tank t in v.Parts.Modules.Get<Tank>()) if (PropTransfer.Capacity(v, new[] { t }) >= 5000 && t.Parent?.FullPart?.Template.Id.StartsWith("KJGSE", StringComparison.Ordinal) != true) l.Add(t);
+            foreach (Tank t in v.Parts.Own<Tank>()) if (PropTransfer.Capacity(v, new[] { t }) >= 5000 && t.Parent?.FullPart?.Template.Id.StartsWith("KJGSE", StringComparison.Ordinal) != true) l.Add(t);
             Tank[] a = l.ToArray();
             double kg = PropTransfer.Capacity(v, a);
             _tanks[j.Name] = (v, v.Parts.Count, a, kg);

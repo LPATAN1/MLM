@@ -31,7 +31,7 @@ internal static class BaseLights
     private const float LampPower = 800f, WorkPower = 150f, GroundGain = 2.4f;
     private const int GroundLights = 16, LampsMax = 13, LampShadows = 6, WorkShadows = 4;
 
-    private static readonly HashSet<string> Worked = new() { "plant", "printer", "refinery_t2", "warehouse", "splitter", "lab_process", "lab_science", "fuel_plant", "nuke_t4", "drill_t1", "drill_t2", "farm", "fridge", "robot_factory", "robot_charger" };
+    private static readonly HashSet<string> Worked = new() { "plant", "printer", "refinery_t2", "warehouse", "splitter", "mars_plant", MarsBase.MarsWorks.FarmId, "mars_sqd", "lab_process", "lab_science", "fuel_plant", "nuke_t4", "drill_t1", "drill_t2", "farm", "fridge", "robot_factory", "robot_charger" };
     private static readonly List<(double d, double3 ego)> Lamps = new(), Work = new();
     private static bool _any;
 
@@ -56,14 +56,14 @@ internal static class BaseLights
         return list;
     }
 
-    private static int Limit() => _any || Starfactory.NightLights.Lit > 0 ? GroundLights : 8;
+    private static int Limit() => _any || Starfactory.NightLights.Lit > 0 || Rover.RoverLamps.Lit > 0 ? GroundLights : 8;
 
     /// <summary>The ground's own share of the base's lights (the main view only: in the others the buildings take theirs from the same list).</summary>
     private static void GroundPostfix(IViewport inViewport, ref UboLightingData outLightingData)
     {
-        if (!_any && Starfactory.NightLights.Lit <= 0 || inViewport.LightMode != ViewportLightMode.Clustered) return;
+        if (!_any && Starfactory.NightLights.Lit <= 0 && Rover.RoverLamps.Lit <= 0 || inViewport.LightMode != ViewportLightMode.Clustered) return;
         for (int i = 0; i < outLightingData.ForwardLightCount && i < GroundLights; i++)
-            if (outLightingData.ForwardLightPositionRange[i].W is LampRange or WorkRange or Starfactory.NightLights.Reach)
+            if (outLightingData.ForwardLightPositionRange[i].W is LampRange or WorkRange or Starfactory.NightLights.Reach or Rover.RoverLamps.LowRange or Rover.RoverLamps.HighRange or Rover.RoverLamps.NearRange)
             {
                 float4 c = outLightingData.ForwardLightColorSpotOffset[i];
                 outLightingData.ForwardLightColorSpotOffset[i] = new float4(c.X * GroundGain, c.Y * GroundGain, c.Z * GroundGain, c.W);
@@ -80,9 +80,10 @@ internal static class BaseLights
         foreach (Site s in Sites)
         {
             bool lamp = s.Bp.Id == "lamp";
-            if (!s.Complete || s.Demolish || !lamp && !Worked.Contains(s.Bp.Id) || MiningWorld.SupplyOf(s) < 0.5 || BodyOf(s) is not Celestial body) continue;
+            if (!s.Complete && !MarsBase.MarsWorks.Ready(s) || s.Demolish || !lamp && !Worked.Contains(s.Bp.Id) || MiningWorld.SupplyOf(s) < 0.5 || BodyOf(s) is not Celestial body) continue;
             if (BaseDraw.SiteToEgo(camera, s, body, 0, FarM) is not double4x4 w) continue;
             double3 at = lamp ? new double3(0, 0, LampUp) : new double3(s.Bp.PadCentre.X, s.Bp.PadCentre.Y, WorkUp);
+            if (s.Bp.Id == MarsBase.MarsWorks.FarmId) { foreach (double3 q in MarsBase.FuelFarmFx.Poles) { double3 e = double3.Transform(q, w); Work.Add((e.Length(), e)); } continue; }
             (lamp ? Lamps : Work).Add((new double3(w.M41, w.M42, w.M43).Length(), double3.Transform(at, w)));
         }
         _any = Lamps.Count + Work.Count > 0;

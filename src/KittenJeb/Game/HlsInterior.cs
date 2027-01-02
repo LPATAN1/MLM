@@ -58,6 +58,7 @@ internal static class HlsInterior
     /// </summary>
     private static bool CabinLightPrefix(LightModule __instance, IViewport viewport)
     {
+        if (__instance.TemplateId.StartsWith("KJ_ROVER_", StringComparison.Ordinal)) return Rover.RoverOps.Lit(__instance, viewport);
         if (!__instance.TemplateId.StartsWith("KJHLS_", StringComparison.Ordinal)) return true;
         if (__instance.TemplateId.StartsWith("KJHLS_IVA_Light", StringComparison.Ordinal) && !(View || _drawn || viewport.Mode == CameraMode.IVA)) return false;
         return HlsLights.Apply(__instance);

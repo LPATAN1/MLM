@@ -297,6 +297,12 @@ internal static class BaseFluids
         return got;
     }
 
+    /// <summary>What a port could draw of a fluid: all its network's tanks hold of it (kg).</summary>
+    public static double Stock(Site at, int port, Fluid f) => NetworkOf(at, port) is { Conflict: false } n ? TanksOn(n, f).Where(x => x.t.Fluid == f).Sum(x => x.t.Kg) : 0;
+
+    /// <summary>Two ports on one pipe network, of one fluid.</summary>
+    public static bool Joined(Site a, int pa, Site b, int pb) => NetworkOf(a, pa) is { Conflict: false } n && n == NetworkOf(b, pb);
+
     public const double HabO2Cap = 120;
 
     /// <summary>Every frame (game seconds, any warp): the tanks' heat leak and cryocoolers (boil-off vented), the habitats drawing their oxygen.</summary>
@@ -520,7 +526,9 @@ internal static class BaseFluids
             double yaw = Math.Atan2(-d.X, d.Y), pitch = Math.Atan2(d.Z, Math.Sqrt(d.X * d.X + d.Y * d.Y));
             doubleQuat q = doubleQuat.Concatenate(doubleQuat.CreateFromAxisAngle(new double3(1, 0, 0), pitch), doubleQuat.CreateFromAxisAngle(new double3(0, 0, 1), yaw));
             var sc = new double3(1, len / SectionM, 1);
-            if (filled) BaseDraw.PutModel(G.PipeBuried, BaseDraw.Local(a + new double3(0, 0, 0.01), q, sc) * w, vp, frame);
+            // backfilled on Mars: its own ground is back on top, whatever its colour there; the posts say where the line goes
+            if (filled && s.Body == "Mars") { }
+            else if (filled) BaseDraw.PutModel(G.PipeBuried, BaseDraw.Local(a + new double3(0, 0, 0.01), q, sc) * w, vp, frame);
             else if (laid || working) BaseDraw.PutModel(G.PipeTrench, BaseDraw.Local(a + new double3(0, 0, 0.02), q, sc) * w, vp, frame);
             // the marker posts, once buried: at each corner and every ~12 m
             if (filled && (i == 0 || (int)(run / 12) != (int)((run - len) / 12)))

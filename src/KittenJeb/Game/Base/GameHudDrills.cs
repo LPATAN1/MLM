@@ -17,12 +17,13 @@ internal static partial class GameHud
     private static int _drill, _drillWas;
     private static readonly Col ColDrill = new(236, 150, 60), ColWater = new(90, 190, 255), ColO2 = new(120, 200, 255), ColH2 = new(255, 120, 110);
 
-    private static List<Site> DrillRows() => Sites.Where(s => s.Complete && (Drills.IsDrill(s.Bp.Id) || s.Bp.Id is "splitter" or "fridge" or RobotChargers.BpId || Warehouse.IsStore(s))).OrderBy(s => Warehouse.IsStore(s) ? 2 : s.Bp.Id == "splitter" ? 1 : 0).ThenBy(s => s.Id).ToList();
+    private static List<Site> DrillRows() => Sites.Where(s => MarsBase.MarsWorks.Ready(s) || s.Complete && (Drills.IsDrill(s.Bp.Id) || s.Bp.Id is "splitter" or "fridge" or "mars_plant" or "mars_sqd" or RobotChargers.BpId || Warehouse.IsStore(s))).OrderBy(s => Warehouse.IsStore(s) ? 2 : s.Bp.Id == "splitter" ? 1 : 0).ThenBy(s => s.Id).ToList();
     private static float DrillsH(int n) => n > 0 ? 30 + n * 48 + 10 : 0;
 
     private static (string, Col) DrillState(Site s)
     {
         if (Warehouse.IsStore(s)) return StoreState(s);
+        if (MarsBase.MarsWorks.Is(s)) return MarsState(s);
         if (s.Bp.Id == "fridge") return FridgeState(s);
         if (RobotChargers.Is(s)) return ChargerState(s);
         if (Drills.Of(s) is Drills.Drill d)
@@ -36,7 +37,7 @@ internal static partial class GameHud
     {
         float h = 30 + rows.Count * 48;
         Glass(dl, V(x0, y), V(x0 + w, y + h), 10, ColDrill);
-        Header(dl, V(x0, y), V(x0 + w, y + h), rows.All(Warehouse.IsStore) ? "COLONY STORE" : rows.Any(Warehouse.IsStore) ? "DRILLS, WATER, STORE" : rows.All(r => Drills.IsDrill(r.Bp.Id) || r.Bp.Id == "splitter") ? "DRILLS AND WATER" : "SYSTEMS", ColDrill, "mine", rows.All(Warehouse.IsStore) ? "" : $"{rows.Count(r => !Warehouse.IsStore(r) && DrillState(r).Item2 == Good)}/{rows.Count(r => !Warehouse.IsStore(r))} running");
+        Header(dl, V(x0, y), V(x0 + w, y + h), rows.All(MarsBase.MarsWorks.Is) ? "PROPELLANT" : rows.All(Warehouse.IsStore) ? "COLONY STORE" : rows.Any(Warehouse.IsStore) ? "DRILLS, WATER, STORE" : rows.All(r => Drills.IsDrill(r.Bp.Id) || r.Bp.Id == "splitter") ? "DRILLS AND WATER" : "SYSTEMS", ColDrill, "mine", rows.All(Warehouse.IsStore) ? "" : $"{rows.Count(r => !Warehouse.IsStore(r) && DrillState(r).Item2 == Good)}/{rows.Count(r => !Warehouse.IsStore(r))} running");
         bool over = In(V(x0, y), V(x0 + w, y + h));
         float yy = y + 30;
         foreach (Site s in rows)
@@ -56,6 +57,7 @@ internal static partial class GameHud
                 Txt(dl, V(a.X + 58, a.Y + 23), Muted, $"{StoreTotal():#,0} items   -   {(Warehouse.Mode == Warehouse.Stow.Off ? "stockpiles stay up" : BaseJobs.Stowing > 0 ? $"{BaseJobs.Stowing} carrying down" : "carrying down: on")}", 12);
                 tip = $"{Warehouse.Of(s).Status}\n{StowSays[(int)Warehouse.Mode]}";
             }
+            else if (MarsBase.MarsWorks.Is(s)) tip = MarsRow(dl, s, a, bw);
             else if (Fridges.Of(s) is Fridge cold)
             {
                 Bar(dl, V(a.X + 58, a.Y + 29), 2 * bw + 6, 6, cold.Meals / Fridge.CapMeals, ColFood);
@@ -135,6 +137,7 @@ internal static partial class GameHud
         Site? site = Sites.FirstOrDefault(x => x.Id == _drill);
         if (site == null || !Rects.TryGetValue(PColony, out var cr)) { _drill = 0; return false; }
         if (_free && ImGui.IsKeyPressed(ImGuiKey.Escape)) { _drill = 0; return false; }
+        if (MarsBase.MarsWorks.Is(site)) return MarsPanel(dl, site, (cr.a, cr.b));
         if (Warehouse.IsStore(site) && site.Complete) return StorePanel(dl, site, (cr.a, cr.b));
         if (Fridges.Of(site) is Fridge fr) return FridgePanel(dl, site, fr, (cr.a, cr.b));
         if (RobotChargers.Is(site)) return ChargerPanel(dl, site, (cr.a, cr.b));

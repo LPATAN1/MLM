@@ -185,17 +185,26 @@ public static class OrbitMath
             double a = 1 / alpha;
             chi = System.Math.Sign(dt) * System.Math.Sqrt(-a) *
                   System.Math.Log((-2 * mu * alpha * dt) / (Vec3.Dot(r0, v0) + System.Math.Sign(dt) * System.Math.Sqrt(-mu * a) * (1 - r0l * alpha)));
-            if (!double.IsFinite(chi)) chi = sqmu * dt / r0l;
+            if (!double.IsFinite(chi) || chi * dt <= 0) chi = sqmu * dt / r0l;      // a short step far out: the guess came out backwards and ended on another orbit (01-01-2027)
         }
 
-        for (int i = 0; i < 60; i++)
+        // what is sought grows with chi always: kept between the two sides already seen, so that it cannot run off to another orbit (01-01-2027: far out on an escape it did, 3.9 km/s became 94)
+        double lo = dt > 0 ? 0 : double.NegativeInfinity, hi = dt > 0 ? double.PositiveInfinity : 0;
+        for (int i = 0; i < 200; i++)
         {
             double z = alpha * chi * chi;
             double c = StumpffC(z), s = StumpffS(z);
             double f = r0l * vr0 / sqmu * chi * chi * c + (1 - alpha * r0l) * chi * chi * chi * s + r0l * chi - sqmu * dt;
             double fp = r0l * vr0 / sqmu * chi * (1 - alpha * chi * chi * s) + (1 - alpha * r0l) * chi * chi * c + r0l;
-            double step = f / fp;
-            chi -= step;
+            if (double.IsFinite(f) ? f > 0 : chi > 0) hi = chi; else lo = chi;
+            double next = chi - f / fp;
+            if (!double.IsFinite(next) || next <= lo || next >= hi)
+            {
+                if (next == chi) break;
+                next = double.IsInfinity(hi) ? chi * 2 : double.IsInfinity(lo) ? chi * 2 : (lo + hi) / 2;
+            }
+            double step = next - chi;
+            chi = next;
             if (System.Math.Abs(step) < 1e-9 * System.Math.Max(1, System.Math.Abs(chi))) break;
         }
 

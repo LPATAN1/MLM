@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Brutal.Numerics;
 using HarmonyLib;
 using KittenJeb.Util;
+using KittenJeb.Game.Payload;
 using KSA;
 
 namespace KittenJeb.Game;
@@ -113,7 +114,7 @@ internal static class Vent
         var tanks = new List<Tank>();
         double kg = 0;
         var ms = v.Parts.Moles.States;
-        foreach (Tank t in v.Parts.Modules.Get<Tank>())
+        foreach (Tank t in v.Parts.Own<Tank>())
         {
             double room = 0;
             foreach (Mole m in t.Moles) if (m.IsLiquid || m.IsSolid) room += m.GetStoredMass(m.ContainerVolume);
@@ -208,10 +209,10 @@ internal static class Vent
     public static double Surplus(Vehicle v) => Math.Max(TankPropellant(v) - Config.Current.Starship.ShipVentTargetT * 1000, 0);
 
     /// <summary>Starts venting down to ShipVentTargetT; false (and why) when there is nothing to vent or no RCS to vent through.</summary>
-    public static bool Begin(Vehicle v, out string why)
+    public static bool Begin(Vehicle v, out string why, double atLeastKg = 0)
     {
         var cfg = Config.Current.Starship;
-        double target = cfg.ShipVentTargetT * 1000;
+        double target = Math.Max(cfg.ShipVentTargetT * 1000, atLeastKg);          // (Mars: a loaded ship brakes on more than the Earth's reserve)
         double prop = TankPropellant(v);
         if (prop <= target + 500)
         {
@@ -226,7 +227,7 @@ internal static class Vent
         }
         var tanks = new List<Tank>();
         var ms = v.Parts.Moles.States;
-        foreach (Tank t in v.Parts.Modules.Get<Tank>())
+        foreach (Tank t in v.Parts.Own<Tank>())
             if (t.PropellantUseEnabled && t.ComputeSubstanceMass(ms) > 10_000 && !StarshipControl.IsBoosterPart(t.FullPart.Template.Id)) tanks.Add(t);
         if (tanks.Count == 0)
         {
@@ -301,11 +302,11 @@ internal static class Vent
     }
 
     /// <summary>Propellant in the tanks themselves (kg), not KSA's cached vehicle mass.</summary>
-    private static double TankPropellant(Vehicle v)
+    internal static double TankPropellant(Vehicle v)
     {
         var moles = v.Parts.Moles.States;
         double m = 0;
-        foreach (Tank t in v.Parts.Modules.Get<Tank>()) m += t.ComputeSubstanceMass(moles);
+        foreach (Tank t in v.Parts.Own<Tank>()) m += t.ComputeSubstanceMass(moles);
         return m;
     }
 

@@ -1,6 +1,7 @@
 using System;
 using System.Runtime.CompilerServices;
 using KittenJeb.Util;
+using KittenJeb.Game.Payload;
 using KSA;
 
 namespace KittenJeb.Game;
@@ -52,7 +53,7 @@ internal static class HlsRing
         if (IsAllowed(v)) return;
         try
         {
-            var span = v.Parts.Modules.Get<EngineController>();
+            var span = v.Parts.Own<EngineController>();
             int n = 0;
             for (int i = 0; i < span.Length; i++)
             {
@@ -82,7 +83,7 @@ internal static class HlsRing
         int lit = 0, off = 0;
         try
         {
-            var span = v.Parts.Modules.Get<EngineController>();
+            var span = v.Parts.Own<EngineController>();
             for (int i = 0; i < span.Length; i++)
             {
                 EngineController c = span[i];
@@ -160,7 +161,7 @@ internal static class HlsRing
     {
         try
         {
-            var span = v.Parts.Modules.Get<EngineController>();
+            var span = v.Parts.Own<EngineController>();
             bool anyVac = false;
             for (int i = 0; i < span.Length; i++) if (!IsRing(span[i]) && IsVac(span[i]) && span[i].IsActive) anyVac = true;
             if (!anyVac) return;
@@ -173,7 +174,7 @@ internal static class HlsRing
     internal static bool IsCapped(Vehicle v)
     {
         if (_capped == 0) return false;
-        foreach (EngineController c in v.Parts.Modules.Get<EngineController>()) if (SlCap.TryGetValue(c, out var box) && box.Value > 0) return true;
+        foreach (EngineController c in v.Parts.Own<EngineController>()) if (SlCap.TryGetValue(c, out var box) && box.Value > 0) return true;
         return false;
     }
 
@@ -183,7 +184,7 @@ internal static class HlsRing
         if (_capped == 0) return;
         try
         {
-            foreach (EngineController c in v.Parts.Modules.Get<EngineController>())
+            foreach (EngineController c in v.Parts.Own<EngineController>())
                 if (SlCap.TryGetValue(c, out var box)) box.Value = 0;
         }
         catch (Exception ex) { Log.Debug($"HLS cap: {ex.Message}"); }
@@ -195,7 +196,7 @@ internal static class HlsRing
     {
         if (_capped == 0) return 0;
         double missing = 0;
-        var span = v.Parts.Modules.Get<EngineController>();
+        var span = v.Parts.Own<EngineController>();
         for (int i = 0; i < span.Length; i++)
             if (span[i].IsActive && SlCap.TryGetValue(span[i], out var box) && box.Value > 0) missing += 2980e3 * (1 - box.Value);
         return missing;
@@ -214,7 +215,7 @@ internal static class HlsRing
         int on = 0, sl = 0;
         try
         {
-            var span = v.Parts.Modules.Get<EngineController>();
+            var span = v.Parts.Own<EngineController>();
             for (int i = 0; i < span.Length; i++)
             {
                 EngineController c = span[i];
@@ -241,14 +242,14 @@ internal static class HlsRing
         SetAllowed(v, false);
         if (_capped != 0)
         {
-            foreach (EngineController c in v.Parts.Modules.Get<EngineController>())
+            foreach (EngineController c in v.Parts.Own<EngineController>())
                 if (SlCap.TryGetValue(c, out var capBox)) capBox.Value = 0;
             _capped = 0;
         }
         int lit = 0, litBefore = 0;
         try
         {
-            var span = v.Parts.Modules.Get<EngineController>();
+            var span = v.Parts.Own<EngineController>();
             for (int i = 0; i < span.Length; i++)
             {
                 EngineController c = span[i];

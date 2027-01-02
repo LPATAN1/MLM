@@ -173,38 +173,43 @@ public sealed class Mod
             GlassShader.Apply();
             Game.Starfactory.PlantShader.Apply();
             try { WindowFocus.Update(); HlsCrew.Update(); } catch (Exception ex) { Log.Debug($"hls crew: {ex.Message}"); }
-            try { using (Perf.T("f.hls")) { HlsDecks.FrameUpdate(); CabinAir.Update(); HlsHelmet.Update(); HlsInteract.Update(); HlsScreens.Update(); } using (Perf.T("f.ant")) { StarAnt.DrawDisplays(); CargoLift.FrameUpdate(); } using (Perf.T("f.crates")) OptimusCrate.FrameUpdate(); using (Perf.T("f.optimus")) Optimus.FrameUpdate(); Game.Base.BaseWorld.FrameUpdate(); using (Perf.T("f.cratescreens")) CrateScreens.Update(); using (Perf.T("f.rts")) StarAntRts.Update(); } catch (Exception ex) { Log.Debug($"hls interact: {ex.Message}"); }
+            try { using (Perf.T("f.hls")) { HlsDecks.FrameUpdate(); CabinAir.Update(); HlsHelmet.Update(); HlsInteract.Update(); HlsScreens.Update(); } using (Perf.T("f.ant")) { StarAnt.DrawDisplays(); CargoLift.FrameUpdate(); } using (Perf.T("f.rover")) Game.Rover.RoverOps.FrameUpdate(); using (Perf.T("f.crates")) OptimusCrate.FrameUpdate(); using (Perf.T("f.optimus")) Optimus.FrameUpdate(); Game.Base.BaseWorld.FrameUpdate(); using (Perf.T("f.cratescreens")) CrateScreens.Update(); using (Perf.T("f.rts")) StarAntRts.Update(); } catch (Exception ex) { Log.Debug($"hls interact: {ex.Message}"); }
             try { using (Perf.T("f.science")) { Game.Sci.SciWorld.FrameUpdate(); Game.Sci.SciScreens.Update(); Game.Sci.SciInteract.Update(); } } catch (Exception ex) { Log.Debug($"science: {ex.Message}"); }
             if (!_selfTestDone && _legsApplied) RunSelfTest();
             OrderMemo.Apply(true);
             Separation.Update();
-            try { Starlink.Update(); } catch (Exception ex) { Log.Debug($"starlink: {ex.Message}"); }
-            try { ConstellationControl.Update(); } catch (Exception ex) { Log.Debug($"constellation: {ex.Message}"); }
-            try { ConstellationPlanner.Update(); } catch (Exception ex) { Log.Debug($"planner: {ex.Message}"); }
-            try { VirtualConstellation.Update(); } catch (Exception ex) { Log.Debug($"virtual constellation: {ex.Message}"); }
-            try { SatelliteControl.Update(); } catch (Exception ex) { Log.Debug($"satellites: {ex.Message}"); }
+            try { using (Perf.T("u.starlink")) Starlink.Update(); } catch (Exception ex) { Log.Debug($"starlink: {ex.Message}"); }
+            try { using (Perf.T("u.payload")) Game.Payload.PayloadDeploy.Update(); } catch (Exception ex) { Log.Debug($"payload: {ex.Message}"); }
+            try { using (Perf.T("u.scopes")) Game.BigSats.ScopeOps.Update(); } catch (Exception ex) { Log.Debug($"telescopes: {ex.Message}"); }
+            try { using (Perf.T("u.bigsats")) Game.BigSats.BigOps.Update(); } catch (Exception ex) { Log.Debug($"big satellites: {ex.Message}"); }
+            try { using (Perf.T("u.ride")) Game.Rideshare.RideOps.Update(); } catch (Exception ex) { Log.Debug($"rideshare: {ex.Message}"); }
+            try { using (Perf.T("u.constell")) ConstellationControl.Update(); } catch (Exception ex) { Log.Debug($"constellation: {ex.Message}"); }
+            try { using (Perf.T("u.planner")) ConstellationPlanner.Update(); } catch (Exception ex) { Log.Debug($"planner: {ex.Message}"); }
+            try { using (Perf.T("u.virtual")) VirtualConstellation.Update(); } catch (Exception ex) { Log.Debug($"virtual constellation: {ex.Message}"); }
+            try { using (Perf.T("u.sats")) SatelliteControl.Update(); } catch (Exception ex) { Log.Debug($"satellites: {ex.Message}"); }
             try { MassReport.Update(); } catch (Exception ex) { Log.Debug($"mass report: {ex.Message}"); }
             try { Vent.Update(); } catch (Exception ex) { Log.Debug($"vent: {ex.Message}"); }
-            try { PropTransfer.Update(); } catch (Exception ex) { Log.Debug($"transfer: {ex.Message}"); }
-            try { RendezvousMission.Update(); } catch (Exception ex) { Log.Debug($"rendezvous: {ex.Message}"); }
-            try { RendezvousLaunch.Update(); } catch (Exception ex) { Log.Debug($"rendezvous launch: {ex.Message}"); }
+            try { using (Perf.T("u.transfer")) PropTransfer.Update(); } catch (Exception ex) { Log.Debug($"transfer: {ex.Message}"); }
+            try { using (Perf.T("u.rdv")) RendezvousMission.Update(); } catch (Exception ex) { Log.Debug($"rendezvous: {ex.Message}"); }
+            try { using (Perf.T("u.rdvlaunch")) RendezvousLaunch.Update(); } catch (Exception ex) { Log.Debug($"rendezvous launch: {ex.Message}"); }
             UI.SitePicker.Update();
             Game.LegTest.Update();
-            Game.HlsTrip.Update();
+            using (Perf.T("u.hlstrip")) Game.HlsTrip.Update();
+            using (Perf.T("u.marstrip")) Game.MarsBase.MarsTrip.Update();
             Game.HlsWarpDiag.Update();
-            Game.HlsPark.Update();
+            using (Perf.T("u.hlspark")) Game.HlsPark.Update();
             Game.Film.Update();
             Game.Trailer.Update();
-            if (Program.IsEditorOpen) return;
+            if (Program.IsEditorOpen) { if (!UI.Gui.Hidden) Game.MissionMenu.DrawInEditor(); return; }
             // the Starlink lasers are part of the picture: drawn while filming too
-            try { LaserTerminals.Update(); } catch (Exception ex) { Log.Debug($"laser terminals: {ex.Message}"); }
+            try { using (Perf.T("u.lasers")) LaserTerminals.Update(); } catch (Exception ex) { Log.Debug($"laser terminals: {ex.Message}"); }
             try { LifeSupplyFix.Update(); } catch (Exception ex) { Log.Debug($"life supplies: {ex.Message}"); }
-            try { VirtualComms.DrawLasers(); } catch (Exception ex) { Log.Debug($"lasers: {ex.Message}"); }
+            try { using (Perf.T("u.drawlasers")) VirtualComms.DrawLasers(); } catch (Exception ex) { Log.Debug($"lasers: {ex.Message}"); }
             if (Game.Film.On || Game.Trailer.On) return;   // filming: nothing of ours on the picture (windows, trajectory lines)
-            try { Trajectories.Update(); } catch (Exception ex) { Log.Debug($"trajectories: {ex.Message}"); }
+            try { using (Perf.T("u.traject")) Trajectories.Update(); } catch (Exception ex) { Log.Debug($"trajectories: {ex.Message}"); }
             if (UI.Gui.Hidden) { UI.Gui.SaveIfDirty(); return; }   // F2: no menus
-            UI.MainWindow.Draw();
-            UI.TrajectoriesWindow.Draw();
+            using (Perf.T("ui.main")) UI.MainWindow.Draw();
+            using (Perf.T("ui.traject")) UI.TrajectoriesWindow.Draw();
         }
         catch (Exception ex)
         {

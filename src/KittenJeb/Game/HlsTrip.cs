@@ -5,6 +5,7 @@ using KittenJeb.Core.Math;
 using KittenJeb.Core.Orbital;
 using KittenJeb.Modules;
 using KittenJeb.Util;
+using KittenJeb.Game.Payload;
 using KSA;
 
 namespace KittenJeb.Game;
@@ -459,7 +460,7 @@ internal static class HlsTrip
         double prop = v.PropellantMass, mass = v.TotalMass;
         double have = VacExhaust * System.Math.Log(mass / System.Math.Max(mass - prop, 1));
         int vac = 0;
-        foreach (EngineController c in v.Parts.Modules.Get<EngineController>())
+        foreach (EngineController c in v.Parts.Own<EngineController>())
         {
             string id = (c.TemplateId ?? "").ToUpperInvariant();
             if (id.Contains("_VAC")) vac++;
@@ -523,7 +524,7 @@ internal static class HlsTrip
 
     private static void ArmEngines(Vehicle v)
     {
-        var span = v.Parts.Modules.Get<EngineController>();
+        var span = v.Parts.Own<EngineController>();
         bool chosen = false;
         for (int i = 0; i < span.Length; i++) if (!HlsRing.IsRing(span[i]) && span[i].IsActive) chosen = true;
         if (chosen) return;
@@ -561,7 +562,7 @@ internal static class HlsTrip
         WarpPilot.Reset();
         HlsRing.ReleaseCap(v);
         if (Universe.GetSimulationSpeed() > 1) Universe.SetSimulationSpeed(1, false);
-        var engines = v.Parts.Modules.Get<EngineController>();
+        var engines = v.Parts.Own<EngineController>();
         var set = new bool[engines.Length];
         bool anySet = false;
         for (int i = 0; i < engines.Length; i++) if (!HlsRing.IsRing(engines[i]) && engines[i].IsActive) { set[i] = true; anySet = true; }
@@ -777,7 +778,7 @@ internal static class HlsTrip
         double prop = v.PropellantMass, mass = v.TotalMass;
         double have = 558 * 9.80665 * System.Math.Log(mass / System.Math.Max(mass - prop, 1));
         int vac = 0, sl = 0;
-        foreach (EngineController c in v.Parts.Modules.Get<EngineController>())
+        foreach (EngineController c in v.Parts.Own<EngineController>())
         {
             if (HlsRing.IsRing(c)) continue;
             if ((c.TemplateId ?? "").ToUpperInvariant().Contains("_VAC")) vac++; else sl++;

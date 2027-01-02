@@ -20,6 +20,7 @@ internal static class SciDraw
     private static PartModelDynamic[]? _models;
     private static bool _failed;
     private const double CullM = 450, RockCullM = 220;
+    private static readonly HashSet<string> _stones = new();
 
     public static void Apply(Harmony h)
     {
@@ -157,6 +158,7 @@ internal static class SciDraw
     private static void DrawPostfix(IViewport viewport, int frameIndex)
     {
         SuitLamps.Frame(viewport, frameIndex);
+        Rover.RoverLamps.Frame(viewport);
         if (Universe.CurrentSystem == null || SciWorld.Things.Count == 0 && SciWorld.Rocks.Count == 0) return;
         if (Models() == null) return;
         try
@@ -173,16 +175,18 @@ internal static class SciDraw
         Camera cam = viewport.GetCamera();
         var hosts = new Dictionary<string, Vehicle>();
         var kittens = new Dictionary<string, KittenEva>();
+        var rovers = new List<Vehicle>();
         foreach (Vehicle v in Program.VehiclesInFrame)
         {
             if (v.IsDisposed) continue;
+            if (Rover.RoverOps.Is(v)) { rovers.Add(v); if (cam.GetPositionEgo(v).Length() < 120) Rover.RoverStow.Draw(v, cam, (t, f) => DrawItem(t, S * f)); continue; }
             if (v is KittenEva k) kittens[k.Id] = k;
             else if (SciWorld.Kits.Contains(v.Id)) hosts[v.Id] = v;
         }
         // the HLS: the locker and what is in it, the cart on the deck, what stands on the cage
         foreach (Vehicle h in hosts.Values)
         {
-            if (cam.GetPositionEgo(h).Length() > CullM + 60) continue;
+            if (cam.GetPositionEgo(h).Length() > KittenJeb.Game.Base.BaseDraw.Reach(cam, CullM + 60)) continue;
             if (SciFrames.NoseToEgo(cam, h) is double4x4 n2e)
             {
                 SciStow.Draw(h, n2e, (m, f) => Put(m, S * f), (t, f) => DrawItem(t, S * f));
@@ -215,7 +219,7 @@ internal static class SciDraw
             if (!kittens.TryGetValue(t.Holder, out KittenEva? k)) continue;
             if (ExtraOf == k && t.K != Kind.Cart) continue;                  // at work with it: the mini game draws it where it is (12-23: two drills were seen)
             double4x4 k2e = SciFrames.KittenToEgo(cam, k);
-            if (SciFrames.Pos(k2e).Length() > CullM) continue;
+            if (SciFrames.Pos(k2e).Length() > KittenJeb.Game.Base.BaseDraw.Reach(cam, CullM)) continue;
             if (t.K == Kind.Cart)
             {
                 // pushed: a body of its own on the ground (SciCart.Follow)
@@ -236,7 +240,7 @@ internal static class SciDraw
         {
             if (BodyNamed(t.Body) is not Celestial b) continue;
             double4x4 f = S * SciFrames.CcfToEgo(cam, b, t.At, SciFrames.GroundRot(t.At, t.Yaw));
-            if (SciFrames.Pos(f).Length() > CullM) continue;
+            if (SciFrames.Pos(f).Length() > KittenJeb.Game.Base.BaseDraw.Reach(cam, CullM)) continue;
             DrawGround(t, t.Deployed || t.InGround || t.K == Kind.Cart ? f : SciPlace.StandM(t) * f, cam, b);
         }
         if (SciPlace.Ghost is Thing gg && gg.W == Where.Ground && BodyNamed(gg.Body) is Celestial gbody)
@@ -249,18 +253,19 @@ internal static class SciDraw
             if (BodyNamed(c.Body) is not Celestial b || c.Pts.Count < 2) continue;
             DrawCable(c, b, cam, kittens);
         }
-        // the stones round each landed HLS
-        foreach (Vehicle h in hosts.Values)
+        // the stones round each landed HLS and each rover, once each
+        _stones.Clear();
+        foreach (Vehicle h in hosts.Values.Concat(rovers))
         {
             if (h.Parent is not Celestial b || !h.Orbit.StateVectors.PositionCci.Equals(h.Orbit.StateVectors.PositionCci)) continue;
             double3 hc = SciFrames.Ccf(h);
             double alt = hc.Length() - b.MeanRadius - b.GetTerrainHeightFromDirCcf(double3.Normalize(hc), true);
             if (alt > 60) continue;
-            foreach (RockSpot r in SciWorld.RocksNear(b, hc))
+            foreach (RockSpot r in SciWorld.Stones(b, h))
             {
-                if (SciWorld.TakenRocks.Contains(r.Key)) continue;
+                if (!_stones.Add(r.Key)) continue;
                 double4x4 f = SciFrames.CcfToEgo(cam, b, r.At, SciFrames.GroundRot(r.At, r.Yaw));
-                if (SciFrames.Pos(f).Length() > RockCullM) continue;
+                if (SciFrames.Pos(f).Length() > KittenJeb.Game.Base.BaseDraw.Reach(cam, RockCullM)) continue;
                 Put(RockModel(r.R), double4x4.CreateScale(r.Scale) * f);
             }
         }
@@ -366,7 +371,7 @@ internal static class SciDraw
         double3 z = double3.Cross(x, y);
         doubleQuat q = KittenJeb.Modules.DockJets.FromAxes(x, y, z);
         double4x4 f = SciFrames.CcfToEgo(cam, body, a - up * 0.004, q);
-        if (SciFrames.Pos(f).Length() > CullM) return;
+        if (SciFrames.Pos(f).Length() > KittenJeb.Game.Base.BaseDraw.Reach(cam, CullM)) return;
         Put(SciGeo.CableSeg, double4x4.CreateScale(new double3(KS, len, KS)) * f);
     }
 

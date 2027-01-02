@@ -111,6 +111,9 @@ internal sealed class PJob
     public double Paid { get; set; }
     /// <summary>A Cargo ship's load as it was ordered (json).</summary>
     public string Extra { get; set; } = "";
+    /// <summary>A ship V3 ordered with the refuelling port.</summary>
+    public bool Port { get; set; }
+    public bool Legs { get; set; }
     public List<PSection> Secs { get; set; } = new();
     public int Cell { get; set; } = -1;
     /// <summary>Sections already in the stack.</summary>
@@ -139,6 +142,11 @@ internal sealed class PJob
     public bool Strip { get; set; }
     public int New { get; set; }
     public List<int> Olds { get; set; } = new();
+    /// <summary>The payload lift works at the real ship in the place (PlantLift): the payload, whether it comes out, what goes in after it.</summary>
+    public bool Lift { get; set; }
+    public string Load { get; set; } = "";
+    public bool Take { get; set; }
+    public string Next { get; set; } = "";
     [JsonIgnore] public int Hall => PlantWorks.HallOf(Slot);
     public string Why { get; set; } = "";
     [JsonIgnore] public bool Booster => Kind == 0;
@@ -336,6 +344,7 @@ internal sealed partial class PlantWorks
             foreach (PSection s in j.Secs) { s.At = Math.Clamp(s.At, -1, LastStop(s)); if (!double.IsFinite(s.P)) s.P = 0; if (!double.IsFinite(s.S)) s.S = -1; }
         }
         MendBays();
+        MendLift();
         foreach (bool vac in new[] { false, true }) if (Free(vac) < 0) Buy(-Free(vac), vac);          // nobody waits for ever
     }
 
@@ -491,7 +500,7 @@ internal sealed partial class PlantWorks
     /// <summary>Something of this job is in the Gigabay's aisle besides a nose: the satellites' loader, or the whole vehicle under the crane.</summary>
     private static bool Aisled(PJob j) => Loading(j) && j.Hall == 0 || j.Slot >= 0 && j.Bay is "lift" or "carry" or "down";
     /// <summary>The loader is in the bay, or on its way in or out.</summary>
-    public static bool Loading(PJob j) => j.Bay is "slift" or "sload" or "sdown" or "sout" || j.Bay == "sbox" && j.P > 0;
+    public static bool Loading(PJob j) => LiftBusy(j) || j.Bay is "slift" or "sload" or "sdown" or "sout" || j.Bay == "sbox" && j.P > 0;
 
     /// <summary>A nose is in the Gigabay's aisle, or on its way there: transporters wait at the door.</summary>
     [JsonIgnore] public bool NoseInAisle => Jobs.Exists(j => j.Secs[0] is { Nose: true, Where: "way" });
@@ -513,6 +522,7 @@ internal sealed partial class PlantWorks
     {
         if (j.Bay is "wait" or "gone") return;
         if (j.Swap.Count > 0) { Changes(j, dt); return; }
+        if (j.Lift) { Lifts(j, dt); return; }
         if (j.Bay == "take" && Aside[j.Home] > 0) return;                 // its hoist is still beside the cell
         if (j.Bay == "sbox" && j.P <= 0)
         {
@@ -559,6 +569,7 @@ internal sealed partial class PlantWorks
     public double Done(PJob j)
     {
         if (j.Swap.Count > 0) return Changed(j);
+        if (j.Lift) return LiftDone(j);
         double all = 0, got = 0;
         foreach (PSection s in j.Secs)
         {
@@ -585,6 +596,7 @@ internal sealed partial class PlantWorks
     {
         if (j.Slot < 0 && (j.Home < 0 || j.Cell < 0 && j.Bay == "wait")) return "waits for a free stacking cell";
         if (j.Swap.Count > 0) return SaysChange(j);
+        if (j.Lift) return LiftSays(j);
         int n = Math.Min(j.Stacked, j.Secs.Count - 1);
         switch (j.Bay)
         {

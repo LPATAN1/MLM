@@ -329,6 +329,7 @@ internal sealed partial class PlantWorks
     {
         if (j.Slot < 0) return;
         PBridge b = Bridges[HallOf(j.Slot)];
+        if (j.Lift) { if (j.Bay == "llift" && j.P > 0 || j.Bay is "ldock" or "lin" or "lswap" or "lout" or "lshut" or "ldown") { PHung c = LiftPose(j); Hold(b, c.F, c.L, LiftHook(c.Z)); } return; }
         if (j.Bay is "lift" or "carry" or "down") { PHung a = PoseOf(j); Hold(b, a.F, a.L, HookOver(j.Kind, a.Z)); }
         else if (j.Bay is "slift" && j.P > 0 || j.Bay is "sload" or "sdown") { PHung a = BoxPose(j); Hold(b, a.F, a.L, BoxHook(a.Z)); }
         // the cell is free for the next one as soon as the stack is out of it, and its last cart

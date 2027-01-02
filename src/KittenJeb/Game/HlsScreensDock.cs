@@ -5,6 +5,7 @@ using Brutal.ImGuiApi;
 using Brutal.Numerics;
 using KittenJeb.Modules;
 using KittenJeb.Util;
+using KittenJeb.Game.Payload;
 using KSA;
 
 namespace KittenJeb.Game;
@@ -100,7 +101,7 @@ internal static class HlsDockFlow
         o.Add(("Relative speed", t != null ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{speed:0.00} m/s") : "-", t != null && speed < 5));
         bool ground = KsaBridge.OnGround(v);
         int lit = 0;
-        foreach (EngineController c in v.Parts.Modules.Get<EngineController>()) if (c.IsActive) lit++;
+        foreach (EngineController c in v.Parts.Own<EngineController>()) if (c.IsActive) lit++;
         o.Add(("In orbit, engines off", ground ? "on the ground" : lit > 0 ? $"{lit} lit" : "yes", !ground && lit == 0));
         bool arrays = HlsSolar.Stowed(v) && (t == null || HlsSolar.Stowed(t));
         o.Add(("Solar arrays, both ships", arrays ? "stowed" : "coming in", arrays));

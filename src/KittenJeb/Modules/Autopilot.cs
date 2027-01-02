@@ -19,6 +19,7 @@ internal enum DriverKind
     Docking,
     Landing,
     HlsAscent,
+    MarsAscent,
 }
 
 internal abstract class AutopilotModule
@@ -66,6 +67,7 @@ internal sealed class VehicleAutopilot
     public DockingModule Docking { get; }
     public LandingModule Landing { get; }
     public HlsAscentModule HlsAscent { get; }
+    public MarsAscentModule MarsAscent { get; }
     public StagingModule Staging { get; }
 
     public AutopilotModule? Driver { get; private set; }
@@ -87,6 +89,7 @@ internal sealed class VehicleAutopilot
         Docking = new DockingModule(this);
         Landing = new LandingModule(this);
         HlsAscent = new HlsAscentModule(this);
+        MarsAscent = new MarsAscentModule(this);
         Staging = new StagingModule(this);
     }
 
@@ -99,6 +102,7 @@ internal sealed class VehicleAutopilot
         DriverKind.Docking => Docking,
         DriverKind.Landing => Landing,
         DriverKind.HlsAscent => HlsAscent,
+        DriverKind.MarsAscent => MarsAscent,
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 

@@ -339,7 +339,7 @@ internal static class OptimusCrate
         if (!id.StartsWith(G.Prefix, StringComparison.Ordinal)) return true;
         try
         {
-            if (!CrateOfPart.TryGetValue(__instance.Parent, out Vehicle? v) || v.IsDisposed) return false;
+            if (!CrateOfPart.TryGetValue(__instance.Parent, out Vehicle? v) || v.IsDisposed || CargoLift.IsSupply(v)) return false;          // (the container has no lamps)
             State s = Of(v);
             if (s.BankJ <= 0) return false;
             if (id.Contains("_InLight", StringComparison.Ordinal)) return CameraInside(v, viewport);      // no shadows in KSA: only seen from inside, or they light the crate from within

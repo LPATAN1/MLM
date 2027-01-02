@@ -92,7 +92,7 @@ internal static partial class MissionMenu
         // MISSIONS near the Earth or in the map; CONTRACTS anywhere (the Moon is where most are done)
         bool earth = map || Program.ControlledVehicle == null || Program.ControlledVehicle.Orbit?.Parent is Celestial { Id: "Earth" };
         const float w = 118, h = 32;
-        int n = (earth ? 1 : 0) + (earth && GroundCrew.GroundOps.On ? 1 : 0) + (Econ.Money.On ? 1 : 0) + 1;
+        int n = (earth ? 1 : 0) + (earth && GroundCrew.GroundOps.On ? 1 : 0) + (Econ.Money.On ? 1 : 0) + (BigSats.ScopeOps.Any ? 1 : 0) + 1;
         float2 a = vp.Position + V(0, (float)Math.Round(vp.Size.Y * 0.32f));
         ImGui.SetNextWindowPos(a);
         ImGui.SetNextWindowSize(V(w + 2, n * (h + 4)));
@@ -120,6 +120,7 @@ internal static partial class MissionMenu
             if (earth) One("LAUNCH", 0);
             if (earth && GroundCrew.GroundOps.On) One("GROUND", GroundTab);
             if (Econ.Money.On) One("CONTRACTS", 2);
+            if (BigSats.ScopeOps.Any) One("TELESCOPES", ScopeTab);
             One("OUR UI", -1);
         }
         finally { ImGui.End(); }
@@ -161,6 +162,7 @@ internal static partial class MissionMenu
         if (_tab == 1) { CargoPage(dl, V(a.X + 28, y), V(b.X - 28, b.Y)); return; }
         if (_tab == 2) { ContractsPage(dl, V(a.X + 28, y), V(b.X - 28, b.Y)); return; }
         if (_tab == 4) { FleetPage(dl, V(a.X + 28, y), V(b.X - 28, b.Y)); return; }
+        if (_tab == ScopeTab) { ScopePage(dl, V(a.X + 28, y), V(b.X - 28, b.Y)); return; }
         if (_tab == 3) { CompanyPage(dl, V(a.X + 28, y), V(b.X - 28, b.Y)); return; }
         if (StarbasePad.PadCount < 2)
         {
@@ -178,7 +180,7 @@ internal static partial class MissionMenu
         int dp = DockingPadIndex();
         string where = dp >= 0 ? $"300 km, plane of the Moon, waiting for the {Label(Choice[dp])} (about 700 m off at orbit)."
                                : "300 km, plane of the Moon. Choose a tanker or an HLS first to have it at their launch window.";
-        Txt(dl, V(a.X + 16, a.Y + 34), Dim, Fit(where, b.X - a.X - 16 - 470, 12), 12);
+        if (Econ.Money.On) where += " Dearer than launching it and its tankers yourself."; Txt(dl, V(a.X + 16, a.Y + 34), Dim, Fit(where, b.X - a.X - 16 - 470, 12), 12);
         // the tanks: a thin track you drag
         float2 ga = V(b.X - 440, a.Y + 36), gb = ga + V(190, 4);
         Txt(dl, V(ga.X, a.Y + 12), Grey, "Tanks", 12);
@@ -296,6 +298,7 @@ internal static partial class MissionMenu
     {
         "HLS_FULL_STACK" => "Lands on the Moon - fills up at a depot first",
         "FULLSTACKACTIVE" => "Carries propellant up and fills a depot",
+        BayStack => "Big doors, up to 110 t of your own in its bay",
         CargoStack => "Two crates for the base - fills up at a depot first",
         "KJ_DEPOT_STACK" => "Puts a new propellant depot in orbit",
         StarlinkCraft => $"0 to {b.Sats} satellites, you choose - 53 deg orbit",

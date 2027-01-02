@@ -1616,7 +1616,7 @@ internal static partial class Optimus
                 {
                     if (b.At != Where.Out || b.Body is not KittenEva k || k.IsDisposed) continue;
                     double3 ego = cam.GetPositionEgo(k);
-                    if (ego.Length() > CullM) continue;
+                    if (ego.Length() > BaseDraw.Reach(cam, CullM)) continue;
                     float4x4 m = float4x4.CreateFromQuaternion(floatQuat.Pack(k.Body2Cce)) * float4x4.CreateTranslation(float3.Pack(in ego));
                     m.Translation -= float3.Transform(k.CenterOfMassAsmbF, m) - m.Translation;      // the body's assembly origin: its feet
                     if (b.Fall == FallState.GettingUp && k.Parent is Celestial cel)
@@ -1634,12 +1634,12 @@ internal static partial class Optimus
                         doubleQuat q = ORt.Nlerp(qBody, qAt, w);
                         double3 tr = double3.Lerp(feetEgo, egoAt, w);
                         double4x4 md = double4x4.CreateFromQuaternion(q) * double4x4.CreateTranslation(tr);
-                        Draw(b, float4x4.Pack(in md), viewport, frameIndex);
+                        Draw(b, float4x4.Pack(in md), viewport, frameIndex, k.Parent?.Id == "Mars");
                         continue;
                     }
                     double4x4 yo = double4x4.CreateFromQuaternion(doubleQuat.CreateFromAxisAngle(Za, b.YawOff));
                     float4x4 r2e = float4x4.Pack(in yo) * r2b * m;
-                    Draw(b, r2e, viewport, frameIndex);
+                    Draw(b, r2e, viewport, frameIndex, k.Parent?.Id == "Mars");
                     BaseDraw.Held(b, r2e, viewport, frameIndex);
                 }
             foreach (Vehicle crate in Universe.CurrentSystem.All.OfType<Vehicle>())
@@ -1657,7 +1657,7 @@ internal static partial class Optimus
                     if (b.At == Where.Out) continue;
                     double4x4 rob = ORt.Tr(b.KinPos).Then(ORt.Rot(Za, b.KinYaw)).Matrix();
                     float4x4 r2eIn = float4x4.Pack(in rob) * cb2e;
-                    Draw(b, r2eIn, viewport, frameIndex);
+                    Draw(b, r2eIn, viewport, frameIndex, crate.Parent?.Id == "Mars");
                     BaseDraw.Held(b, r2eIn, viewport, frameIndex);
                 }
             }
@@ -1668,13 +1668,13 @@ internal static partial class Optimus
     /// <summary>Near, middle and far (user 11-06: ~100 Optimus at work): ~51k, ~8k, ~2k triangles; past the last one not drawn.</summary>
     private const float Lod1M = 12, Lod2M = 45, CullM = 700;
 
-    private static void Draw(Bot b, float4x4 robot2Ego, IViewport viewport, int frameIndex)
+    private static void Draw(Bot b, float4x4 robot2Ego, IViewport viewport, int frameIndex, bool mars)
     {
         OptimusAnim a = b.Anim;
         if (b.Lunar) { DrawLunar(a, robot2Ego, viewport, frameIndex); return; }
-        float dist = robot2Ego.Translation.Length();
-        if (dist > CullM) return;
-        PartModelDynamic[]? models = Models(dist < Lod1M ? 0 : dist < Lod2M ? 1 : 2);
+        float dist = robot2Ego.Translation.Length() / (float)BaseDraw.Lens(viewport.GetCamera());
+        if (dist > (BaseDraw.Lens(viewport.GetCamera()) > 2 ? CullM * 4 : CullM)) return;
+        PartModelDynamic[]? models = Models(dist < Lod1M ? 0 : dist < Lod2M ? 1 : 2, mars);
         if (models == null) return;
         for (int i = 0; i < OptimusAnim.Count; i++)
         {
@@ -1684,11 +1684,38 @@ internal static partial class Optimus
         }
     }
 
-    private static PartModelDynamic[]?[]? _lods;
+    private static PartModelDynamic[]?[]? _lods, _lodsMars; private static bool _marsFailed;
 
     /// <summary>The 15 segment models of a level of detail, from a part tree of KJ_OPTVIS made once (never a vehicle).</summary>
-    private static PartModelDynamic[]? Models(int lod)
+    private static PartModelDynamic[]? Models(int lod, bool mars = false)
     {
+        // Mars' own: the same robot with its dust on it (KJ_OPTMARS, tools/mars/packsite.py); the clean one without that pack
+        if (mars && !_marsFailed)
+        {
+            if (_lodsMars == null)
+                try
+                {
+                    PartTemplate? tpl = ModLibrary.Get<PartTemplate>(MarsBase.MarsSite.Optimus);
+                    if (tpl == null) _marsFailed = true;
+                    else
+                    {
+                        PartTree tree = new Part(tpl.Id, tpl).CreateOwnTree();
+                        tree.ReinitializeDerivedValues();
+                        var byId = new Dictionary<string, PartModelDynamic>();
+                        foreach (ref PartModelDynamicModule m in tree.Modules.Get<PartModelDynamicModule>()) byId.TryAdd(m.Parent.Id ?? "", m.PartModelDynamic);
+                        var got = new PartModelDynamic[]?[3];
+                        foreach (var (l, names) in new[] { (0, O.Segments), (1, O.SegmentsL1), (2, O.SegmentsL2) })
+                        {
+                            var f = names.Take(OptimusAnim.Count).Select(n => n.Replace(O.Vis, MarsBase.MarsSite.Optimus)).Select(n => byId.TryGetValue(n, out var pm) || byId.TryGetValue(n[..^1], out pm) ? pm : null).ToArray();
+                            got[l] = f.All(x => x != null) ? f! : null;
+                        }
+                        if (got[0] == null) { _marsFailed = true; Log.Warn("Optimus: the dusty robot's segments are not all there"); }
+                        else { _lodsMars = got; Log.Info("Optimus: Mars' dusty robot ready"); }
+                    }
+                }
+                catch (Exception ex) { _marsFailed = true; Log.Error("Optimus: Mars' robot", ex); }
+            if (_lodsMars != null) for (int l = lod; l >= 0; l--) if (_lodsMars[l] != null) return _lodsMars[l];
+        }
         if (_lods == null && !_modelsFailed)
         {
             try

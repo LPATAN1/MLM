@@ -6,7 +6,7 @@ using G = KittenJeb.Game.Base.BaseGeo;
 namespace KittenJeb.Game.Base;
 
 /// <summary>What a stockpile holds (docs/BASE_BUILDING.md). Phase 1-3 uses the parts; the sacks are there for mining and smelting (phase 4).</summary>
-internal enum Item { None, Beam, Plate, Footing, KitAirlock, KitSystems, KitInterior, KitSolar, SackRegolith, SackIron, Battery, Cable, PadTiles, IronCrate, TiO2Crate, AnorthiteCrate, O2Bottle, H2Bottle, WaterBottle, IngotFe, IngotAl, IngotTi, IngotSi, FeedCrate, PvModule, BatteryT2, IngotAlSi, SodiumLamp, PipeSection, Refractory, AnodeSet, PvCassette, FuelCanister, BatteryT3, MiniReactor, Hauler, FoodCrate }
+internal enum Item { None, Beam, Plate, Footing, KitAirlock, KitSystems, KitInterior, KitSolar, SackRegolith, SackIron, Battery, Cable, PadTiles, IronCrate, TiO2Crate, AnorthiteCrate, O2Bottle, H2Bottle, WaterBottle, IngotFe, IngotAl, IngotTi, IngotSi, FeedCrate, PvModule, BatteryT2, IngotAlSi, SodiumLamp, PipeSection, Refractory, AnodeSet, PvCassette, FuelCanister, BatteryT3, MiniReactor, Hauler, FoodCrate, MarsModule, MarsSqd, MarsRtg, FarmModule, IngotCu }
 
 /// <summary>The Optimus' tools, kept on the racks of their crates (user 11-10).</summary>
 internal enum Tool { None, Surveyor, Mallet, Compactor, Driver, Welder, Pick, Shovel, PalletJack }
@@ -79,6 +79,7 @@ internal sealed class Blueprint
     /// pumps and controls, the cryocoolers, the habitats) - the refineries can never empty it (BasePower).</summary>
     public bool Steady;                  // 11-20: the mini reactor - its Power day and night, not the sun
     public bool Reserve;
+    public double DeckR;                 // a landing pad's deck: its radius (0: the lunar pad's), under which its ground is not drawn
     public double PadRaise;              // a pad built up this far over the highest ground under it (a landing pad: a raised platform)
     public const double RampHalfW = 5.4 * BaseCatalog.PadK, RampRun = 7.0;   // a landing pad's cargo ramp on its -Y side: half width, run per metre of height
     public readonly List<StageDef> Stages = new();
@@ -136,6 +137,12 @@ internal static partial class BaseCatalog
         new(Item.Hauler, "Mini hauler (300 kg, folded)", G.ItemHauler, 150, ZoneKind.Parts, 1, false, "lunar: iron frame and wheels, aluminium bed, a small sodium battery - printer (pallet jack)"),
         // the hydroponic farm's harvest (user 12-25): the Optimus take it to the cold stores
         new(Item.FoodCrate, "Sealed food case (60 meals)", G.ItemFood, 20, ZoneKind.Processed, 8, false, "lunar: vegetables and wheat in a pressure case with its own air - hydroponic farm"),
+        // Mars (user 01-01-2027): what comes from the Earth in crates of its own, on a pallet jack (a third of the weight here)
+        new(Item.MarsModule, "Propellant plant unit (crated)", MarsBase.MarsSite.Unit, 3500, ZoneKind.Parts, 1, false, "Earth: one of the five units of Mars' propellant plant. Printed on Mars too, once a plant works there"),
+        new(Item.MarsSqd, "Refuelling robot (crated)", MarsBase.MarsSite.Unit, 2500, ZoneKind.Parts, 1, false, "Earth: the robot, its station and its hoses. Printed on Mars too, once one stands there"),
+        new(Item.MarsRtg, "Radioisotope generator (2.4 kWe)", MarsBase.MarsSite.Unit, 600, ZoneKind.Parts, 1, false, "Earth: six plutonium heaters in their cage"),
+        new(Item.FarmModule, "Fuel farm module (crated)", MarsBase.MarsSite.Unit, 3000, ZoneKind.Parts, 1, false, "Earth: a machine of Mars' big fuel farm, folded in its crate. Thirteen make the first line, four more each line after it. Printed on Mars too, once the first line works"),
+        new(Item.IngotCu, "Copper ingot (20 kg)", MarsBase.MarsSite.Ingotcu, 20, ZoneKind.Processed, 12, false, "Mars: from the copper sulphides that come with its iron, in either refinery. On Mars it takes aluminium's place in the printed parts"),
     };
 
     public static ItemDef Of(Item i) => Items[(int)i];
@@ -154,7 +161,7 @@ internal static partial class BaseCatalog
     };
 
     /// <summary>Too heavy to carry by hand (user 11-10): on a pallet jack. Not the bulk bags (900 kg): those wait for a forklift.</summary>
-    public static bool Heavy(Item i) => i != Item.None && (Of(i).MassKg > 60 && Of(i).MassKg < 500 || i == Item.MiniReactor);   // the mini reactor (6 t, ~1 t of weight here): on a pallet jack, on its own wheels
+    public static bool Heavy(Item i) => i != Item.None && (Of(i).MassKg > 60 && Of(i).MassKg < 500 || i == Item.MiniReactor || Crated(i));   // the mini reactor (6 t, ~1 t of weight here): on a pallet jack, on its own wheels
 
     public static ToolDef Of(Tool t) => Tools[(int)t];
 
@@ -204,6 +211,7 @@ internal static partial class BaseCatalog
         Blueprints["asm_bwe"] = AsmBwe();
         Blueprints[ColonyKit.BpId] = ColonyKit.Bp();
         Blueprints[CrateLink.BpId] = CrateLink.Bp();
+        AddMars();
         // the pipe ports of the buildings that were there before the pipes (11-17): the habitat's oxygen inlet, the T1 refinery's LOX outlet
         Blueprints["habitat"].Ports.Add(new PortDef("oxygen inlet", new double3(-(AlW / 2 + 0.9), AlY - 0.8, 0), Math.PI, Fluid.LOX, PortDir.In, "Systems"));
         Blueprints["plant"].Ports.Add(new PortDef("LOX outlet", new double3(8.3, 3.7, 0), 0, Fluid.LOX, PortDir.Out, "Reduction"));
@@ -230,10 +238,10 @@ internal static partial class BaseCatalog
     }
 
     /// <summary>Levelling and compacting the pad: lanes along Y, one plate compactor's pass each (0.9 m apart); each raises the pad toward level.</summary>
-    private static StageDef Ground(double2 c, double2 h)
+    private static StageDef Ground(double2 c, double2 h, double lane = 0.9)
     {
         var s = new StageDef { Name = "Ground", Info = "level and compact the pad (plate compactor, lane by lane)", Ground = true };
-        int n = Math.Max(2, (int)Math.Ceiling(2 * h.X / 0.9));
+        int n = Math.Max(2, (int)Math.Ceiling(2 * h.X / lane));
         for (int i = 0; i < n; i++)
         {
             double x = c.X - h.X + 0.45 + i * (2 * h.X - 0.9) / Math.Max(1, n - 1);

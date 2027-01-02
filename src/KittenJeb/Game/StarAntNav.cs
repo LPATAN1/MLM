@@ -15,6 +15,7 @@ namespace KittenJeb.Game;
 internal static class StarAntNav
 {
     public const double UnitRadius = 1.0, TeamRadius = 3.1;
+    internal const double MarsFoot = 0.9;
     private const double Cell = 0.5, Margin = 18, FootR = 9.5, FootSize = 1.3, StrutStep = 1.5, CrateHalfY = 2.5, CrateHalfZ = 1.25, BodyR = 0.86;
     private const int MaxCells = 280;
 
@@ -45,7 +46,13 @@ internal static class StarAntNav
         var walls = new List<Wall>();
         foreach (Vehicle k in Universe.CurrentSystem!.All.OfType<Vehicle>())
         {
-            if (k is KittenEva || k.IsDisposed || not.Contains(k)) continue;
+            if (k.IsDisposed || not.Contains(k)) continue;
+            if (k is KittenEva robot)
+            {
+                // a robot standing there: they gave way to it, and it was not going anywhere (428)
+                if (Optimus.Of(robot) is { Goal: null } && (StarAnt.CcfOf(k) - start).Length() < 400) walls.Add(new Wall(StarAnt.CcfOf(k), 0.45));
+                continue;
+            }
             double3 at = StarAnt.CcfOf(k);
             if (CargoLift.IsCrate(k))
             {
@@ -67,6 +74,9 @@ internal static class StarAntNav
                     walls.Add(new Wall(at + outward * FootR, FootSize));
                     walls.Add(new Wall(at + outward * (FootR - StrutStep), FootSize));
                 }
+                // the Martian ship's six feet, where its springs have them
+                if (MarsBase.MarsLegs.Has(k) && LegSuspension.Get(k)?.Physics is { } legs)
+                    foreach (var f in legs.Feet) walls.Add(new Wall(at + y * f.PosBody.Y + z * f.PosBody.Z, MarsFoot));
                 // the platform and its ramps, down there: unless it is where it starts or goes
                 if (CargoLift.PlatformFootprint(k, out double3 c, out double3 py, out double3 pz, out double hy, out double hz))
                 {

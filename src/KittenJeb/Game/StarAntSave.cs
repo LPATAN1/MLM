@@ -46,6 +46,7 @@ internal static class StarAntSave
         public List<Optimus.Saved> Robots { get; set; } = new();
         public global::KittenJeb.Game.Base.BaseWorld.Saved? Base { get; set; }
         public global::KittenJeb.Game.Sci.SciWorld.Saved? Sci { get; set; }
+        public global::KittenJeb.Game.Rover.RoverCargo.Saved? Rovers { get; set; }
         /// <summary>The company's money (Econ.Money.Saved), written apart: whatever goes wrong with it, the colony is saved.</summary>
         public JsonElement? Econ { get; set; }
     }
@@ -79,7 +80,7 @@ internal static class StarAntSave
         try
         {
             var lifts = CargoLift.SaveAll();
-            var f = new File { Lift = lifts.FirstOrDefault() ?? new(), Lifts = lifts, Crates = OptimusCrate.SaveAll(), Robots = Optimus.SaveAll(), Base = global::KittenJeb.Game.Base.BaseWorld.Save(), Sci = global::KittenJeb.Game.Sci.SciWorld.Save() };
+            var f = new File { Lift = lifts.FirstOrDefault() ?? new(), Lifts = lifts, Crates = OptimusCrate.SaveAll(), Robots = Optimus.SaveAll(), Base = global::KittenJeb.Game.Base.BaseWorld.Save(), Sci = global::KittenJeb.Game.Sci.SciWorld.Save(), Rovers = Rover.RoverCargo.Save() };
             if (Universe.CurrentSystem != null)
                 foreach (Vehicle u in Universe.CurrentSystem.All.OfType<Vehicle>())
                 {
@@ -139,6 +140,7 @@ internal static class StarAntSave
         Optimus.ResetForLoad();
         Base.BaseWorld.ResetForLoad();
         Sci.SciWorld.ResetForLoad();
+        Rover.RoverCargo.ResetForLoad();
     }
 
     private static void LoadPostfix(UncompressedSave __instance)
@@ -176,6 +178,7 @@ internal static class StarAntSave
             Base.BaseWorld.Load(f.Base);
             CargoLift.LoadAll(f.Lifts, f.Lift, ById);            // after the sites: the supply container is one
             Sci.SciWorld.Load(f.Sci);
+            Rover.RoverCargo.Load(f.Rovers);
             foreach (AntRow a in f.Ants)
             {
                 if (ById(a.Id) is not Vehicle u) continue;

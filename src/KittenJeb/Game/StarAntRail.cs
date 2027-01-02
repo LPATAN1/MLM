@@ -176,8 +176,8 @@ internal static class StarAntRail
         if (Universe.CurrentSystem != null)
             foreach (Vehicle k in Universe.CurrentSystem.All.OfType<Vehicle>())
             {
-                if (k is KittenEva || k.IsDisposed || !StarAnt.Is(k)) continue;
-                bool busy = StarAnt.IsMoving(k) || StarAntCarry.OfAnt(k) != null;
+                if (k is KittenEva || k.IsDisposed || !StarAnt.Is(k) && !Rover.RoverOps.Is(k)) continue;
+                bool busy = Rover.RoverOps.Is(k) ? Rover.RoverOps.Grounded(k) && Rover.RoverOps.Moving(k) : StarAnt.IsMoving(k) || StarAntCarry.OfAnt(k) != null;
                 if (!busy) continue;
                 moving = true;
                 // on the platform or its ramps (a floor with no collider): not measured above x1
@@ -186,7 +186,7 @@ internal static class StarAntRail
         if (moving)
         {
             double drive = !double.IsNaN(TestTeamCap) ? TestTeamCap : onLift ? 1 : DrivingWarp;
-            if (drive < cap) { cap = drive; why = onLift ? "StarAnts on the lift's platform or ramps" : "StarAnts driving or carrying"; }
+            if (drive < cap) { cap = drive; why = onLift ? "vehicles on the lift's platform or ramps" : "vehicles driving or carrying"; }
         }
         return cap;
     }

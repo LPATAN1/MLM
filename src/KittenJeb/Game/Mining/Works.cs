@@ -77,7 +77,7 @@ internal abstract class Works
     /// <summary>The crew's place to wait, by role (local).</summary>
     public abstract double2 Post(int role);
 
-    public static bool IsIngot(Item i) => i is Item.IngotFe or Item.IngotAl or Item.IngotTi or Item.IngotSi or Item.IngotAlSi;
+    public static bool IsIngot(Item i) => i is Item.IngotFe or Item.IngotAl or Item.IngotTi or Item.IngotSi or Item.IngotAlSi or Item.IngotCu;
     public static double CoolS => MiningWorld.Speed > 1 ? 20 : 150;   // s of game time a fresh ingot glows in its mould before it can be lifted out
 
     public bool ReadyAt(int k, int i, double now) => St[k].Kind == StationKind.In || !IsIngot(Held[k][i]) || now - HeldAt[k][i] >= CoolS;
@@ -165,7 +165,7 @@ internal static class RefineryStations
             new[] { A3(F, -1.07, -0.22, 0.60), A3(F, -0.63, -0.22, 0.60), A3(F, -1.07, 0.22, 0.60), A3(F, -0.63, 0.22, 0.60) }, A(F, -0.85, -1.45), A(F, -0.85, 0), Yaw: Math.PI / 2),
         new("the furnace's charging table", StationKind.In, new[] { Item.IronCrate },
             new[] { A3(F, 1.02, -0.52, 0.52), A3(F, 1.02, -0.52, 0.86) }, A(F, 1.02, -1.40), A(F, 1.02, -0.52), Yaw: Math.PI / 2),
-        new("the electrolysis cells' moulds", StationKind.Out, new[] { Item.IngotFe, Item.IngotAl, Item.IngotTi, Item.IngotSi },
+        new("the electrolysis cells' moulds", StationKind.Out, new[] { Item.IngotFe, Item.IngotAl, Item.IngotTi, Item.IngotSi, Item.IngotCu },
             new[] { A3(C, -0.85, 0.62, 0.42), A3(C, -0.43, 0.62, 0.42), A3(C, -0.01, 0.62, 0.42) }, A(C, -0.43, 1.45), A(C, -0.43, 0.62), Yaw: Math.PI / 2),
         new("the electrolysis cells' feeder", StationKind.In, new[] { Item.TiO2Crate, Item.AnorthiteCrate },
             new[] { A3(C, 0.70, 0.58, 0.46), A3(C, 1.12, 0.58, 0.46) }, A(C, 0.91, 1.45), A(C, 0.91, 0.58), Yaw: Math.PI / 2),
@@ -221,18 +221,18 @@ internal sealed class Printer : Works
 
     public static readonly Station[] Stations =
     {
-        new("the printer's ingot rack", StationKind.In, new[] { Item.IngotFe, Item.IngotAl, Item.IngotTi, Item.IngotSi, Item.IngotAlSi },
+        new("the printer's ingot rack", StationKind.In, new[] { Item.IngotFe, Item.IngotAl, Item.IngotTi, Item.IngotSi, Item.IngotAlSi, Item.IngotCu },
             new[] { A3(PrinterLayout.IngotRack, 0.05, -0.36, 0.30), A3(PrinterLayout.IngotRack, 0.05, 0.0, 0.30), A3(PrinterLayout.IngotRack, 0.05, 0.36, 0.30),
                     A3(PrinterLayout.IngotRack, 0.05, -0.36, 0.78), A3(PrinterLayout.IngotRack, 0.05, 0.0, 0.78), A3(PrinterLayout.IngotRack, 0.05, 0.36, 0.78) },
             A(PrinterLayout.IngotRack, 1.0, 0), PrinterLayout.IngotRack),
         new("the printer's feedstock pallet", StationKind.In, new[] { Item.FeedCrate },
             new[] { A3(PrinterLayout.Pallet, 0, -0.22, 0.14), A3(PrinterLayout.Pallet, 0, 0.22, 0.14), A3(PrinterLayout.Pallet, 0, -0.22, 0.48), A3(PrinterLayout.Pallet, 0, 0.22, 0.48) },
             A(PrinterLayout.Pallet, 1.0, 0), PrinterLayout.Pallet),
-        new("the printer's crucible", StationKind.In, new[] { Item.IngotFe, Item.IngotAl, Item.IngotTi, Item.IngotSi, Item.IngotAlSi },
+        new("the printer's crucible", StationKind.In, new[] { Item.IngotFe, Item.IngotAl, Item.IngotTi, Item.IngotSi, Item.IngotAlSi, Item.IngotCu },
             Enumerable.Range(0, 30).Select(i => A3(PrinterLayout.Crucible, 0, 0, 1.0)).ToArray(), A(PrinterLayout.Crucible, 0, 1.05), PrinterLayout.Crucible, Hidden: true),
         new("the printer's feedstock hopper", StationKind.In, new[] { Item.FeedCrate },
             Enumerable.Range(0, 4).Select(i => A3(PrinterLayout.Hopper, 0, 0, 1.0)).ToArray(), A(PrinterLayout.Hopper, 0, -1.05), PrinterLayout.Hopper, Hidden: true),
-        new("the printer's build plate", StationKind.Out, Recipes.Select(r => r.Out).ToArray(),
+        new("the printer's build plate", StationKind.Out, Recipes.Select(r => r.Out).Concat(new[] { Item.MarsModule, Item.FarmModule, Item.MarsSqd }).ToArray(),
             new[] { A3(PrinterLayout.Bed, 0, 0, PrinterLayout.PlateZ) }, A(PrinterLayout.Bed, 0, 2.30), A(PrinterLayout.Bed, 0, 0.6), Hidden: true),
     };
 
@@ -266,7 +266,11 @@ internal sealed class Printer : Works
         new Recipe(Item.KitAirlock, new[] { (Item.IngotFe, 4), (Item.IngotAl, 2), (Item.IngotAlSi, 1) }, 90, false, 9000),
     };
     private static Recipe[]? _recipes;
+    /// <summary>The recipe as on the Moon; a printer makes its own world's (List, Of).</summary>
     public static Recipe? RecipeOf(Item i) => Recipes.FirstOrDefault(r => r.Out == i);
+    public string Body = "";                 // the world it stands on (MiningWorld.PrinterOf)
+    public Recipe[] List => MarsRecipes.For(Body);
+    public Recipe? Of(Item i) => MarsRecipes.Of(i, Body);
 
     public readonly List<Item> Queue = new();
     public bool Auto = true;
@@ -278,7 +282,7 @@ internal sealed class Printer : Works
 
     public Printer() : base(Stations) { }
 
-    public Recipe? Current => Order == Item.None ? null : RecipeOf(Order);
+    public Recipe? Current => Order == Item.None ? null : Of(Order) ?? MarsRecipes.Machines.FirstOrDefault(m => m.r.Out == Order).r;
     public double Progress => Current is Recipe r ? Math.Clamp(PrintT / (r.Minutes * Research.M(Stat.PrintTime) / 60), 0, 1) : 0;
 
     /// <summary>That many seconds of printing for the part on the plate (warp the real simulation cannot cover); what is left once it is done.</summary>
@@ -310,6 +314,24 @@ internal sealed class Printer : Works
         ("the crucible's panel", A(PrinterLayout.Crucible, 0, 1.05), PrinterLayout.Crucible),
         ("the feedstock hopper's gauge", A(PrinterLayout.Hopper, 0, -1.05), PrinterLayout.Hopper),
     };
+
+    public Printer On(string body) { Body = body; return this; }
+
+    /// <summary>What lies in the crucible and is not of this recipe goes back to the stockpiles, and from a rack with no room left too (434: a load of before, with aluminium in it for what now takes copper).</summary>
+    public void Clear(Recipe r, double3 near)
+    {
+        foreach (int k in new[] { LoadStation, StoreStation })
+        {
+            if (Incoming[k].Count > 0 || k == StoreStation && Room(k) > 1) continue;
+            for (int i = Held[k].Count - 1; i >= 0; i--)
+            {
+                Item it = Held[k][i];
+                if (r.In.Any(x => x.item == it) || Reserved[k] > 0) continue;
+                TakeAt(k, i);
+                if (BaseWorld.Spawn(it, 1, near) == 0) BaseWorld.ToStore(it, 1);
+            }
+        }
+    }
 
     private int Need(Item it) => Current is Recipe r ? r.In.Where(x => x.item == it).Sum(x => x.n) : 0;
     private int LoadStation => Current is { Sinter: true } ? Hopper : Crucible;

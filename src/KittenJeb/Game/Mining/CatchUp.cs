@@ -27,15 +27,15 @@ internal static class CatchUp
         public readonly Dictionary<Item, int> Added = new();
         public bool Full, DugOut;
         // the T1 plant's metals and oxygen by the kg (11-18: counting the lumpy taps gave 492 Si bars and no Fe/Ti/Al): Fe, Al, Si, Ti, O2
-        public readonly double[] Last = new double[5], Kg = new double[5], KgAcc = new double[5];
+        public readonly double[] Last = new double[6], Kg = new double[6], KgAcc = new double[6];     // and Cu (434)
         public bool Seen;
         // what went down the pipes instead (LOX, water), kg; the water not piped, kg (40 kg bottles)
         public readonly double[] PipedKg = new double[2];
         public double WaterAcc, FeedAcc, ConcAcc;
     }
 
-    private static readonly (Item it, double kg)[] KgItems = { (Item.IngotFe, 20), (Item.IngotAl, 15), (Item.IngotSi, 8), (Item.IngotTi, 10), (Item.O2Bottle, 10) };
-    private static bool ByKg(Item it) => it is Item.IngotFe or Item.IngotAl or Item.IngotSi or Item.IngotTi or Item.O2Bottle;
+    private static readonly (Item it, double kg)[] KgItems = { (Item.IngotFe, 20), (Item.IngotAl, 15), (Item.IngotSi, 8), (Item.IngotTi, 10), (Item.O2Bottle, 10), (Item.IngotCu, MarsRecipes.CuIngotKg) };
+    private static bool ByKg(Item it) => it is Item.IngotCu or Item.IngotFe or Item.IngotAl or Item.IngotSi or Item.IngotTi or Item.O2Bottle;
 
     private static readonly Dictionary<int, Rec> Recs = new();
     private static double _logAt;
@@ -43,7 +43,7 @@ internal static class CatchUp
 
     private static Rec Of(int site) { if (!Recs.TryGetValue(site, out var r)) Recs[site] = r = new Rec(); return r; }
 
-    public static bool IsProduct(Item it) => it is Item.IngotFe or Item.IngotAl or Item.IngotTi or Item.IngotSi or Item.O2Bottle or Item.H2Bottle or Item.WaterBottle or Item.FeedCrate;
+    public static bool IsProduct(Item it) => it is Item.IngotCu or Item.IngotFe or Item.IngotAl or Item.IngotTi or Item.IngotSi or Item.O2Bottle or Item.H2Bottle or Item.WaterBottle or Item.FeedCrate;
 
     /// <summary>A refinery made a finished product (real simulation).</summary>
     public static void Made(int plantSite, Item it)
@@ -77,8 +77,8 @@ internal static class CatchUp
                 // the metals and oxygen by their kg made this frame (continuous, unlike the taps)
                 if (MiningWorld.PlantOf(s) is MiningWorld.Plant pl)
                 {
-                    double[] cum = { pl.CumFe, pl.CumAl, pl.CumSi, pl.CumTi, pl.CumO2 };
-                    for (int i = 0; i < 5; i++)
+                    double[] cum = { pl.CumFe, pl.CumAl, pl.CumSi, pl.CumTi, pl.CumO2, pl.CumCu };
+                    for (int i = 0; i < 6; i++)
                     {
                         double made = r.Seen ? Math.Max(0, cum[i] - r.Last[i]) : 0;
                         r.Last[i] = cum[i];
@@ -110,8 +110,8 @@ internal static class CatchUp
                     else
                     {
                         r.DugOut = false;
-                        double[] kgh = { st.fe, st.al, st.si, st.ti, st.o2 };
-                        for (int i = 0; i < 5; i++) r.Kg[i] = kgh[i] / 3600 * sc;            // kg/s, for the loop below
+                        double[] kgh = { st.fe, st.al, st.si, st.ti, st.o2, st.cu };
+                        for (int i = 0; i < 6; i++) r.Kg[i] = kgh[i] / 3600 * sc;            // kg/s, for the loop below
                         // 11-19 (user: "el LOX y el agua no van por las tuberías, solo a los stockpiles"): as the real plant, the oxygen goes into
                         // the pipe network first when its LOX outlet is piped (its tanks), only the rest into bottles; the ice's water the same
                         double o2Pipe = 0;
@@ -154,7 +154,7 @@ internal static class CatchUp
                             r.ConcAcc = Math.Min(r.ConcAcc - putC * MiningWorld.CrateKg, MiningWorld.CrateKg);
                             if (putC > 0) r.Added[Item.AnorthiteCrate] = r.Added.GetValueOrDefault(Item.AnorthiteCrate) + putC;
                         }
-                        for (int i = 0; i < 5; i++)
+                        for (int i = 0; i < 6; i++)
                         {
                             r.KgAcc[i] += r.Kg[i] * deficit - (i == 4 ? o2Pipe : 0);
                             var (kit, per) = KgItems[i];
@@ -162,7 +162,7 @@ internal static class CatchUp
                             if (n <= 0) continue;
                             int put = Spawn(kit, n, s.Origin);
                             r.KgAcc[i] -= put * per;
-                            if (i < 4) ps.IngotsMade += put;                       // 12-24: the tier 2 gate counts them, they were left out
+                            if (i != 4) ps.IngotsMade += put;                       // 12-24: the tier 2 gate counts them, they were left out
                             r.Added[kit] = r.Added.GetValueOrDefault(kit) + put;
                             if (put < n) { r.KgAcc[i] = Math.Min(r.KgAcc[i], per); if (!r.Full) Log.Info($"CatchUp: {s.Name}: Processed stockpiles full - {BaseCatalog.Of(kit).Name} stops piling up under warp"); r.Full = true; }
                         }
@@ -181,7 +181,7 @@ internal static class CatchUp
                 if (got < want * 0.01) { if (!r.DugOut) Log.Info($"CatchUp: {s.Name}'s mine zones are dug out - no production added under warp"); r.DugOut = true; continue; }
                 r.DugOut = false;
             }
-            for (int i = 0; i < 5; i++)
+            for (int i = 0; i < 6; i++)
             {
                 if (r.Kg[i] <= 0) continue;
                 r.KgAcc[i] += r.Kg[i] * deficit * scale;
@@ -243,7 +243,7 @@ internal static class CatchUp
         for (int guard = 0; guard < 2000; guard++)
         {
             Item next = MiningWorld.NextPrint(pr, out int qa);
-            if (next == Item.None || Printer.RecipeOf(next) is not Recipe rc) { t = 0; break; }          // nothing to print: the time is not banked
+            if (next == Item.None || pr.Of(next) is not Recipe rc) { t = 0; break; }          // nothing to print: the time is not banked
             double need = (rc.Minutes * Research.M(Stat.PrintTime) + HandleMin) * 60;
             if (t < need) break;
             if (!rc.In.All(x => CountItem(x.item) >= x.n)) { t = 0; break; }   // short of materials: waits
@@ -276,7 +276,7 @@ internal static class CatchUp
         if (drill > 1)
         {
             double put = Math.Min(drill, t.BunkerRoom), n = t.RawKg > 100 ? t.RawKg : 0;
-            double feo = n > 0 ? t.RawFeO / n : 0.08, ti = n > 0 ? t.RawTiO2 / n : 0.02, al = n > 0 ? t.RawAl2O3 / n : 0.28, fe = n > 0 ? t.RawFeMetal / n : 0.004, w = n > 0 ? t.RawH2O / n : 0;
+            bool mars = s.Body == "Mars"; double feo = n > 0 ? t.RawFeO / n : mars ? 0.18 : 0.08, ti = n > 0 ? t.RawTiO2 / n : 0.02, al = n > 0 ? t.RawAl2O3 / n : mars ? 0.10 : 0.28, fe = n > 0 ? t.RawFeMetal / n : mars ? 0.001 : 0.004, w = n > 0 ? t.RawH2O / n : mars ? 0.03 : 0;
             t.Deliver(put, put * feo, put * ti, put * al, put * fe, put * w, 0);
             r.DugFrame -= put;
             r.AddedKg += put;
@@ -292,7 +292,7 @@ internal static class CatchUp
             {
                 // the bunker's own make-up (else a highland soil's)
                 double n = t.RawKg > 100 ? t.RawKg : 0;
-                double feo = n > 0 ? t.RawFeO / n : 0.06, ti = n > 0 ? t.RawTiO2 / n : 0.005, al = n > 0 ? t.RawAl2O3 / n : 0.26, fe = n > 0 ? t.RawFeMetal / n : 0.001, w = n > 0 ? t.RawH2O / n : 0, ro = n > 0 ? t.RawRocks / n : 0.05;
+                bool mars = s.Body == "Mars"; double feo = n > 0 ? t.RawFeO / n : mars ? 0.17 : 0.06, ti = n > 0 ? t.RawTiO2 / n : mars ? 0.01 : 0.005, al = n > 0 ? t.RawAl2O3 / n : mars ? 0.10 : 0.26, fe = n > 0 ? t.RawFeMetal / n : 0.001, w = n > 0 ? t.RawH2O / n : mars ? 0.03 : 0, ro = n > 0 ? t.RawRocks / n : 0.05;
                 double put = Math.Min(got, t.BunkerRoom);
                 t.Deliver(put, put * feo, put * ti, put * al, put * fe, put * w, put * ro);
                 r.DugFrame -= put;                                           // not measured as the trucks' (it would feed itself)

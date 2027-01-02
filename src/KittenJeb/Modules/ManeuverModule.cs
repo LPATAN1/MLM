@@ -33,6 +33,7 @@ internal sealed class ManeuverModule : AutopilotModule
     {
         Logic.Settings = Config.Current.Maneuver;
         Logic.SaveRcs = StarshipControl.IsHls(Vehicle);
+        Logic.PushMost = Game.MarsBase.MarsTrip.Get(Vehicle) != null ? 5 : 0;
         Logic.Reset();
         _current = Vehicle.FlightComputer.Burn;
         _doneAt = double.NaN;
@@ -49,7 +50,7 @@ internal sealed class ManeuverModule : AutopilotModule
 
     public override bool Resumed()
     {
-        Logic.Settings = Config.Current.Maneuver;
+        Logic.Settings = Config.Current.Maneuver; Logic.PushMost = Game.MarsBase.MarsTrip.Get(Vehicle) != null ? 5 : 0;
         _current = Vehicle.FlightComputer.Burn;
         _resumedAt = KsaBridge.Now;
         return _current != null;

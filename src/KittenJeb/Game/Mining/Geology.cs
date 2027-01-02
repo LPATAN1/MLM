@@ -37,7 +37,7 @@ internal struct Comp
 ///   +-1.54 deg); permanently shadowed ground holds ice up to ~5.6 % (LCROSS, Cabeus) near the surface; cold, mostly dark hollows near the pole hold
 ///   a little under a dry layer; sunlit ground none.
 /// </summary>
-internal static class Geology
+internal static partial class Geology
 {
     // ------------------------------------------------------------------ noise (value noise on the 3D position: no seams, no poles)
     private static double Hash(long x, long y, long z, int seed)
@@ -119,10 +119,11 @@ internal static class Geology
             horizon[a] = best;
         }
         double low = h0 - ring / Math.Max(1, ringN);
-        // the Sun over a year: declination -1.54, 0, +1.54 deg, every 7.5 deg of hour angle
+        double tilt = body.Id == "Mars" ? 25.19 : 1.54;
+        // the Sun over a year: declination -1.54, 0, +1.54 deg (Mars: its seasons, 25.19), every 7.5 deg of hour angle
         int lit = 0, total = 0;
         bool ever = false;
-        foreach (double decDeg in new[] { -1.54, 0.0, 1.54 })
+        foreach (double decDeg in new[] { -tilt, 0.0, tilt })
         {
             double dec = decDeg * Math.PI / 180;
             for (int k = 0; k < 48; k++)
@@ -155,6 +156,7 @@ internal static class Geology
     {
         double R = body.MeanRadius;
         double3 p = dir * R;
+        if (body.Id == "Mars") return MarsAt(body, dir, p);
         double absLat = Math.Abs(Lat(dir));
         var c = new Comp();
         double patch = Fbm(p, 60, 23, 3) - 0.5;              // tens of metres: ejecta, fresh craters
@@ -189,15 +191,7 @@ internal static class Geology
         Spots(p, ref c, patch);
         // the loose regolith's depth, and stones where the ground is steep (crater walls, ejecta)
         c.Regolith = Lerp(11.0, 5.0, mare) * (0.6 + 0.8 * Fbm(p, 400, 61, 2));
-        double3 up = dir;
-        double3 e = double3.Cross(new double3(0, 0, 1), up);
-        if (e.LengthSquared() < 1e-12) e = new double3(1, 0, 0);
-        e = double3.Normalize(e);
-        double3 n = double3.Cross(up, e);
-        double hE = Raw(body, double3.Normalize(p + e * 3)), hW = Raw(body, double3.Normalize(p - e * 3));
-        double hN = Raw(body, double3.Normalize(p + n * 3)), hS = Raw(body, double3.Normalize(p - n * 3));
-        double slope = Math.Sqrt((hE - hW) * (hE - hW) + (hN - hS) * (hN - hS)) / 6.0;
-        c.Rocks = Math.Clamp(slope * 1.2 + (Fbm(p, 25, 71, 2) - 0.5) * 0.25 + 0.03, 0, 0.6);
+        c.Rocks = Stones(body, dir, p);
         // light and ice
         var (lit, psr, low) = Light(body, dir);
         c.Lit = lit; c.Psr = psr; c.Low = low;
@@ -232,12 +226,26 @@ internal static class Geology
         return c;
     }
 
+    /// <summary>Stones: more where the ground is steep (0..0.6 of the volume).</summary>
+    private static double Stones(Celestial body, double3 dir, double3 p)
+    {
+        double3 e = double3.Cross(new double3(0, 0, 1), dir);
+        if (e.LengthSquared() < 1e-12) e = new double3(1, 0, 0);
+        e = double3.Normalize(e);
+        double3 n = double3.Cross(dir, e);
+        double hE = Raw(body, double3.Normalize(p + e * 3)), hW = Raw(body, double3.Normalize(p - e * 3));
+        double hN = Raw(body, double3.Normalize(p + n * 3)), hS = Raw(body, double3.Normalize(p - n * 3));
+        double slope = Math.Sqrt((hE - hW) * (hE - hW) + (hN - hS) * (hN - hS)) / 6.0;
+        return Math.Clamp(slope * 1.2 + (Fbm(p, 25, 71, 2) - 0.5) * 0.25 + 0.03, 0, 0.6);
+    }
+
     private static double Lerp(double a, double b, double t) => a + (b - a) * t;
 
     /// <summary>The loose regolith's thickness here (m), as At() gives it, without the light and the slope (cheap: the mine zones' depth limits).</summary>
     public static double RegolithDepth(Celestial body, double3 dir)
     {
         double3 p = dir * body.MeanRadius;
+        if (body.Id == "Mars") return MarsRegolith(p);
         double mare;
         if (body.Id == "Luna" && RealMaps() is Maps mp)
         {

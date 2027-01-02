@@ -90,7 +90,7 @@ internal static class BaseWorld
         /// <summary>Going up: it asks for parts and hands (not one being taken apart).</summary>
         public bool Building => !Complete && !Demolish;
         public StageDef? Current => Complete ? null : Bp.Stages[Stage];
-        public string Name => Kind == "zone" ? $"{Zone} stockpile {Id}" : PadName.Length > 0 ? PadName : Kind == CrateLink.BpId ? $"Crate power link {Id}" : Kind == "drill_t1" ? $"Drill T1 {Id}" : Kind == "drill_t2" ? $"Drill T2 {Id}" : Kind == "splitter" ? $"Splitter {Id}" : Kind == "farm" ? $"Hydroponic farm {Id}" : Kind == "fridge" ? $"Cold store {Id}" : Kind == "robot_factory" ? $"Robot factory {Id}" : Kind == RobotChargers.BpId ? $"Robot charger {Id}" : BaseCatalog.IsAsm(Kind) ? $"{Bp.Name[..Bp.Name.IndexOf(" (")]} (site {Id})" : $"{Bp.Name.Split(' ')[0]} {Id}";
+        public string Name => Kind == "zone" ? $"{Zone} stockpile {Id}" : PadName.Length > 0 ? PadName : Kind == CrateLink.BpId ? $"Crate power link {Id}" : Kind == "drill_t1" ? $"Drill T1 {Id}" : Kind == "drill_t2" ? $"Drill T2 {Id}" : Kind == "splitter" ? $"Splitter {Id}" : Kind == "mars_plant" ? $"Propellant plant {Id}" : Kind == MarsBase.MarsWorks.FarmId ? $"Fuel farm {Id}" : Kind == "mars_sqd" ? $"Refuelling robot {Id}" : Kind == "mars_rtg" ? $"RTG {Id}" : Kind == "farm" ? $"Hydroponic farm {Id}" : Kind == "fridge" ? $"Cold store {Id}" : Kind == "robot_factory" ? $"Robot factory {Id}" : Kind == RobotChargers.BpId ? $"Robot charger {Id}" : BaseCatalog.IsAsm(Kind) ? $"{Bp.Name[..Bp.Name.IndexOf(" (")]} (site {Id})" : $"{Bp.Name.Split(' ')[0]} {Id}";
         public double3 Up => double3.Normalize(Origin);
         public double3 Right => double3.Normalize(double3.Cross(Fwd, Up));
         public double3 ToCcf(double3 l) => Origin + Right * l.X + Fwd * l.Y + Up * l.Z;
@@ -577,6 +577,14 @@ internal static class BaseWorld
         return m;
     }
 
+    /// <summary>The Sun's strength farther out (1 about the Earth and the Moon): by the square of the distance; Mars' dust takes a quarter of what is left.</summary>
+    internal static double SunFar(string body, double metres)
+    {
+        if (body is "Luna" or "Earth" || !(metres > 1e9)) return 1;
+        double au = 1.496e11 / metres;
+        return Math.Min(2, au * au) * (body == "Mars" ? 0.75 : 1);
+    }
+
     public static double SunFactor(Site s)
     {
         try
@@ -584,7 +592,7 @@ internal static class BaseWorld
             if (BodyOf(s) is not Celestial body || !Universe.CurrentSystem!.All.TryGet("Sol", out Astronomical? sol) || sol == null) return 0.5;
             double3 sunCcf = body.GetPositionCceFromEcl(sol.GetPositionEcl()).Transform(body.GetCcf2Cce().Inverse()) - s.Origin;
             double el = double3.Dot(double3.Normalize(sunCcf), s.Up);
-            return el < -0.02 ? 0 : 0.85 + 0.15 * Math.Max(0, el);          // trackers face the Sun: near full output while it is up
+            return el < -0.02 ? 0 : (0.85 + 0.15 * Math.Max(0, el)) * SunFar(body.Id, sunCcf.Length());          // trackers face the Sun: near full output while it is up
         }
         catch { return 0.5; }
     }

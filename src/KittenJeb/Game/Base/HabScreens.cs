@@ -314,7 +314,7 @@ internal static partial class HabScreens
 
     private static string Sym(Item it) => it switch
     {
-        Item.IngotFe => "Fe", Item.IngotAl => "Al", Item.IngotTi => "Ti", Item.IngotSi => "Si", Item.IngotAlSi => "AlSi", Item.FeedCrate => "feed", _ => HudKit.Short(BaseCatalog.Of(it).Name),
+        Item.IngotFe => "Fe", Item.IngotAl => "Al", Item.IngotTi => "Ti", Item.IngotSi => "Si", Item.IngotAlSi => "AlSi", Item.IngotCu => "Cu", Item.FeedCrate => "feed", _ => HudKit.Short(BaseCatalog.Of(it).Name),
     };
 
     private static string PartName(Item it) => HudKit.Short(BaseCatalog.Of(it).Name).ToUpperInvariant();
@@ -344,7 +344,7 @@ internal static partial class HabScreens
         {
             float y = 162 + i * 23;
             Fill(14, y, g.VW - 28, 20, Card);
-            bool can = Printer.RecipeOf(runs[i].item) is Recipe qr && MiningWorld.Missing(pr, qr).Count == 0;
+            bool can = pr.Of(runs[i].item) is Recipe qr && MiningWorld.Missing(pr, qr).Count == 0;
             Text(22, y + 2, 14, $"{runs[i].n} x  {PartName(runs[i].item)}", can ? White : Amber);
             if (Button(g.VW - 52, y, 38, 20, "X", true, false, 13)) remove = runs[i].last;
         }
@@ -364,7 +364,7 @@ internal static partial class HabScreens
     private static void PrinterRecipes(Printer pr, Glass g)
     {
         Fill(0, 0, g.VW, g.VH, Bg);
-        var rs = Printer.Recipes;
+        var rs = pr.List;
         const float cw = 114, ch = 144, gap = 6;
         int pages = (rs.Length + RecipesPerPage - 1) / RecipesPerPage;
         _recipePage = Math.Clamp(_recipePage, 0, pages - 1);
@@ -394,7 +394,7 @@ internal static partial class HabScreens
                 Text(x + cw - 7, ty, 12, $"have {have}", Grey, 1);
                 ty += 17;
             }
-            Text(x + 7, y + 76, 12, $"{r.Minutes:0} min  {r.PowerW / 1000:0} kW", Grey);
+            Text(x + 7, y + 87, 12, $"{r.Minutes:0} min  {r.PowerW / 1000:0} kW", Grey);
             int queued = pr.Queue.Count(q => q == r.Out) + (pr.Order == r.Out ? 1 : 0);
             if (queued > 0) Text(x + cw - 7, y + 10, 13, $"x{queued}", Blue, 1);
             if (Button(x + 6, y + ch - 40, 48, 32, "+1", true, false, 16)) { pr.Queue.Add(r.Out); Toast($"{nm} added"); }
